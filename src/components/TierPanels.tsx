@@ -63,7 +63,7 @@ function Rank({ value, label, sub }: { value: number; label: string; sub: string
 
 // ---------------------------------------------------------------- tempo
 
-export function TierTime({ times, raidStartMs, names, missing }: { times: TierTimes; raidStartMs: number; names: Map<number, string>; missing: Set<string> }) {
+export function TierTime({ times, raidStartMs, names, missing, calendar = true }: { times: TierTimes; raidStartMs: number; names: Map<number, string>; missing: Set<string>; /** false: sem o calendário e os dias da semana (cartão do resumo) */ calendar?: boolean }) {
   const t = useMessages(tierMsg);
   const first = times.nights[0]?.night ?? '';
   const last = times.nights[times.nights.length - 1]?.night ?? first;
@@ -87,10 +87,12 @@ export function TierTime({ times, raidStartMs, names, missing }: { times: TierTi
         </div>
         <span className="muted small">{t.perNight(times.raidMs / n, times.combatMs / n, decimals(times.pulls / n, 1))}</span>
       </div>
+      {calendar && (
       <div className="tier-two">
         <TierCalendar times={times} raidStartMs={raidStartMs} from={first} to={last} names={names} missing={missing} />
         <TierWeekdays weekdays={times.weekdays} />
       </div>
+      )}
     </section>
   );
 }
@@ -307,7 +309,8 @@ export function TierVersus(props: {
   region: string;
   guild: string;
   group: CompareGroup;
-  onGroup: (g: CompareGroup) => void;
+  /** sem: o grupo vira texto (cartão de compartilhar) */
+  onGroup?: (g: CompareGroup) => void;
   /** guildas no grupo (as que entram na comparação) */
   peers: number;
   versus: Versus[];
@@ -325,17 +328,24 @@ export function TierVersus(props: {
     <section className="tier-section" aria-labelledby="tier-versus">
       <div className="tier-h-row">
         <h3 id="tier-versus" className="tier-h">{t.versusTitle}</h3>
-        <div className="tier-group-pick">
-          <span className="muted small">{t.groupPick}</span>
-          <div className="chips" role="radiogroup" aria-label={t.groupPick} title={t.groupHint}>
-            {COMPARE_GROUPS.map((g) => (
-              <button key={g} role="radio" aria-checked={g === group} className={g === group ? 'active' : ''} onClick={() => props.onGroup(g)}>
-                {labelOf(g)}
-                {g === group && props.state === 'ready' && <span className="muted"> · {t.groupPeers(props.peers)}</span>}
-              </button>
-            ))}
+        {props.onGroup ? (
+          <div className="tier-group-pick">
+            <span className="muted small">{t.groupPick}</span>
+            <div className="chips" role="radiogroup" aria-label={t.groupPick} title={t.groupHint}>
+              {COMPARE_GROUPS.map((g) => (
+                <button key={g} role="radio" aria-checked={g === group} className={g === group ? 'active' : ''} onClick={() => props.onGroup?.(g)}>
+                  {labelOf(g)}
+                  {g === group && props.state === 'ready' && <span className="muted"> · {t.groupPeers(props.peers)}</span>}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
+        ) : (
+          <span className="muted small">
+            {t.groupPick} {labelOf(group)}
+            {props.state === 'ready' && ` · ${t.groupPeers(props.peers)}`}
+          </span>
+        )}
       </div>
       {props.state === 'loading' && <p className="muted small">{t.versusLoading}</p>}
       {props.state === 'error' && <p className="muted small">{t.versusError(props.error ?? '')}</p>}
@@ -521,10 +531,10 @@ function Spark({ nights }: { nights: BossProg['nights'] }) {
 
 // ---------------------------------------------------------------- prêmios e números
 
-export function TierAwards({ awards }: { awards: TierAward[] }) {
+export function TierAwards({ awards, side, top }: { awards: TierAward[]; /** só os bons (true) ou só os ruins (false) */ side?: boolean; /** quantos de cada prêmio (padrão: todos) */ top?: number }) {
   const t = useMessages(tierMsg);
   if (!awards.length) return null;
-  const group = (good: boolean) => awards.filter((a) => a.good === good);
+  const group = (good: boolean) => (side == null || side === good ? awards.filter((a) => a.good === good) : []).map((a) => (top ? { ...a, winners: a.winners.slice(0, top) } : a));
   return (
     <section className="tier-section" aria-labelledby="tier-awards">
       <div className="tier-h-row">

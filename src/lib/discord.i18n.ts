@@ -27,6 +27,8 @@ export const discordMsg = defineMessages(
     metricsTitle: (day: string) => `Métricas do grupo · ${day}`,
     killTitle: (boss: string) => `Kill · ${boss}`,
     evolutionTitle: (boss: string) => `Evolução · ${boss}`,
+    tierTitle: (section: string) => `Tier · ${section}`,
+    tierLink: (link: string) => `🏆 Ver o tier inteiro: <${link}>`,
   },
   {
     more: (n: number) => `+${n} more`,
@@ -52,5 +54,7 @@ export const discordMsg = defineMessages(
     metricsTitle: (day: string) => `Group metrics · ${day}`,
     killTitle: (boss: string) => `Kill · ${boss}`,
     evolutionTitle: (boss: string) => `Progress · ${boss}`,
+    tierTitle: (section: string) => `Tier · ${section}`,
+    tierLink: (link: string) => `🏆 See the whole tier: <${link}>`,
   },
 );

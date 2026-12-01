@@ -7,10 +7,10 @@
 import type { ReactElement } from 'react';
 import type { Pull } from '../types';
 import type { Trends } from './trends';
-import { discordGetConfig } from './api';
+import { discordGetConfig, shareStatus } from './api';
 import { raidOnly } from './content';
 import { nightBossMetrics } from './bossMetrics';
-import { PlayerClassesContext, type PlayerClasses } from './players';
+import { EMPTY_CLASSES, PlayerClassesContext, type PlayerClasses } from './players';
 import { cardPng, clipFileName, fileSlug, sendToDiscord } from './share';
 import { clipMoments, type ClipMoment } from './replayClip';
 import { bossTitle, pullTitle } from './discord';
@@ -23,6 +23,7 @@ import { BossShareCard } from '../components/share/BossCard';
 import { NightShareCard } from '../components/share/NightCard';
 import { MetricsShareCard } from '../components/share/MetricsCard';
 import { EvolutionShareCard } from '../components/share/EvolutionCard';
+import { TierShareCard, tierCardTitle, tierCards, type TierShareData } from '../components/share/TierCard';
 
 export interface SharePost {
   /** título da mensagem no Discord e base do nome do arquivo */
@@ -30,6 +31,10 @@ export interface SharePost {
   card: ReactElement;
   /** o pull e os erros que levaram ao wipe: o clipe (WebP) vai junto */
   clip?: { pull: Pull; moments: ClipMoment[] } | null;
+  /** a tela do link de visualização que a mensagem abre (`#tier`); o link vai no texto */
+  linkHash?: string;
+  /** um vídeo (WebP animado) que vai junto, gerado só quando pedem (o do Resumo do tier) */
+  video?: (classes: PlayerClasses) => Promise<{ bytes: Uint8Array; name: string }>;
 }
 
 /** O clipe demorou demais (algo travou): vai só o cartão. */
@@ -71,14 +76,31 @@ export function evolutionPosts(tr: Trends, boss: string, detail: CardDetail = 's
   return [{ title: msg().evolutionTitle(boss), card: <EvolutionShareCard tr={tr} boss={boss} detail={detail} /> }];
 }
 
+/** O Resumo do tier: um cartão por seção (docs/designs/tier-share.md); a mensagem abre o Tier no link. */
+export function tierPosts(d: TierShareData, detail: CardDetail = 'summary'): SharePost[] {
+  const posts: SharePost[] = tierCards(d, detail).map((kind) => ({ title: msg().tierTitle(tierCardTitle(kind)), card: <TierShareCard d={d} kind={kind} detail={detail} />, linkHash: 'tier' }));
+  // o vídeo é sempre o resumo, e vai junto da primeira mensagem
+  if (posts[0]) posts[0].video = (classes) => tierVideoOf(d, classes);
+  return posts;
+}
+
+/** Os cartões do resumo em sequência (lib/tierVideo). */
+async function tierVideoOf(d: TierShareData, classes: PlayerClasses) {
+  const pngs: string[] = [];
+  for (const kind of tierCards(d, 'summary')) pngs.push(await cardPng(withClasses(<TierShareCard d={d} kind={kind} />, classes)));
+  const { tierVideo } = await import('./tierVideo');
+  return { bytes: await tierVideo(pngs), name: clipFileName(`tier ${d.raidName}`) };
+}
+
 /** Nome do arquivo de um post (sem extensão). */
 export const postFile = (post: SharePost) => fileSlug(post.title) || 'wipe-cause';
 
 /** O cartão com as cores de classe de quem aparece nele. */
 export const withClasses = (card: ReactElement, classes: PlayerClasses) => <PlayerClassesContext.Provider value={classes}>{card}</PlayerClassesContext.Provider>;
 
-/** O clipe do post (o motor do replay só carrega aqui); null se não tem ou se demorou demais. */
-export async function postClip(post: SharePost): Promise<{ bytes: Uint8Array; name: string } | null> {
+/** O clipe do post (o motor do replay só carrega aqui) ou o vídeo; null se não tem ou se demorou demais. */
+export async function postClip(post: SharePost, classes: PlayerClasses = EMPTY_CLASSES): Promise<{ bytes: Uint8Array; name: string } | null> {
+  if (post.video) return post.video(classes);
   const c = post.clip;
   if (!c) return null;
   const { replayClip } = await import('./replayClip');
@@ -96,11 +118,15 @@ export async function postClip(post: SharePost): Promise<{ bytes: Uint8Array; na
  * estiver com o clipe ligado; se não der para desenhar, vai só o cartão.
  */
 export async function sendPosts(posts: SharePost[], classes: PlayerClasses) {
-  const cfg = posts.some((p) => p.clip) ? await discordGetConfig().catch(() => null) : null;
+  const cfg = posts.some((p) => p.clip || p.video) ? await discordGetConfig().catch(() => null) : null;
+  // com o link ligado, a mensagem leva o link direto na tela (o app não põe o link genérico de novo)
+  const st = posts.some((p) => p.linkHash) ? await shareStatus().catch(() => null) : null;
+  const link = st?.active ? (st.fixedUrl ?? st.url) : null;
   for (const post of posts) {
     const png = await cardPng(withClasses(post.card, classes));
     const name = `${postFile(post)}.png`;
-    const clip = cfg?.clip === false ? null : await postClip(post).catch(() => null);
-    await sendToDiscord(post.title, { png: { dataUrl: png, name }, clip: clip ?? undefined });
+    const clip = cfg?.clip === false ? null : await postClip(post, classes).catch(() => null);
+    const content = link && post.linkHash ? msg().tierLink(`${link}#${post.linkHash}`) : undefined;
+    await sendToDiscord(post.title, { png: { dataUrl: png, name }, clip: clip ?? undefined }, content);
   }
 }

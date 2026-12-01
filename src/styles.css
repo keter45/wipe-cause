@@ -10648,3 +10648,34 @@ button.vh-stat:hover {
   border-top: 1px solid var(--border);
   padding-top: 14px;
 }
+
+/* ---------------------------------------------------------------- Tier: compartilhar (docs/designs/tier-share.md) */
+.tier-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: -8px;
+}
+/* cartões: largura para a grade de 4 bosses; o título da seção já está no cabeçalho do cartão */
+.share-card.tier-share {
+  width: 1200px;
+}
+.tier-share-body {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  margin-top: 16px;
+}
+.tier-share-body .tier-section > .tier-h,
+.tier-share-body .tier-h-row > .tier-h {
+  display: none;
+}
+.tier-share-body .tier-boss-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.tier-share-body .tier-award-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+/* a guilda já está na linha de baixo do cartão */
+.tier-share-body .tier-hero-title .tier-kicker {
+  display: none;
+}
