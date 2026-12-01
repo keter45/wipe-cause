@@ -6,7 +6,7 @@ import { hasBackend } from './api';
 import { toReport, type GuildReport } from './guildNights';
 import type { WclGuild } from './wclApi';
 import type { TierRaid } from './raids';
-import { parseProgstats, parseRioProfile, parseRioRankings, parseRioStatic, rioDifficulty, type RioGuild, type RioRaid, type RioRanks, type TypicalRange } from './tierReview';
+import { parseProgstats, parseRioProfile, parseRioRankings, parseRioStatic, rioDifficulty, type CompareGroup, type RioGuild, type RioRaid, type RioRanks, type TypicalRange } from './tierReview';
 
 const TIER_REPORTS_QUERY = `query TierReports($guild: Int!, $zone: Int!, $page: Int!) {
   reportData { reports(guildID: $guild, zoneID: $zone, limit: 50, page: $page) {
@@ -53,16 +53,26 @@ export async function fetchRioRanks(g: RioGuildRef, raid: TierRaid, difficulty: 
   return parseRioProfile(await ext('rio_profile', { ...g }), raid.rioSlug, difficulty);
 }
 
-/** Páginas do ranking do realm (20 guildas cada); para quando uma página vem vazia. */
-const MAX_RANK_PAGES = 15;
+/** Páginas do ranking, no máximo: o realm tem 20 guildas por página; a região e o mundo, 50. */
+const MAX_RANK_PAGES = 40;
 
-export async function fetchRioRealm(g: RioGuildRef, raid: TierRaid, difficulty: number): Promise<RioGuild[]> {
+/**
+ * As guildas de um grupo no Raider.IO. Realm: todas (até a página vir vazia). Região e mundo: o
+ * ranking vem em ordem de progresso, então basta ler até a primeira guilda que não fechou a raide
+ * (`total` bosses); a tela compara só com as que fecharam.
+ */
+export async function fetchRioGroup(group: CompareGroup, g: RioGuildRef, raid: TierRaid, difficulty: number, total: number): Promise<RioGuild[]> {
   const pages: unknown[] = [];
   for (let page = 0; page < MAX_RANK_PAGES; page++) {
+    const params: Record<string, unknown> = { raid: raid.rioSlug, difficulty: rioDifficulty(difficulty), region: group === 'world' ? 'world' : g.region, page };
+    if (group === 'realm') params.realm = g.realm;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const p = await ext<any>('rio_rankings', { raid: raid.rioSlug, difficulty: rioDifficulty(difficulty), region: g.region, realm: g.realm, page });
-    if (!p?.raidRankings?.length) break;
+    const p = await ext<any>('rio_rankings', params);
+    const rows = p?.raidRankings ?? [];
+    if (!rows.length) break;
     pages.push(p);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    if (group !== 'realm' && rows.some((r: any) => (r?.encountersDefeated?.length ?? 0) < total)) break;
   }
   return parseRioRankings(pages);
 }

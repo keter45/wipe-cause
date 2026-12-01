@@ -92,6 +92,20 @@ de 50%):
    Logs e não nas análises salvas, mostra quais são (no aviso e no calendário) e analisa todas pelo
    Warcraft Logs, com confirmação.
 
+9. **Ajustes da v0.61.0 (pedido de 2026-12-01, depois da v0.60.0):** "nos Prêmios do tier vamos tentar
+   incluir mais pessoas, ou uma estatística mais global (...) podemos adicionar mais prêmios também, podem
+   ser ruins ou bons (...) na parte Boss a boss, vamos colocar os bosses na ordem que foram mortos (...)
+   vamos dar a possibilidade do usuário escolher com qual mediana ele quer ser comparado". Ficou assim:
+   - **Prêmios do tier inteiro:** a prog de todos os bosses somada (`tierBoard` em `trends.ts`, a mesma
+     conta dos destaques da Evolução, generalizada para vários bosses), tudo por pull, só com quem jogou ao
+     menos 50% dela. 16 prêmios com top 3, 9 bons e 7 ruins (`tierAwards`); cada pessoa lidera no máximo um
+     prêmio de cada lado, para caber mais gente. As estrelas por boss continuam nos cartões.
+   - **Boss a boss na ordem das kills** (sem kill no fim, pelo primeiro pull).
+   - **Grupo de comparação:** realm (todas as guildas do realm), região ou mundo (só as guildas que fecharam
+     a raide, a mesma conquista; a região e o mundo inteiros seriam milhares de guildas). A escolha fica
+     lembrada (`wipe-cause:tier-compare`) e vale para a linha do tempo, a comparação, o melhor boss e os
+     memes.
+
 ## Critical User Journeys
 
 ### CUJ 1: fim do tier, com login do Warcraft Logs
@@ -158,11 +172,19 @@ chama os dois sites direto (os dois aceitam CORS).
   combate, melhor % por noite.
 - `versusRealm`: por boss, ordem da kill no realm, nossos pulls, mediana, mínimo e quantas guildas
   precisaram de mais; "melhor boss" = o de maior fração de guildas com mais pulls (empate: a ordem da kill).
-- `tierAwards`: estrela de cada boss (`progAwards.bestScore[0]`), quem foi estrela em mais bosses, quem mais
-  melhorou no tier (soma de `mostImproved`), menos mortes por pull no tier. Tudo com
-  `buildTrends(nights, boss, TIER_MIN_SHARE)`: só quem jogou ao menos 50% dos pulls da prog do boss
-  (`minShare` novo em `buildTrends`, `progressionOf`, `progAwards` e `progDeathTable`; a Evolução segue
-  com 30%).
+- Estrela de cada boss: `progAwards.bestScore[0]` de `buildTrends(nights, boss, TIER_MIN_SHARE)`, só quem
+  jogou ao menos 50% dos pulls da prog do boss (`minShare` novo em `buildTrends`, `progressionOf`,
+  `progAwards` e `progDeathTable`; a Evolução segue com 30%).
+- `tierAwards(tierBoard)` (v0.61.0): a prog de todos os bosses somada, por pull, só quem jogou ao menos 50%
+  dela. Bons: Estrela do tier (nota), Imortal (mortes), Ficha limpa (wipes causados), Intocável (dano
+  evitável, sem tanks), Manual decorado (erros de mecânica), Último de pé (tempo vivo), Quem mais subiu,
+  Nunca faltou (pulls), Brilhou nas kills (parse nas primeiras kills). Ruins: Kamikaze, Culpado de plantão,
+  Saco de pancada, Ímã de mecânica, Primeiro a cair, Morreu com tudo no bolso, Caiu de rendimento. Top 3 em
+  cada; ninguém lidera mais de um prêmio do mesmo lado; no ruim, ninguém do top do bom do mesmo critério;
+  top todo empatado no zero some.
+- Grupo de comparação (v0.61.0): `fetchRioGroup(group)` lê o ranking do realm inteiro, ou da região/mundo
+  até a primeira guilda que não fechou a raide; `clearedRaid` filtra as que fecharam; `versusRealm` acha a
+  nossa guilda pelo nome e pelo reino.
 - `memeFor(boss)`: escolhe uma frase por limiar (`MEME` em `tierReview.ts`; os textos em
   `src/components/TierView.i18n.ts`), em ordem de prioridade. Exemplos de modelo: kill em 1 pull; pulls ≥ 1,5× a mediana do realm; pulls ≤ 0,65× a
   mediana; wipe a menos de 1% da kill; uma mecânica com ≥ 25% dos wipes; prog de mais de 10 noites.
@@ -236,6 +258,8 @@ Barra lateral: item "Tier" abaixo da "Evolução" (`Sidebar.tsx`, `SidebarRail`,
 - `npx vitest run src/components/TierPanels.test.tsx`: o aviso das noites que faltam (noites, bosses,
   botão; sem botão quando não dá para analisar). `tierReview.test.ts` cobre `missingNights` (noite só no
   WCL com o caminho; noite quase toda no histórico não conta; Heroic e farm depois do tier fora).
+- `tierReview.test.ts` (v0.61.0): prêmios do tier (top 3, um prêmio por pessoa de cada lado, tank fora do
+  dano tomado, empate no zero some), guildas com o mesmo nome em reinos diferentes, quem fechou a raide.
 - `npm run typecheck` e `cargo test -p wipe-cause-app extstats` (o comando externo recusa fonte e parâmetro
   fora da lista).
 - App aberto (CDP, como na memória "testar o desktop antes da release"): com login, a Dynamic mostra 8/8 M,

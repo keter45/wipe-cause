@@ -39,7 +39,8 @@ async function extStats(source: string, params: Record<string, unknown>): Promis
   } else {
     const rio = RIO_PATHS[source];
     if (!rio) throw new Error(`unknown source ${source}`);
-    const q = new URLSearchParams(rio[1].map((k) => [k === 'expansionId' ? 'expansion_id' : k, String(params[k] ?? '')]));
+    // sem realm no ranking: a região inteira (ou "world")
+    const q = new URLSearchParams(rio[1].filter((k) => params[k] != null).map((k) => [k === 'expansionId' ? 'expansion_id' : k, String(params[k])]));
     if (source === 'rio_profile') q.set('fields', 'raid_rankings,raid_progression');
     res = await fetch(`https://raider.io/api/v1${rio[0]}?${q}`);
   }

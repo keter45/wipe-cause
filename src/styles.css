@@ -10553,9 +10553,20 @@ button.vh-stat:hover {
 }
 
 /* prêmios e números */
+.tier-award-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.tier-kicker.good {
+  color: var(--kill);
+}
+.tier-kicker.bad {
+  color: var(--wipe);
+}
 .tier-award-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   gap: 14px;
 }
 .tier-award {
@@ -10563,15 +10574,51 @@ button.vh-stat:hover {
   flex-direction: column;
   gap: 8px;
 }
-.tier-award-who {
+.tier-award-title {
   font-family: var(--font-display);
   font-weight: 600;
-  font-size: 22px;
+  font-size: 16px;
 }
-.tier-award-bars {
+.tier-award-list {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+.tier-award-list li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) 52px auto;
+  gap: 8px;
+  align-items: center;
+}
+.tier-award-list li.first .tier-award-who {
+  font-weight: 700;
+  font-size: 15px;
+}
+.tier-award-rank {
+  font-size: 12px;
+  color: var(--muted);
+}
+.tier-award-who {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tier-award-value {
+  white-space: nowrap;
+  text-align: right;
+}
+.tier-group-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.tier-group-pick .chips {
+  margin: 0;
 }
 .tier-fact-grid {
   display: grid;

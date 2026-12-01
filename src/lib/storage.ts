@@ -29,6 +29,8 @@ export const KEYS = {
   wclAuto: `${P}wcl-report-auto:`,
   wcrDirOld: `${P}wcr-dir`,
   wclGuild: `${P}wcl-guild`,
+  /** Tier: com quem comparar (realm, region, world) */
+  tierCompare: `${P}tier-compare`,
   sim: `${P}sim:`,
   sidebarOpen: `${P}sidebar-open`,
   onboarded: `${P}onboarded`,
