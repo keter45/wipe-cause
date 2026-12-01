@@ -6,8 +6,8 @@ import { Card, type CardDetail } from './common';
 import { messagesOf, useMessages } from '../../i18n';
 import { shareMsg } from './share.i18n';
 import { tierMsg } from '../TierView.i18n';
-import { TierAwards, TierBosses, TierHero, TierNumbers, TierTime, TierTimeline, TierVersus, type BossCardData } from '../TierPanels';
-import type { BossProg, CompareGroup, RioRanks, TierAward, TierFacts, TierTimes, TypicalRange, Versus } from '../../lib/tierReview';
+import { TierAwards, TierBosses, TierHero, TierNumbers, TierTime, TierTimeline, TierTitles, TierVersus, type BossCardData } from '../TierPanels';
+import type { BossProg, CompareGroup, RioRanks, TierAward, TierFacts, TierTitle, TierTimes, TypicalRange, Versus } from '../../lib/tierReview';
 
 /** O que a tela Tier já calculou: os cartões só desenham. */
 export interface TierShareData {
@@ -28,17 +28,20 @@ export interface TierShareData {
   peers: number;
   cards: BossCardData[];
   awards: TierAward[];
+  /** um título para cada jogador (docs/designs/tier-titles.md) */
+  titles: TierTitle[];
   facts: TierFacts | null;
 }
 
-export type TierCardKind = 'opening' | 'versus' | 'bosses' | 'awards' | 'awardsGood' | 'awardsBad' | 'numbers';
+export type TierCardKind = 'opening' | 'versus' | 'bosses' | 'awards' | 'awardsGood' | 'awardsBad' | 'titles' | 'numbers';
 
-/** Os cartões de cada versão, na ordem da tela. Resumo: 4. Completo: 6 (os prêmios viram 2). */
+/** Os cartões de cada versão, na ordem da tela. Resumo: 5. Completo: 7 (os prêmios viram 2). */
 export function tierCards(d: TierShareData, detail: CardDetail): TierCardKind[] {
   const out: TierCardKind[] = ['opening'];
   if (d.guild && d.versus.length) out.push('versus');
   if (d.cards.length) out.push('bosses');
   if (d.awards.length) out.push(...(detail === 'full' ? (['awardsGood', 'awardsBad'] as const) : (['awards'] as const)));
+  if (d.titles.length) out.push('titles');
   if (detail === 'full' && d.facts) out.push('numbers');
   return out;
 }
@@ -53,6 +56,7 @@ export function tierCardTitle(kind: TierCardKind): string {
     case 'awards': return t.awardsTitle;
     case 'awardsGood': return `${t.awardsTitle} · ${t.awardsGood}`;
     case 'awardsBad': return `${t.awardsTitle} · ${t.awardsBad}`;
+    case 'titles': return t.titlesTitle;
     case 'numbers': return t.factsTitle;
   }
 }
@@ -87,6 +91,9 @@ export function TierShareCard({ d, kind, detail = 'summary' }: { d: TierShareDat
     case 'awardsGood':
     case 'awardsBad':
       body = <TierAwards awards={d.awards} side={kind === 'awardsGood'} />;
+      break;
+    case 'titles':
+      body = <TierTitles titles={d.titles} showReason />;
       break;
     case 'numbers':
       body = d.facts && <TierNumbers facts={d.facts} times={d.times} names={d.names} />;

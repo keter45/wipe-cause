@@ -87,7 +87,8 @@ export function tierPosts(d: TierShareData, detail: CardDetail = 'summary'): Sha
 /** Os cartões do resumo em sequência (lib/tierVideo). */
 async function tierVideoOf(d: TierShareData, classes: PlayerClasses) {
   const pngs: string[] = [];
-  for (const kind of tierCards(d, 'summary')) pngs.push(await cardPng(withClasses(<TierShareCard d={d} kind={kind} />, classes)));
+  // o vídeo fica com os 4 cartões de antes dos títulos (docs/designs/tier-titles.md)
+  for (const kind of tierCards(d, 'summary').filter((k) => k !== 'titles')) pngs.push(await cardPng(withClasses(<TierShareCard d={d} kind={kind} />, classes)));
   const { tierVideo } = await import('./tierVideo');
   return { bytes: await tierVideo(pngs), name: clipFileName(`tier ${d.raidName}`) };
 }
