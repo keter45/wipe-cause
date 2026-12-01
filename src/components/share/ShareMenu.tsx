@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Clapperboard, ClipboardCopy, FileCode, FileText, ImageDown, MessageSquare, Share2 } from 'lucide-react';
+import { Check, Clapperboard, Film, ClipboardCopy, FileCode, FileText, ImageDown, MessageSquare, Share2 } from 'lucide-react';
 import { canEdit, discordPost, hasBackend } from '../../lib/api';
 import { cardHtml, cardPng, copyPng, printPdf, saveClip, saveHtml, savePng } from '../../lib/share';
 import { postClip, postFile, sendPosts, withClasses, type SharePost } from '../../lib/sharePosts';
@@ -11,7 +11,7 @@ import { useMessages } from '../../i18n';
 import { shareMsg } from './share.i18n';
 import { Hint } from '../ui/Hint';
 
-type Action = 'copy' | 'png' | 'html' | 'pdf' | 'clip' | 'discord' | 'discordText';
+type Action = 'copy' | 'png' | 'html' | 'pdf' | 'clip' | 'video' | 'discord' | 'discordText';
 
 /**
  * "Compartilhar": os posts de `posts(detail)` (lib/sharePosts, os mesmos do Discord automático)
@@ -33,6 +33,7 @@ export function ShareMenu({ posts: makePosts, pdf = false, discord }: { posts: (
   // o completo leva "(completo)" no título e no nome do arquivo
   const posts = () => makePosts(detail).map((p) => (detail === 'full' ? { ...p, title: t.fullTitle(p.title) } : p));
   const hasClip = open && !!makePosts('summary')[0]?.clip;
+  const hasVideo = open && !!makePosts('summary')[0]?.video;
 
   async function run(a: Action) {
     setBusy(a);
@@ -50,8 +51,8 @@ export function ShareMenu({ posts: makePosts, pdf = false, discord }: { posts: (
         const html = await cardHtml(page, main.title);
         if (a === 'pdf') await printPdf(html);
         else if (!(await saveHtml(html, `${postFile(main)}.html`))) return;
-      } else if (a === 'clip') {
-        const c = await postClip(main);
+      } else if (a === 'clip' || a === 'video') {
+        const c = await postClip(main, classes);
         if (!c || !(await saveClip(c.bytes, c.name))) return;
       } else {
         const png = await cardPng(withClasses(main.card, classes));
@@ -73,9 +74,10 @@ export function ShareMenu({ posts: makePosts, pdf = false, discord }: { posts: (
     ...(pdf || detail === 'full' ? (['pdf'] as const) : []),
     'html',
     ...(hasClip ? (['clip'] as const) : []),
+    ...(hasVideo ? (['video'] as const) : []),
     ...(hasBackend && hasDiscord ? ([...(discord ? (['discordText'] as const) : []), 'discord'] as const) : []),
   ];
-  const icons = { copy: ClipboardCopy, png: ImageDown, html: FileCode, pdf: FileText, clip: Clapperboard, discord: MessageSquare, discordText: MessageSquare };
+  const icons = { copy: ClipboardCopy, png: ImageDown, html: FileCode, pdf: FileText, clip: Clapperboard, video: Film, discord: MessageSquare, discordText: MessageSquare };
 
   return (
     <Popover

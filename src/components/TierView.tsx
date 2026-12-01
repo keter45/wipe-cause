@@ -31,7 +31,7 @@ import {
   type RioRanks,
   type TypicalRange,
 } from '../lib/tierReview';
-import { fetchRioGroup, fetchRioRaid, fetchRioRanks, fetchTierReports, fetchTypical, rioGuildOf } from '../lib/tierSources';
+import { fetchRioGroup, fetchRioRaid, fetchRioRanks, fetchTierReports, fetchTypical, parseTierShared, rioGuildOf, tierShared } from '../lib/tierSources';
 import { KEYS, ls } from '../lib/storage';
 import { versusRealm } from '../lib/tierReview';
 import { withErrorBoundary } from './ErrorBoundary';
@@ -39,7 +39,10 @@ import { messagesOf, useMessages } from '../i18n';
 import { tierMsg, type MemeArgs } from './TierView.i18n';
 import { TierAwards, TierBosses, TierHero, TierMissing, TierNumbers, TierTime, TierTimeline, TierVersus, type BossCardData } from './TierPanels';
 import { decimals } from '../lib/format';
-import { hasBackend } from '../lib/api';
+import { hasBackend, readOnly } from '../lib/api';
+import { ShareMenu } from './share/ShareMenu';
+import { tierPosts } from '../lib/sharePosts';
+import type { TierShareData } from './share/TierCard';
 
 /**
  * Resumo do tier (docs/designs/tier-review.md): a raide inteira numa tela. O tempo e os pulls vêm
@@ -59,8 +62,12 @@ interface TierViewProps {
 type Loadable<T> = { state: 'loading' | 'ready' | 'error'; data: T | null; error: string | null };
 const loading = <T,>(): Loadable<T> => ({ state: 'loading', data: null, error: null });
 
-function TierViewInner({ guild, history = [], onAnalyzeAll = null, busy = false }: TierViewProps) {
+function TierViewInner({ guild: ownGuild, history = [], onAnalyzeAll = null, busy = false }: TierViewProps) {
   const t = useMessages(tierMsg);
+  // link de visualização: a guilda e os reports vêm de quem compartilhou (lá não há login do WCL)
+  const sharedRaw = readOnly ? ls.get(KEYS.tierShared) : null;
+  const shared = useMemo(() => parseTierShared(sharedRaw), [sharedRaw]);
+  const guild = readOnly ? (shared?.guild ?? null) : ownGuild;
   const raid = TIER_RAIDS[0];
   const [nights, setNights] = useState<NightInput[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -86,12 +93,19 @@ function TierViewInner({ guild, history = [], onAnalyzeAll = null, busy = false 
   }, [historyKey(history)]);
 
   useEffect(() => {
+    if (readOnly) return setReports({ state: 'ready', data: shared?.reports ?? null, error: null });
     if (!guild || !hasBackend) return setReports({ state: 'ready', data: null, error: null });
     setReports(loading());
     fetchTierReports(guild, raid)
       .then((data) => setReports({ state: 'ready', data, error: null }))
       .catch((e) => setReports({ state: 'error', data: null, error: String(e) }));
-  }, [guild, raid]);
+  }, [guild, raid, shared]);
+
+  // os reports vão junto para o link de visualização (sharedPrefs), enxutos
+  useEffect(() => {
+    if (readOnly || !guild || !reports.data) return;
+    ls.set(KEYS.tierShared, JSON.stringify(tierShared(guild, -new Date().getTimezoneOffset() / 60, reports.data, raid)));
+  }, [guild, reports.data, raid]);
 
   useEffect(() => {
     fetchRioRaid(raid).then(setRioRaid).catch(() => setRioRaid(null));
@@ -99,7 +113,7 @@ function TierViewInner({ guild, history = [], onAnalyzeAll = null, busy = false 
 
   // a Evolução é da raid da guilda: noites com gente aleatória ficam de fora
   const guildNights = useMemo(() => (nights ? byGroup(nights, 'guild').nights : null), [nights]);
-  const tz = -new Date().getTimezoneOffset() / 60;
+  const tz = shared?.tzHours ?? -new Date().getTimezoneOffset() / 60;
   const pulls = useMemo(() => (guildNights ? mergePulls(pullsFromNights(guildNights), reports.data ? pullsFromReports(reports.data, tz) : []) : null), [guildNights, reports.data, tz]);
   const difficulty = useMemo(() => (pulls ? tierDifficulty(pulls, raid) : 0), [pulls, raid]);
 
@@ -191,6 +205,13 @@ function TierViewInner({ guild, history = [], onAnalyzeAll = null, busy = false 
   const historyFirst = guildNights && !reports.data ? (pullsFromNights(guildNights).filter((p) => raid.encounters.includes(p.encounterId))[0]?.night ?? null) : null;
   const realmName = guild?.serverName ?? '';
   const versusState: 'loading' | 'ready' | 'error' | 'empty' = realm.state === 'error' ? 'error' : realm.state === 'loading' || !rioRaid ? 'loading' : versus.length ? 'ready' : 'empty';
+  const progress = times ? (ranks.data?.summary ?? t.progress(times.killed, times.total, t.difficultyLetter(difficulty))) : '';
+  const guildInfo = guild ? { name: guild.name, realm: realmName, region: guild.region } : null;
+
+  // o que os cartões de compartilhar desenham (docs/designs/tier-share.md)
+  const shareData: TierShareData | null = times
+    ? { raidName: rioRaid?.name ?? raid.name, guild: guildInfo, progress, lastKill, ranks: ranks.data, times, raidStartMs, names, missing: missingSet, progs, versus: versusState === 'ready' ? versus : [], best: versusState === 'ready' ? best : null, typical, group, peers: peers?.length ?? 0, cards, awards, facts }
+    : null;
 
   return (
     <div className="night tier">
@@ -200,10 +221,15 @@ function TierViewInner({ guild, history = [], onAnalyzeAll = null, busy = false 
       {nights && !times && reports.state === 'loading' && <p className="muted">{t.reading}</p>}
       {times && (
         <>
+          {shareData && (
+            <div className="tier-toolbar">
+              <ShareMenu posts={(detail) => tierPosts(shareData, detail)} />
+            </div>
+          )}
           <TierHero
             raidName={rioRaid?.name ?? raid.name}
-            guild={guild ? { name: guild.name, realm: realmName, region: guild.region } : null}
-            progress={ranks.data?.summary ?? t.progress(times.killed, times.total, t.difficultyLetter(difficulty))}
+            guild={guildInfo}
+            progress={progress}
             lastKill={lastKill}
             ranks={ranks.data}
             ranksState={ranks.state === 'loading' ? 'loading' : ranks.data ? 'ready' : 'none'}

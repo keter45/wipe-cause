@@ -42,6 +42,9 @@ import { KEYS, ls } from './lib/storage';
 /** `home`: início do link de visualização (o try da vez e o resumo do boss). */
 type Page = 'home' | 'analysis' | 'browse' | 'trends' | 'tier' | 'settings';
 
+/** Link de visualização com `#tier` (a mensagem do Resumo do tier no Discord): abre direto no Tier. */
+const viewerStartsOnTier = () => typeof window !== 'undefined' && window.location.hash === '#tier';
+
 type Status = { kind: 'idle' } | { kind: 'loading'; progress: number; path: string; batch?: { i: number; n: number } } | { kind: 'error'; message: string };
 
 /** Analisar e escolher arquivos/pastas só funciona no app (o navegador é só para desenvolver a UI). */
@@ -65,7 +68,7 @@ export default function App() {
   const [summary, setSummary] = useState<string | null>(NIGHT);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   // sem relatório aberto, 'analysis' mostra a lista de logs (tela inicial)
-  const [page, setPage] = useState<Page>(() => (readOnly ? 'home' : demoTrends ? 'trends' : demoSettings ? 'settings' : 'analysis'));
+  const [page, setPage] = useState<Page>(() => (readOnly ? (viewerStartsOnTier() ? 'tier' : 'home') : demoTrends ? 'trends' : demoSettings ? 'settings' : 'analysis'));
   const [settingsFocus, setSettingsFocus] = useState<{ section: SettingsSection; n: number } | null>(null);
   const setup = useSetupStatus();
   const openSettings = (section?: SettingsSection) => {
@@ -203,7 +206,7 @@ export default function App() {
         const v = viewerState.current;
         const open = v.report;
         const lastId = open?.pulls[open.pulls.length - 1]?.id;
-        const following = v.page !== 'trends' && (v.summary === NIGHT || v.selected === lastId || !open);
+        const following = v.page !== 'trends' && v.page !== 'tier' && (v.summary === NIGHT || v.selected === lastId || !open);
         const newest = [...h].sort((a, b) => b.savedAt - a.savedAt)[0];
         const current = open ? h.find((x) => sameLog(x.logPath, open.file)) : undefined;
         if (newest && (!open || (following && newest !== current && newest.savedAt > (shownSavedAt.current ?? 0)))) {
@@ -415,8 +418,8 @@ export default function App() {
   }
 
   async function openEntry(e: HistoryEntry) {
-    // link de visualização: no início, trocar de noite continua no início
-    setPage((pg) => (pg === 'home' ? 'home' : 'analysis'));
+    // link de visualização: no início (ou no Tier), trocar de noite continua lá
+    setPage((pg) => (pg === 'home' || (readOnly && pg === 'tier') ? pg : 'analysis'));
     if (report && sameLog(e.logPath, report.file)) {
       setSummary(NIGHT);
       return;
@@ -537,7 +540,7 @@ export default function App() {
             onNew={() => setPage('browse')}
             page={browsing ? 'browse' : page}
             onTrends={() => setPage('trends')}
-            onTier={solo || readOnly ? undefined : () => setPage('tier')}
+            onTier={solo ? undefined : () => setPage('tier')}
             onHome={readOnly ? () => setPage('home') : undefined}
             onSettings={() => openSettings()}
             appVersion={updater.version}
@@ -565,7 +568,7 @@ export default function App() {
             page={browsing ? 'browse' : page}
             onNew={() => setPage('browse')}
             onTrends={() => setPage('trends')}
-            onTier={solo || readOnly ? undefined : () => setPage('tier')}
+            onTier={solo ? undefined : () => setPage('tier')}
             onHome={readOnly ? () => setPage('home') : undefined}
             onSettings={() => openSettings()}
             onOpenEntry={openEntry}
@@ -592,7 +595,7 @@ export default function App() {
                 setPage('browse');
               }}
             />
-          ) : page === 'tier' && !solo && !readOnly ? (
+          ) : page === 'tier' && !solo ? (
             <TierView guild={wclGuild ?? demoTierGuild} history={history} onAnalyzeAll={canEdit ? analyzeAll : null} busy={status.kind === 'loading'} />
           ) : page === 'trends' ? (
             solo ? (

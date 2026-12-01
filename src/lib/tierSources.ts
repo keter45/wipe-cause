@@ -80,3 +80,47 @@ export async function fetchRioGroup(group: CompareGroup, g: RioGuildRef, raid: T
 export async function fetchTypical(encounterId: number, difficulty: number): Promise<TypicalRange | null> {
   return parseProgstats(await ext('progstats_encounter', { encounterId, difficulty }));
 }
+
+/**
+ * O que o link de visualização precisa para montar o Tier sem o login do WCL
+ * (docs/designs/tier-share.md): a guilda, o fuso de quem compartilha (as noites viram datas nele) e
+ * os reports só com as lutas da raide.
+ */
+export interface TierShared {
+  guild: WclGuild;
+  tzHours: number;
+  reports: GuildReport[];
+}
+
+/** Os reports enxutos: só os campos que o cálculo usa e só as lutas dos bosses da raide. */
+export function tierShared(guild: WclGuild, tzHours: number, reports: GuildReport[], raid: TierRaid): TierShared {
+  const ids = new Set(raid.encounters);
+  return {
+    guild: { id: guild.id, name: guild.name, serverSlug: guild.serverSlug, serverName: guild.serverName, region: guild.region },
+    tzHours,
+    reports: reports
+      .map((r) => ({
+        code: r.code,
+        title: r.title,
+        startTime: r.startTime,
+        endTime: r.endTime,
+        owner: '',
+        zone: null,
+        fights: r.fights
+          .filter((f) => ids.has(f.encounterID))
+          .map((f) => ({ id: f.id, encounterID: f.encounterID, name: f.name, difficulty: f.difficulty, kill: f.kill, startTime: f.startTime, endTime: f.endTime, fightPercentage: f.fightPercentage ?? null })),
+      }))
+      .filter((r) => r.fights.length > 0),
+  };
+}
+
+/** Lê o que veio de quem compartilhou; null se não veio ou não tem o formato. */
+export function parseTierShared(raw: string | null): TierShared | null {
+  if (!raw) return null;
+  try {
+    const v = JSON.parse(raw) as TierShared;
+    return v && typeof v.guild?.name === 'string' && Array.isArray(v.reports) && typeof v.tzHours === 'number' ? v : null;
+  } catch {
+    return null;
+  }
+}

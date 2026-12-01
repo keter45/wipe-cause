@@ -21,6 +21,7 @@ export const shareMsg = defineMessages(
       html: 'Salvar página (HTML)',
       pdf: 'Salvar PDF (com links)',
       clip: 'Salvar clipe com o resumo da try (WebP)',
+      video: 'Salvar vídeo do tier (WebP)',
       discord: 'Imagem no Discord',
       discordText: 'Mensagem no Discord',
     },
@@ -30,6 +31,7 @@ export const shareMsg = defineMessages(
       html: 'Página salva',
       pdf: 'Na janela que abriu, escolha “Salvar como PDF”',
       clip: 'Clipe salvo',
+      video: 'Vídeo salvo',
       discord: 'Imagem enviada ao Discord',
       discordText: 'Resumo enviado ao Discord',
     },
@@ -102,6 +104,7 @@ export const shareMsg = defineMessages(
     groupMetrics: G.pt.groupMetrics,
     metricsSub: (day: string, pulls: number) => `${day ? `${day} · ` : ''}${n(pulls, 'pull', 'pulls')} · o que o grupo escolheu acompanhar em cada boss`,
     evolutionTitle: (boss: string) => `Evolução · ${boss}`,
+    tierOpening: 'Resumo do tier',
     evolutionSub: (nights: number, pulls: number, from: string, to: string) => `${n(nights, 'noite', 'noites')} · ${n(pulls, 'pull', 'pulls')}${from && to && from !== to ? ` · ${from} → ${to}` : ''}`,
 
     // solo
@@ -145,6 +148,7 @@ export const shareMsg = defineMessages(
       html: 'Save page (HTML)',
       pdf: 'Save PDF (with links)',
       clip: 'Save try recap clip (WebP)',
+      video: 'Save tier video (WebP)',
       discord: 'Image to Discord',
       discordText: 'Message to Discord',
     },
@@ -154,6 +158,7 @@ export const shareMsg = defineMessages(
       html: 'Page saved',
       pdf: 'In the window that opened, choose “Save as PDF”',
       clip: 'Clip saved',
+      video: 'Video saved',
       discord: 'Image sent to Discord',
       discordText: 'Summary sent to Discord',
     },
@@ -223,6 +228,7 @@ export const shareMsg = defineMessages(
     groupMetrics: G.en.groupMetrics,
     metricsSub: (day: string, pulls: number) => `${day ? `${day} · ` : ''}${n(pulls, 'pull', 'pulls')} · what the group chose to track on each boss`,
     evolutionTitle: (boss: string) => `Progress · ${boss}`,
+    tierOpening: 'Tier review',
     evolutionSub: (nights: number, pulls: number, from: string, to: string) => `${n(nights, 'night', 'nights')} · ${n(pulls, 'pull', 'pulls')}${from && to && from !== to ? ` · ${from} → ${to}` : ''}`,
 
     cost: (amount: string, healer: boolean) => `~${amount} ${healer ? 'healing' : 'damage'}`,

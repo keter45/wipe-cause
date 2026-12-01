@@ -184,10 +184,10 @@ export const saveClip = (clip: Uint8Array, name: string) => saveFile(name, 'webp
  * Envia ao webhook configurado o cartão (PNG, como imagem do embed) e/ou o clipe do erro (WebP
  * animado, como anexo: o Discord mostra logo abaixo). Todo envio de imagem passa por aqui.
  */
-export async function sendToDiscord(title: string, files: { png?: { dataUrl: string; name: string }; clip?: { bytes: Uint8Array; name: string } }) {
+export async function sendToDiscord(title: string, files: { png?: { dataUrl: string; name: string }; clip?: { bytes: Uint8Array; name: string } }, content?: string) {
   const embed: Record<string, unknown> = { title, color: DISCORD_COLORS.info };
   if (files.png) embed.image = { url: `attachment://${files.png.name}` };
-  const payload = { username: DISCORD_USERNAME, embeds: [embed] };
+  const payload = { username: DISCORD_USERNAME, embeds: [embed], ...(content ? { content } : {}) };
   const list = [
     ...(files.png ? [{ name: files.png.name, mime: 'image/png', dataB64: dataUrlB64(files.png.dataUrl) }] : []),
     ...(files.clip ? [{ name: files.clip.name, mime: 'image/webp', dataB64: bytesToB64(files.clip.bytes) }] : []),
