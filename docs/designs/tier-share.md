@@ -53,10 +53,11 @@ login do Warcraft Logs para buscar os reports.
 Na tela Tier, o líder clica em **Compartilhar → Discord**. Saem 4 mensagens, uma por cartão, na ordem
 da página. Toda mensagem leva o link "Ver ao vivo", se o link estiver ligado.
 
-### CUJ 2: só os prêmios
+### CUJ 2: a página inteira numa imagem
 
-Ele escolhe **Completo** e **Copiar imagem** no cartão dos prêmios. O menu salva ou copia o cartão
-principal; para um cartão específico, o HTML ou o PDF trazem todos os cartões, um embaixo do outro.
+Ele escolhe **Completo** e **Copiar imagem**: a imagem leva a página inteira, com todos os cartões um
+embaixo do outro (mudança de 01/12, depois da v0.62.0: "quero que o compatilhamento de imagem seja a
+pagina completa"). Para só os prêmios, o Discord manda um cartão por mensagem.
 
 ### CUJ 3: quem abre o link
 

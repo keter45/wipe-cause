@@ -388,7 +388,7 @@ Fontes: [AskView](../src/components/AskView.tsx), [aiContext](../src/lib/aiConte
 
 ### 3.21 Compartilhar
 
-`ShareMenu` recebe os posts do escopo (`sharePosts`: pull, boss, noite, Evolução, Tier; Solo e comparação de desempenho montam o seu) e produz a representação adequada. Permite alternar Resumo/Completo. Imagem = o cartão principal; HTML/PDF = todos os cartões; Discord = uma mensagem por cartão (a noite vai com as Métricas do grupo à parte).
+`ShareMenu` recebe os posts do escopo (`sharePosts`: pull, boss, noite, Evolução, Tier; Solo e comparação de desempenho montam o seu) e produz a representação adequada. Permite alternar Resumo/Completo. Imagem = o cartão principal (no Tier, `wholeImage`: todos os cartões numa imagem só, a página inteira); HTML/PDF = todos os cartões; Discord = uma mensagem por cartão (a noite vai com as Métricas do grupo à parte).
 
 As ações incluem copiar imagem, salvar PNG, salvar HTML e PDF quando solicitado pelo chamador ou selecionada a versão completa. O pull pode oferecer WebP animado dos momentos relevantes. Ações de Discord dependem de backend e webhook configurado; o menu também pode oferecer mensagem textual quando o chamador fornece o payload.
 

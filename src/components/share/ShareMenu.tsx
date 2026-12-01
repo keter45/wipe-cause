@@ -16,12 +16,12 @@ type Action = 'copy' | 'png' | 'html' | 'pdf' | 'clip' | 'video' | 'discord' | '
 /**
  * "Compartilhar": os posts de `posts(detail)` (lib/sharePosts, os mesmos do Discord automático)
  * como imagem ou página, para quem não tem o app, em duas versões: o resumo (padrão) ou o
- * completo (tudo aberto). Imagem = o cartão principal; HTML/PDF = todos os cartões, um embaixo do
+ * completo (tudo aberto). Imagem = o cartão principal (com `wholeImage`, todos); HTML/PDF = todos os cartões, um embaixo do
  * outro; Discord = uma mensagem por cartão, o wipe com o clipe dos erros.
  * `pdf`: oferece PDF (links clicáveis) também no resumo. `discord`: a mensagem de texto (resumo)
  * para o canal da raid; sem webhook, o menu leva às Configurações.
  */
-export function ShareMenu({ posts: makePosts, pdf = false, discord }: { posts: (detail: CardDetail) => SharePost[]; pdf?: boolean; discord?: () => unknown }) {
+export function ShareMenu({ posts: makePosts, pdf = false, discord, wholeImage = false }: { posts: (detail: CardDetail) => SharePost[]; pdf?: boolean; discord?: () => unknown; /** a imagem (copiar/PNG) com todos os cartões, um embaixo do outro: a página inteira (Tier) */ wholeImage?: boolean }) {
   const t = useMessages(shareMsg);
   const [detail, setDetail] = useState<CardDetail>('summary');
   const classes = usePlayerClasses();
@@ -55,7 +55,8 @@ export function ShareMenu({ posts: makePosts, pdf = false, discord }: { posts: (
         const c = await postClip(main, classes);
         if (!c || !(await saveClip(c.bytes, c.name))) return;
       } else {
-        const png = await cardPng(withClasses(main.card, classes));
+        const card = wholeImage ? <div className="share-stack whole">{all.map((p, i) => <div key={i}>{p.card}</div>)}</div> : main.card;
+        const png = await cardPng(withClasses(card, classes));
         if (a === 'copy') await copyPng(png);
         else if (!(await savePng(png, `${postFile(main)}.png`))) return;
       }
