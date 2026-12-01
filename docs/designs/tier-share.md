@@ -110,7 +110,7 @@ Evolução; o Discord usa o `sendPosts` que já existe (uma mensagem por cartão
 - Os mesmos cartões do resumo (abertura, outras guildas, boss a boss, prêmios), desenhados com o
   `cardPng` que já existe e postos num canvas de 1200×900, um depois do outro.
 - Cada cartão fica 3,5 s na tela; o cartão mais alto que o quadro desce devagar do topo ao fim nesse
-  tempo (sem corte). Entre cartões, fusão de 0,5 s. No fim, 1,5 s parado no último. Uns 18 s ao todo.
+  tempo (sem corte). Entre cartões, fusão de 0,5 s. No fim, 1,5 s parado no último. Uns 17 s ao todo com os 4 cartões.
 - 10 quadros por segundo, qualidade que baixa aos poucos para ficar abaixo de 7 MB (o Discord recusa
   mais de ~9,5 MB pelo webhook), como o `replayClip`.
 - Menu Compartilhar: o item **Vídeo (WebP)** (o mesmo ícone do clipe) salva o arquivo; no Discord, o

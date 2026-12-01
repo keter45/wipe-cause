@@ -3,7 +3,7 @@
 Documentação funcional e técnica das telas, componentes e conexões entre funcionalidades.
 
 **Referência:** navegação na versão `0.37.0` em **21/10/2026**, com as alterações locais da
-árvore de trabalho daquela data; texto conferido contra o código da versão `0.61.0` em
+árvore de trabalho daquela data; texto conferido contra o código da versão `0.62.0` em
 **01/12/2026**, só pelo código, sem abrir as telas (a tela Tier foi aberta no navegador de desenvolvimento,
 seção 8).
 
@@ -59,7 +59,7 @@ A navegação principal é controlada por estado em [App.tsx](../src/App.tsx), s
 
 | Estado | Significado |
 | --- | --- |
-| `page` | `analysis`, `browse`, `trends`, `tier` ou `settings`; `home` só no modo de visualização; `tier` só no foco Guilda e fora do modo de visualização (`ViewerHome`, seção 3.24) |
+| `page` | `analysis`, `browse`, `trends`, `tier` ou `settings`; `home` só no modo de visualização; `tier` só no foco Guilda; no link de visualização também, e o link com `#tier` abre nele (seção 3.19b) |
 | `report` | `LogReport` aberto; fica disponível ao visitar configurações e evolução |
 | `summary` | `NIGHT` para noite, chave de boss para resumo do boss, `null` para pull |
 | `selected` | ID do pull selecionado dentro do relatório |
@@ -80,7 +80,7 @@ Os parâmetros `?report=<código>&fight=<id>` são uma entrada direta para repor
 | --- | --- | --- |
 | `App` | Carregar análise, coordenar seleção, histórico, páginas e eventos ao vivo | Distribui relatório e callbacks para as telas |
 | `Header` | Foco Guilda/Solo, noite aberta, reanálise, corte e integrações da noite | Troca o contexto global e associa WCL e vídeos |
-| `Sidebar` | Nova análise (sem backend, “Abrir relatório JSON”), Evolução, Tier (só Guilda, fora do link de visualização), noites fixadas/recentes, árvore de bosses e pulls, configurações e, no desktop, o indicador de versão que confere atualizações | Selecionar um item atualiza a área principal |
+| `Sidebar` | Nova análise (sem backend, “Abrir relatório JSON”), Evolução, Tier (só Guilda, também no link de visualização), noites fixadas/recentes, árvore de bosses e pulls, configurações e, no desktop, o indicador de versão que confere atualizações | Selecionar um item atualiza a área principal |
 | `SidebarRail` | Versão recolhida da lateral | Oferece atalhos (Tier com ícone de troféu, nas mesmas condições), até oito noites salvas e, se a análise aberta não estiver no histórico, mais uma entrada para ela |
 | `PullList` | Árvore noite → boss/dificuldade → resumo e pulls | Mostra resultado, progresso, duração e gatilho/mortes antes de abrir o pull; a barrinha de cada pull usa as cores do gráfico “Progresso por pull” ([pullColors](../src/lib/pullColors.ts)) |
 | `SetupContext` | Status das integrações e atalhos até uma seção de configurações | Salvar um formulário recarrega os indicadores compartilhados |
@@ -291,7 +291,7 @@ Há três usos relacionados, com necessidades diferentes:
 
 `FightReplay` usa `loadFullPull` para obter a luta completa sob demanda. O desktop pode reler o log local ou buscar o fight do WCL; o site usa o arquivo ainda aberto ou a fonte WCL. O replay completo inclui o combate inteiro, sem o corte estatístico de mortes. A sessão guarda um cache limitado de pulls completos para evitar releitura a cada troca de aba.
 
-A tela integra `ReplayView`, quadros da raid (que podem ser recolhidos para deixar o mapa livre), vida dos bosses, medidores de dano/cura (também recolhíveis), linha do tempo com fases/mortes/falhas e painel de eventos da unidade selecionada. Há controles de reprodução, velocidade, zoom e visibilidade de chão, áreas, auras na cabeça, nomes e marcas.
+A tela integra `ReplayView`, quadros da raid (que podem ser recolhidos para deixar o mapa livre), vida dos bosses, medidores de dano/cura (também recolhíveis), linha do tempo com fases/mortes/falhas e painel de eventos da unidade selecionada. Há controles de reprodução, velocidade, zoom e visibilidade de chão, áreas, auras na cabeça, nomes e marcas; no teclado, Espaço toca ou pausa e ← → andam no tempo (com Shift, um passo maior).
 
 As sobreposições usam regras e dados de posição: frontais, áreas, soaks, explosões, orbs, adds/fantasmas, defensivos de área e marcas do grupo, conforme o boss e a captura. A arena é alinhada aos dados por `arenas.ts` e `data/arenas.json`. O próprio app informa que o replay está em construção e pode ter inconsistências.
 
@@ -557,7 +557,7 @@ O corte por N mortes é aplicado a wipes; kills preservam a luta completa. O rep
 | Note de CDs de cura (versões) | localStorage `wipe-cause:heal-note:<encounter>:<dificuldade>`, com até 20 versões; a chave da escala `wipe-cause:assignments:<encounter>:<dificuldade>` guarda o texto da versão mais nova ([healNote](../src/lib/healNote.ts)) | Mesmo mecanismo |
 | Seção "CDs de cura" do resumo do boss aberta ou recolhida | localStorage `wipe-cause:heal-note-open` (`0` = recolhida) | Mesmo mecanismo |
 | Modo, personagem e lateral | localStorage | localStorage |
-| Preferências da tela | localStorage: `wipe-cause:locale` (idioma), `wipe-cause:auto-live` (ligar o ao vivo sozinho), `wipe-cause:wcl-guild` (guilda do WCL), `wipe-cause:onboarded` (primeiros passos vistos) e os cards recolhidos `wipe-cause:summary.*`; a lista não é exaustiva | localStorage |
+| Preferências da tela | localStorage: `wipe-cause:locale` (idioma), `wipe-cause:auto-live` (ligar o ao vivo sozinho), `wipe-cause:wcl-guild` (guilda do WCL), `wipe-cause:onboarded` (primeiros passos vistos), os cards recolhidos `wipe-cause:summary.*`, o grupo de comparação do Tier `wipe-cause:tier-compare` e a guilda e os reports do Tier para o link `wipe-cause:tier-shared`; a lista não é exaustiva | localStorage |
 | Corte de mortes e filtro da Nova análise | localStorage | localStorage |
 | Parses do WCL e link do report por log | localStorage | localStorage |
 | Preferências do replay (camadas, chão, áreas, auras na cabeça por boss, nomes, marcas, medidores, faixas por mecânica, quadros recolhidos) | localStorage | localStorage |
@@ -599,7 +599,7 @@ A análise de um arquivo local usa o núcleo local. Integrações opcionais acre
 | Núcleo e contrato | [core/lib.rs](../crates/wipe-core/src/lib.rs), [analysis.rs](../crates/wipe-core/src/analysis.rs), [report.rs](../crates/wipe-core/src/report.rs), [types](../src/types.ts) |
 | Diagnóstico e nota | [verdict](../src/lib/verdict.ts), [score](../src/lib/score.ts), [blame](../src/lib/blame.ts), [wipeCall](../src/lib/wipeCall.ts) |
 | Resumos e evolução | [NightSummary](../src/components/NightSummary.tsx), [night](../src/lib/night.ts), [TrendsView](../src/components/TrendsView.tsx), [trends](../src/lib/trends.ts) |
-| Resumo do tier | [TierView](../src/components/TierView.tsx), [TierPanels](../src/components/TierPanels.tsx), [tierReview](../src/lib/tierReview.ts), [tierSources](../src/lib/tierSources.ts), [extstats.rs](../src-tauri/src/extstats.rs), [raids](../src/lib/raids.ts), [design](designs/tier-review.md) |
+| Resumo do tier | [TierView](../src/components/TierView.tsx), [TierPanels](../src/components/TierPanels.tsx), [tierReview](../src/lib/tierReview.ts), [tierSources](../src/lib/tierSources.ts), [extstats.rs](../src-tauri/src/extstats.rs), [raids](../src/lib/raids.ts), [design](designs/tier-review.md); compartilhar: [TierCard](../src/components/share/TierCard.tsx), [tierVideo](../src/lib/tierVideo.ts), [design](designs/tier-share.md) |
 | Individual e cura | [SoloPullView](../src/components/SoloPullView.tsx), [SoloNight](../src/components/SoloNight.tsx), [solo](../src/lib/solo.ts), [healer](../src/lib/healer.ts) |
 | Note de CDs de cura | [HealNotePanel](../src/components/HealNotePanel.tsx), [HealTimeline](../src/components/HealTimeline.tsx), [healTimeline](../src/lib/healTimeline.ts), [useTimeWindow](../src/lib/useTimeWindow.ts), [NoteBox](../src/components/NoteBox.tsx), [healNote](../src/lib/healNote.ts), [healNoteCheck](../src/lib/healNoteCheck.ts), [healCooldowns](../src/lib/healCooldowns.ts), [heal-cooldowns.json](../data/heal-cooldowns.json), [heal-note-calibrate](../scripts/heal-note-calibrate.mjs); regras em [heal-cd-note.md](heal-cd-note.md) |
 | Comparação e referências | [PerformanceView](../src/components/perf/PerformanceView.tsx), [bench](../src/lib/bench.ts), [wclApi](../src/lib/wclApi.ts), [src/data](../src/data) |
@@ -608,7 +608,7 @@ A análise de um arquivo local usa o núcleo local. Integrações opcionais acre
 | Configuração de boss | [encounters](../encounters), [rules.rs](../crates/wipe-core/src/rules.rs), [RuleTuning](../src/components/RuleTuning.tsx) |
 | Boss novo (`npm run boss:new`) | [boss-new](../scripts/boss-new.mjs), [bossSources](../scripts/lib/bossSources.mjs), [bossDraft](../scripts/lib/bossDraft.mjs), [probe.rs](../crates/wipe-core/src/probe.rs), [shapeFit](../scripts/lib/shapeFit.mjs), [arenaMath](../scripts/lib/arenaMath.mjs), [design](designs/boss-new.md) |
 | Rotação e dados de jogo | [rotations](../rotations), [rotation.rs](../crates/wipe-core/src/rotation.rs), [data](../data), [rotation.mjs](../scripts/rotation.mjs), [refresh.mjs](../scripts/refresh.mjs) |
-| Exportação e ao vivo | [share](../src/lib/share.ts), [replayClip](../src/lib/replayClip.tsx), [live](../src/lib/live.ts), [discordLive](../src/lib/discordLive.tsx) |
+| Exportação e ao vivo | [ShareMenu](../src/components/share/ShareMenu.tsx), [sharePosts](../src/lib/sharePosts.tsx), [cartões](../src/components/share), [share](../src/lib/share.ts), [replayClip](../src/lib/replayClip.tsx), [live](../src/lib/live.ts), [discordLive](../src/lib/discordLive.tsx) |
 | Link de visualização | [share.rs](../src-tauri/src/share.rs), [share_gist.rs](../src-tauri/src/share_gist.rs), [viewer](../src/lib/viewer.ts), [backend](../src/lib/backend.ts), [sharedPrefs](../src/lib/sharedPrefs.ts), [viewerStorage](../src/lib/viewerStorage.ts), [storage](../src/lib/storage.ts), [ViewerHome](../src/components/viewer/ViewerHome.tsx), [ViewerPanels](../src/components/viewer/ViewerPanels.tsx), [ShareForm](../src/components/settings/ShareForm.tsx) |
 | Idiomas | [i18n](../src/i18n/index.ts), dicionários `*.i18n.*` junto dos componentes/módulos, [core/i18n.rs](../crates/wipe-core/src/i18n.rs) |
 
@@ -631,7 +631,7 @@ Uma nova propriedade do relatório exige conferir os contratos Rust/TypeScript e
 | Solo | Seleção de DPS e healer, Você, Cura, Cooldowns, Comparação detalhada, noite e boss |
 | Evolução Guilda | Histórico de amostra preenchido: progresso, causas, progressão e jogadores |
 | Evolução Solo | Estado vazio e tentativa com histórico preenchido; a segunda encontrou a falha abaixo |
-| Tier | Na `0.60.0` e na `0.61.0`, com `?demoTrends=history&demoGuild=us/azralon/Dynamic` (histórico real copiado e Raider.IO/progstats.io reais): todas as partes, menos as noites que faltam, que pedem os reports do WCL com login |
+| Tier | Na `0.60.0`, na `0.61.0` e na `0.62.0` (cartões e vídeo de compartilhar), com `?demoTrends=history&demoGuild=us/azralon/Dynamic` (histórico real copiado e Raider.IO/progstats.io reais): todas as partes, menos as noites que faltam, que pedem os reports do WCL com login |
 | Compartilhar | Menu e opções inspecionados, sem publicar/exportar arquivos nesta inspeção |
 | Configurações | Cartões desktop/dev e formulários reais web de WCL, Discord e IA abertos |
 
@@ -648,7 +648,7 @@ Esses pontos são registros da inspeção; o item 1 foi corrigido depois, no [PR
 
 ### Conferência contra o código (v0.42.0)
 
-Em **27/10/2026**, as seções 1 a 8 foram conferidas contra o código da versão `0.42.0` por agentes de auditoria isolados (`egm:egm-codebase-details`, um para as seções 1–3 e outro para as 4–8), sem abrir as telas, pela receita de [egm-adoption](designs/egm-adoption.md#auditoria-prompt-literal-de-cada-agente). Foram atualizados o estado de navegação, os primeiros passos, os filtros e a ação Baixar da Nova análise, a lateral, o robô em execute por fase, o que entrou no replay da v0.38.0 à v0.42.0, as opções do Warcraft Logs e do Discord, os cartões que o site esconde, a persistência, os arquivos novos e os parâmetros de desenvolvimento. A segunda passada achou no código a causa da falha da Evolução Solo (item 1 acima), corrigida em seguida. A navegação acima não foi refeita: os itens observados ali continuam sendo da `0.37.0`. O texto foi conferido de novo contra o código da `0.45.0` em **03/11/2026** e da `0.50.0` em **09/11/2026**, da `0.56.0` em **12/11/2026**, da `0.57.0` em **13/11/2026**, da `0.58.0` em **19/11/2026**, da `0.59.0` em **20/11/2026** da `0.60.0` e da `0.61.0` em **01/12/2026** (agentes comuns, sem o EGM).
+Em **27/10/2026**, as seções 1 a 8 foram conferidas contra o código da versão `0.42.0` por agentes de auditoria isolados (`egm:egm-codebase-details`, um para as seções 1–3 e outro para as 4–8), sem abrir as telas, pela receita de [egm-adoption](designs/egm-adoption.md#auditoria-prompt-literal-de-cada-agente). Foram atualizados o estado de navegação, os primeiros passos, os filtros e a ação Baixar da Nova análise, a lateral, o robô em execute por fase, o que entrou no replay da v0.38.0 à v0.42.0, as opções do Warcraft Logs e do Discord, os cartões que o site esconde, a persistência, os arquivos novos e os parâmetros de desenvolvimento. A segunda passada achou no código a causa da falha da Evolução Solo (item 1 acima), corrigida em seguida. A navegação acima não foi refeita: os itens observados ali continuam sendo da `0.37.0`. O texto foi conferido de novo contra o código da `0.45.0` em **03/11/2026** e da `0.50.0` em **09/11/2026**, da `0.56.0` em **12/11/2026**, da `0.57.0` em **13/11/2026**, da `0.58.0` em **19/11/2026**, da `0.59.0` em **20/11/2026** da `0.60.0`, da `0.61.0` e da `0.62.0` em **01/12/2026** (agentes comuns, sem o EGM).
 
 ### Como reproduzir a navegação local
 
