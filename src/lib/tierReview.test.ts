@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { bestBoss, bossProgs, memeFor, mergePulls, missingNights, nameKey, parseProgstats, parseRioProfile, parseRioRankings, plateau, pullsFromReports, tierDifficulty, tierTimes, versusRealm, type BossFacts, type BossProg, type TierPull } from './tierReview';
+import { bestBoss, bossProgs, clearedRaid, memeFor, mergePulls, missingNights, tierAwards, nameKey, parseProgstats, parseRioProfile, parseRioRankings, plateau, pullsFromReports, tierDifficulty, tierTimes, versusRealm, type BossFacts, type BossProg, type TierPull } from './tierReview';
 import type { GuildReport } from './guildNights';
 import type { TierRaid } from './raids';
+import type { Board, BoardPlayer } from './trends';
 
 const raid: TierRaid = { zoneId: 1, name: 'Test Raid', rioSlug: 'test-raid', rioExpansion: 1, encounters: [10, 20] };
 const H = 3_600_000;
@@ -110,7 +111,7 @@ describe('Raider.IO e progstats.io', () => {
   });
 
   it('ordem da kill no realm, mediana dos pulls e quantas guildas fizeram mais', () => {
-    const [v] = versusRealm(parseRioRankings(pages), 'us', [{ encounterId: 10, name: 'Alpha' }], rio);
+    const [v] = versusRealm(parseRioRankings(pages), { name: 'us' }, [{ encounterId: 10, name: 'Alpha' }], rio);
     expect(v.order).toBe(2);
     expect(v.killers).toBe(4);
     expect(v.ours).toBe(30);
@@ -146,5 +147,55 @@ describe('memes', () => {
     expect(memeFor(facts({ versus: vs(18, 21, { killDelta: -14 }) })).key).toBe('early');
     expect(memeFor(facts({ week: 1 })).key).toBe('week1');
     expect(memeFor(facts({})).key).toBe('plain');
+  });
+});
+
+describe('grupos de comparação', () => {
+  const row = (name: string, realm: string, slugs: string[], pulls = 10) => ({
+    guild: { name, realm: { slug: realm } },
+    encountersDefeated: slugs.map((slug) => ({ slug, firstDefeated: '2026-09-01T00:00:00Z' })),
+    encountersPulled: slugs.map((slug) => ({ slug, numPulls: pulls })),
+  });
+  const rio = { slug: 'r', name: 'R', starts: {}, encounters: [{ slug: 'a', name: 'Alpha' }, { slug: 'b', name: 'Beta' }] };
+
+  it('guildas com o mesmo nome em reinos diferentes não se confundem', () => {
+    const gs = parseRioRankings([{ raidRankings: [row('Dynamic', 'azralon', ['a', 'b'], 30), row('Dynamic', 'stormrage', ['a', 'b'], 90)] }]);
+    expect(gs).toHaveLength(2);
+    const [v] = versusRealm(gs, { name: 'Dynamic', realm: 'azralon' }, [{ encounterId: 10, name: 'Alpha' }], rio);
+    expect(v.ours).toBe(30);
+    expect(v.others).toEqual([90]);
+  });
+
+  it('fechou a raide = matou todos os bosses dela', () => {
+    const [full, half] = parseRioRankings([{ raidRankings: [row('A', 'x', ['a', 'b']), row('B', 'x', ['a'])] }]);
+    expect([clearedRaid(full, rio), clearedRaid(half, rio)]).toEqual([true, false]);
+  });
+});
+
+describe('prêmios do tier', () => {
+  const pl = (name: string, over: Partial<BoardPlayer> = {}): BoardPlayer => ({
+    guid: name, name, class: 'Mage', pulls: 100, tank: false, score: 80, damage: 1000, deaths: 0.2, free: 0.1, first: 0.05, mechErrors: 1, alive: 0.8, wipesCaused: 0.05, ...over,
+  });
+  const board = (players: BoardPlayer[]): Board => ({ awards: {}, deathTable: { most: [], least: [], scale: 0 }, players, pulls: 120, damageTracked: true, errorsTracked: true });
+
+  it('top 3 por critério do tier inteiro; quem está no bom não entra no ruim', () => {
+    const ps = [pl('A', { deaths: 0.05 }), pl('B', { deaths: 0.1 }), pl('C', { deaths: 0.15 }), pl('D', { deaths: 0.4 }), pl('E', { deaths: 0.3, tank: true, damage: 9e9 })];
+    const aw = tierAwards(board(ps));
+    const by = (k: string) => aw.find((a) => a.key === k)!;
+    // A leva a Estrela (todos com nota 80, desempate pelo nome) e sai dos bons seguintes
+    expect(by('star').winners[0].name).toBe('A');
+    expect(by('immortal').winners.map((w) => w.name)).toEqual(['B', 'C', 'E']);
+    // no ruim, ninguém do top do bom (B, C, A) do mesmo critério
+    expect(by('kamikaze').winners.map((w) => w.name)).toEqual(['D', 'E']);
+    // tank fora do dano tomado
+    for (const k of ['untouchable', 'punchingBag']) expect(aw.find((x) => x.key === k)?.winners.map((w) => w.name) ?? []).not.toContain('E');
+    // os bons antes dos ruins
+    expect(aw.findIndex((a) => !a.good)).toBeGreaterThan(aw.findIndex((a) => a.key === 'ironman'));
+  });
+
+  it('todo mundo do top empatado no zero não separa ninguém', () => {
+    const aw = tierAwards(board([pl('A', { wipesCaused: 0 }), pl('B', { wipesCaused: 0 }), pl('C', { wipesCaused: 0 })]));
+    expect(aw.some((a) => a.key === 'cleanRecord')).toBe(false);
+    expect(aw.some((a) => a.key === 'culprit')).toBe(false);
   });
 });

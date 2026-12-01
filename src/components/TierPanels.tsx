@@ -9,11 +9,11 @@ import { BossIcon, BossName, PlayerName } from './Names';
 import { SpellIcon, SpellName } from './SpellIcon';
 import { useMessages } from '../i18n';
 import { tierMsg, type MemeArgs } from './TierView.i18n';
-import { classColor, decimals, mmss } from '../lib/format';
+import { classColor, decimals, mmss, num } from '../lib/format';
 
 /** Porcentagem no formato do idioma (0,16% / 0.16%). */
 const fmtPct = (v: number | null, digits = 1) => (v == null ? '—' : `${decimals(v, digits)}%`);
-import type { BossFacts, BossProg, Meme, MissingNight, RioRanks, TierAward, TierFacts, TierTimes, TypicalRange, Versus } from '../lib/tierReview';
+import { COMPARE_GROUPS, type BossFacts, type BossProg, type CompareGroup, type Meme, type MissingNight, type RioRanks, type TierAward, type TierFacts, type TierTimes, type TypicalRange, type Versus } from '../lib/tierReview';
 import type { ProgAwardWinner } from '../lib/trends';
 
 const DAY_MS = 86_400_000;
@@ -232,7 +232,7 @@ function TierWeekdays({ weekdays }: { weekdays: number[] }) {
 
 // ---------------------------------------------------------------- linha do tempo
 
-export function TierTimeline({ progs, versus, times, raidStartMs }: { progs: BossProg[]; versus: Versus[]; times: TierTimes; raidStartMs: number }) {
+export function TierTimeline({ progs, versus, times, raidStartMs, groupLabel }: { progs: BossProg[]; versus: Versus[]; times: TierTimes; raidStartMs: number; groupLabel: string }) {
   const t = useMessages(tierMsg);
   const lo = Math.min(raidStartMs, times.firstPullMs);
   const hi = Math.max(times.endMs, ...versus.map((v) => v.medianKillMs ?? 0)) + 2 * DAY_MS;
@@ -270,7 +270,7 @@ export function TierTimeline({ progs, versus, times, raidStartMs }: { progs: Bos
                   {b.nights.map((n) => (
                     <span key={n.night} className="tier-gantt-night" style={{ left: x(nightMs(n.night)) }} />
                   ))}
-                  {v?.medianKillMs != null && <span className="tier-gantt-median" style={{ left: x(v.medianKillMs) }} title={t.legendMedian} />}
+                  {v?.medianKillMs != null && <span className="tier-gantt-median" style={{ left: x(v.medianKillMs) }} title={groupLabel} />}
                   {b.killMs != null && (
                     <>
                       <span className="tier-gantt-kill" style={{ left: x(b.killMs) }} />
@@ -292,7 +292,7 @@ export function TierTimeline({ progs, versus, times, raidStartMs }: { progs: Bos
         <div className="tier-legend small muted">
           <span><i className="tier-swatch wide" style={{ background: 'color-mix(in srgb, var(--accent) 35%, transparent)' }} />{t.legendProg}</span>
           <span><i className="tier-swatch dot" style={{ background: 'var(--accent)' }} />{t.legendNight}</span>
-          <span><i className="tier-swatch line" />{t.legendMedian}</span>
+          <span><i className="tier-swatch line" />{groupLabel}</span>
           <span><i className="tier-swatch dot big" style={{ background: 'var(--kill)' }} />{t.legendKill}</span>
         </div>
       </div>
@@ -302,12 +302,41 @@ export function TierTimeline({ progs, versus, times, raidStartMs }: { progs: Bos
 
 // ---------------------------------------------------------------- contra o realm
 
-export function TierVersus(props: { realm: string; guild: string; versus: Versus[]; best: Versus | null; typical: Map<number, TypicalRange>; names: Map<number, string>; state: 'loading' | 'ready' | 'error' | 'empty'; error: string | null }) {
+export function TierVersus(props: {
+  realm: string;
+  region: string;
+  guild: string;
+  group: CompareGroup;
+  onGroup: (g: CompareGroup) => void;
+  /** guildas no grupo (as que entram na comparação) */
+  peers: number;
+  versus: Versus[];
+  best: Versus | null;
+  typical: Map<number, TypicalRange>;
+  names: Map<number, string>;
+  state: 'loading' | 'ready' | 'error' | 'empty';
+  error: string | null;
+}) {
   const t = useMessages(tierMsg);
-  const { versus, best } = props;
+  const { versus, best, group } = props;
+  const of = t.groupOf[group];
+  const labelOf = (g: CompareGroup) => t.groupLabel[g](g === 'realm' ? props.realm : props.region);
   return (
     <section className="tier-section" aria-labelledby="tier-versus">
-      <h3 id="tier-versus" className="tier-h">{t.versusTitle(props.realm)}</h3>
+      <div className="tier-h-row">
+        <h3 id="tier-versus" className="tier-h">{t.versusTitle}</h3>
+        <div className="tier-group-pick">
+          <span className="muted small">{t.groupPick}</span>
+          <div className="chips" role="radiogroup" aria-label={t.groupPick} title={t.groupHint}>
+            {COMPARE_GROUPS.map((g) => (
+              <button key={g} role="radio" aria-checked={g === group} className={g === group ? 'active' : ''} onClick={() => props.onGroup(g)}>
+                {labelOf(g)}
+                {g === group && props.state === 'ready' && <span className="muted"> · {t.groupPeers(props.peers)}</span>}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
       {props.state === 'loading' && <p className="muted small">{t.versusLoading}</p>}
       {props.state === 'error' && <p className="muted small">{t.versusError(props.error ?? '')}</p>}
       {props.state === 'empty' && <p className="muted small">{t.versusEmpty}</p>}
@@ -318,12 +347,12 @@ export function TierVersus(props: { realm: string; guild: string; versus: Versus
             <span className="tier-kicker accent">{t.bestBoss}</span>
             <span className="tier-best-name">{props.names.get(best.encounterId)}</span>
             <span>
-              {t.bestBossText(best.ours, decimals(best.median, 0), best.others.length - (best.more ?? 0), best.killers, best.killDelta == null || best.killDelta === 0 ? '' : best.killDelta < 0 ? t.daysBefore(-best.killDelta) : t.daysAfter(best.killDelta))}
+              {t.bestBossText(best.ours, decimals(best.median, 0), best.others.length - (best.more ?? 0), best.killers, best.killDelta == null || best.killDelta === 0 ? '' : best.killDelta < 0 ? t.daysBefore(-best.killDelta) : t.daysAfter(best.killDelta), of)}
             </span>
           </div>
           <div className="tier-best-nums">
             <div><span className="tier-big num good">{Math.round(((best.more ?? 0) / best.others.length) * 100)}%</span><span className="muted small">{t.bestShare}</span></div>
-            <div><span className="tier-big num">{t.ordinal(best.others.length - (best.more ?? 0) + 1)}</span><span className="muted small">{t.bestRank}</span></div>
+            <div><span className="tier-big num">{t.ordinal(best.others.length - (best.more ?? 0) + 1)}</span><span className="muted small">{t.bestRank(t.groupIn[group])}</span></div>
           </div>
         </div>
       )}
@@ -332,7 +361,7 @@ export function TierVersus(props: { realm: string; guild: string; versus: Versus
           <div className="tier-vs">
             <div className="tier-vs-row head small muted">
               <span>{t.colBoss}</span>
-              <span>{t.colPulls}</span>
+              <span>{t.colPulls(of)}</span>
               <span className="right">{t.colOrder}</span>
               <span className="right">{t.colMore}</span>
             </div>
@@ -342,8 +371,8 @@ export function TierVersus(props: { realm: string; guild: string; versus: Versus
           </div>
           <div className="tier-legend small muted">
             <span><i className="tier-swatch dot big" style={{ background: 'var(--accent)' }} />{props.guild}</span>
-            <span><i className="tier-swatch dot" style={{ background: 'color-mix(in srgb, var(--muted) 60%, transparent)' }} />{t.legendOther}</span>
-            <span><i className="tier-swatch line light" />{t.legendRealmMedian}</span>
+            <span><i className="tier-swatch dot" style={{ background: 'color-mix(in srgb, var(--muted) 60%, transparent)' }} />{t.legendOther(of)}</span>
+            <span><i className="tier-swatch line light" />{t.legendRealmMedian(of)}</span>
             <span><i className="tier-swatch wide" style={{ background: 'color-mix(in srgb, var(--info) 40%, transparent)' }} />{t.legendTypical}</span>
           </div>
           {versus.filter((v) => v.ours == null).map((v) => (
@@ -492,50 +521,71 @@ function Spark({ nights }: { nights: BossProg['nights'] }) {
 
 // ---------------------------------------------------------------- prêmios e números
 
-export function TierAwards({ awards, analyzed, names }: { awards: TierAward[]; analyzed: number; names: Map<number, string> }) {
+export function TierAwards({ awards }: { awards: TierAward[] }) {
   const t = useMessages(tierMsg);
   if (!awards.length) return null;
-  const name = (id: number) => names.get(id) ?? '';
+  const group = (good: boolean) => awards.filter((a) => a.good === good);
   return (
     <section className="tier-section" aria-labelledby="tier-awards">
       <div className="tier-h-row">
         <h3 id="tier-awards" className="tier-h">{t.awardsTitle}</h3>
         <span className="muted small">{t.awardsHint}</span>
       </div>
-      <div className="tier-award-grid">
-        {awards.map((a) => {
-          const m = t.awards[a.key];
-          const first = a.items[0];
-          const why = a.key === 'star' ? t.awards.star.why(a.items.length, analyzed) : t.awards[a.key].why(name(first.encounterId));
-          return (
-            <div key={a.key} className="tier-card tier-award">
-              <span className="tier-kicker">{m.title}</span>
-              <span className="tier-award-who"><PlayerName name={a.name} cls={a.class} /></span>
-              <span className="small tier-soft">{why}</span>
-              <div className="tier-award-bars">
-                {a.items.map((it, i) => {
-                  const [left, width, label] =
-                    it.measure === 'score'
-                      ? it.from != null && it.to != null
-                        ? [it.from, Math.max(1, it.to - it.from), `${it.from}→${it.to}`]
-                        : [0, it.value, decimals(it.value, 1)]
-                      : it.measure === 'deaths'
-                        ? [0, Math.min(100, it.value * 100), t.measureDeaths(decimals(it.value, 2))]
-                        : [0, Math.min(100, it.value * 10), t.measureErrors(decimals(it.value, 1))];
-                  return (
-                    <div key={i} className="tier-hbar award">
-                      <span title={name(it.encounterId)}><BossIcon encounterId={it.encounterId} size={20} /></span>
-                      <div className="tier-track"><div style={{ left: `${left}%`, width: `${width}%`, background: classColor(a.class) }} /></div>
-                      <span className="small num">{label}</span>
-                    </div>
-                  );
-                })}
-              </div>
+      {[true, false].map((good) =>
+        group(good).length ? (
+          <div key={String(good)} className="tier-award-group">
+            <span className={`tier-kicker ${good ? 'good' : 'bad'}`}>{good ? t.awardsGood : t.awardsBad}</span>
+            <div className="tier-award-grid">
+              {group(good).map((a) => (
+                <AwardCard key={a.key} a={a} />
+              ))}
             </div>
+          </div>
+        ) : null,
+      )}
+    </section>
+  );
+}
+
+function AwardCard({ a }: { a: TierAward }) {
+  const t = useMessages(tierMsg);
+  const m = t.awards[a.key];
+  const label = (v: number, from?: number, to?: number): string => {
+    const f = t.measures;
+    switch (a.measure) {
+      case 'score': return f.score(decimals(v, 1));
+      case 'deathsPerPull': return f.deathsPerPull(decimals(v, 2));
+      case 'wipesPerPull': return f.wipesPerPull(decimals(v, 2));
+      case 'damagePerPull': return f.damagePerPull(num(v));
+      case 'errorsPerPull': return f.errorsPerPull(decimals(v, 1));
+      case 'alive': return f.alive(`${Math.round(v * 100)}%`);
+      case 'move': return f.move(`${from}→${to}`);
+      case 'pulls': return f.pulls(String(v));
+      case 'parse': return f.parse(decimals(v, 0));
+      case 'freePerPull': return f.freePerPull(decimals(v, 2));
+      case 'firstPerPull': return f.firstPerPull(decimals(v, 2));
+    }
+  };
+  return (
+    <div className={`tier-card tier-award ${a.good ? 'good' : 'bad'}`}>
+      <span className="tier-award-title">{m.title}</span>
+      <span className="small tier-soft">{m.why}</span>
+      <ol className="tier-award-list">
+        {a.winners.map((w, i) => {
+          const moved = a.measure === 'move' && w.from != null && w.to != null;
+          const left = moved ? Math.min(w.from!, w.to!) : 0;
+          const width = moved ? Math.max(1, Math.abs(w.to! - w.from!)) : a.scale > 0 ? Math.max(2, (w.value / a.scale) * 100) : 0;
+          return (
+            <li key={w.name} className={i === 0 ? 'first' : ''}>
+              <span className="tier-award-rank num">{t.ordinal(i + 1)}</span>
+              <span className="tier-award-who"><PlayerName name={w.name} cls={w.class} /></span>
+              <span className="tier-track"><span style={{ left: `${left}%`, width: `${Math.min(100, width)}%`, background: classColor(w.class) }} /></span>
+              <span className="small num tier-award-value">{label(w.value, w.from, w.to)}</span>
+            </li>
           );
         })}
-      </div>
-    </section>
+      </ol>
+    </div>
   );
 }
 

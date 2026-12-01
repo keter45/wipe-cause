@@ -17,6 +17,10 @@ import {
   pullsFromReports,
   starOf,
   tierAwards,
+  tierBoardOf,
+  clearedRaid,
+  COMPARE_GROUPS,
+  type CompareGroup,
   tierDifficulty,
   tierFacts,
   tierTimes,
@@ -27,7 +31,8 @@ import {
   type RioRanks,
   type TypicalRange,
 } from '../lib/tierReview';
-import { fetchRioRaid, fetchRioRanks, fetchRioRealm, fetchTierReports, fetchTypical, rioGuildOf } from '../lib/tierSources';
+import { fetchRioGroup, fetchRioRaid, fetchRioRanks, fetchTierReports, fetchTypical, rioGuildOf } from '../lib/tierSources';
+import { KEYS, ls } from '../lib/storage';
 import { versusRealm } from '../lib/tierReview';
 import { withErrorBoundary } from './ErrorBoundary';
 import { messagesOf, useMessages } from '../i18n';
@@ -63,6 +68,15 @@ function TierViewInner({ guild, history = [], onAnalyzeAll = null, busy = false 
   const [rioRaid, setRioRaid] = useState<RioRaid | null>(null);
   const [ranks, setRanks] = useState<Loadable<RioRanks>>(loading);
   const [realm, setRealm] = useState<Loadable<RioGuild[]>>(loading);
+  // com quem comparar: fica lembrado
+  const [group, setGroupState] = useState<CompareGroup>(() => {
+    const v = ls.get(KEYS.tierCompare) as CompareGroup | null;
+    return v && COMPARE_GROUPS.includes(v) ? v : 'realm';
+  });
+  const setGroup = (g: CompareGroup) => {
+    ls.set(KEYS.tierCompare, g);
+    setGroupState(g);
+  };
   const [typical, setTypical] = useState<Map<number, TypicalRange>>(new Map());
 
   useEffect(() => {
@@ -91,16 +105,23 @@ function TierViewInner({ guild, history = [], onAnalyzeAll = null, busy = false 
 
   useEffect(() => {
     if (!guild || !difficulty) return;
-    const g = rioGuildOf(guild);
     setRanks(loading());
-    setRealm(loading());
-    fetchRioRanks(g, raid, difficulty)
+    fetchRioRanks(rioGuildOf(guild), raid, difficulty)
       .then((data) => setRanks({ state: 'ready', data, error: null }))
       .catch((e) => setRanks({ state: 'error', data: null, error: String(e) }));
-    fetchRioRealm(g, raid, difficulty)
-      .then((data) => setRealm({ state: 'ready', data, error: null }))
-      .catch((e) => setRealm({ state: 'error', data: null, error: String(e) }));
   }, [guild, raid, difficulty]);
+
+  useEffect(() => {
+    if (!guild || !difficulty || !rioRaid) return;
+    let alive = true;
+    setRealm(loading());
+    fetchRioGroup(group, rioGuildOf(guild), raid, difficulty, rioRaid.encounters.length)
+      .then((data) => alive && setRealm({ state: 'ready', data, error: null }))
+      .catch((e) => alive && setRealm({ state: 'error', data: null, error: String(e) }));
+    return () => {
+      alive = false;
+    };
+  }, [guild, raid, difficulty, rioRaid, group]);
 
   const times = useMemo(() => (pulls && difficulty ? tierTimes(pulls, raid, difficulty) : null), [pulls, raid, difficulty]);
   const progs = useMemo(() => (pulls && difficulty ? bossProgs(pulls, raid, difficulty) : []), [pulls, raid, difficulty]);
@@ -127,9 +148,12 @@ function TierViewInner({ guild, history = [], onAnalyzeAll = null, busy = false 
   }, [difficulty, progs.map((b) => b.encounterId).join(',')]);
 
   const boards = useMemo(() => (guildNights && difficulty ? bossBoards(guildNights, raid, difficulty) : []), [guildNights, raid, difficulty]);
-  const versus = useMemo(() => (guild && rioRaid && realm.data ? versusRealm(realm.data, guild.name, progs, rioRaid) : []), [guild, rioRaid, realm.data, progs]);
+  // região e mundo: só as guildas que fecharam a raide (a mesma conquista); o realm, todas
+  const peers = useMemo(() => (realm.data && rioRaid ? (group === 'realm' ? realm.data : realm.data.filter((g) => clearedRaid(g, rioRaid))) : null), [realm.data, rioRaid, group]);
+  const versus = useMemo(() => (guild && rioRaid && peers ? versusRealm(peers, { name: guild.name, realm: guild.serverSlug }, progs, rioRaid) : []), [guild, rioRaid, peers, progs]);
   const best = useMemo(() => bestBoss(versus), [versus]);
-  const awards = useMemo(() => tierAwards(boards), [boards]);
+  const board = useMemo(() => tierBoardOf(boards), [boards]);
+  const awards = useMemo(() => tierAwards(board), [board]);
   const facts = useMemo(() => (pulls && times ? tierFacts(pulls, progs, boards, times, difficulty) : null), [pulls, times, progs, boards, difficulty]);
 
   const raidStartMs = useMemo(() => {
@@ -138,17 +162,18 @@ function TierViewInner({ guild, history = [], onAnalyzeAll = null, busy = false 
     return Number.isFinite(ms) ? ms : (times?.firstPullMs ?? 0);
   }, [guild, rioRaid, times]);
 
+  // na ordem das kills (sem kill, depois, pelo primeiro pull)
   const cards: BossCardData[] = useMemo(
     () =>
-      progs.map((prog) => {
+      [...progs].sort((a, b) => (a.killMs ?? Infinity) - (b.killMs ?? Infinity) || a.firstPullMs - b.firstPullMs).map((prog) => {
         const v = versus.find((x) => x.encounterId === prog.encounterId) ?? null;
         const board = boards.find((b) => b.encounterId === prog.encounterId);
         const analyzed = !!board?.trends.progression;
         const facts = { prog, versus: v, isBest: best?.encounterId === prog.encounterId, week: prog.killMs != null ? tierWeek(prog.killMs, raidStartMs) : null, nemesis: analyzed ? nemesisOf(board, prog.pulls) : null };
         const meme = memeFor(facts);
-        return { facts, meme, memeArgs: memeArgs(meme, t.date), star: analyzed && board ? starOf(board) : null, analyzed };
+        return { facts, meme, memeArgs: { ...memeArgs(meme, t.date), group: t.groupOf[group], groupIn: t.groupIn[group] }, star: analyzed && board ? starOf(board) : null, analyzed };
       }),
-    [progs, versus, boards, best, raidStartMs, t],
+    [progs, versus, boards, best, raidStartMs, t, group],
   );
 
   const lastKill = useMemo(() => {
@@ -188,10 +213,25 @@ function TierViewInner({ guild, history = [], onAnalyzeAll = null, busy = false 
           {historyFirst && <p className="tier-note small muted">{t.coverageHistory(historyFirst)}</p>}
           <TierMissing nights={missing} busy={busy} onAnalyze={onAnalyzeAll ? (paths) => void onAnalyzeAll(paths) : null} />
           <TierTime times={times} raidStartMs={raidStartMs} names={names} missing={missingSet} />
-          <TierTimeline progs={progs} versus={versus} times={times} raidStartMs={raidStartMs} />
-          {guild && <TierVersus realm={realmName} guild={guild.name} versus={versus} best={best} typical={typical} names={names} state={versusState} error={realm.error} />}
+          <TierTimeline progs={progs} versus={versus} times={times} raidStartMs={raidStartMs} groupLabel={t.groupMedian[group]} />
+          {guild && (
+            <TierVersus
+              realm={realmName}
+              region={guild.region}
+              guild={guild.name}
+              group={group}
+              onGroup={setGroup}
+              peers={peers?.length ?? 0}
+              versus={versus}
+              best={best}
+              typical={typical}
+              names={names}
+              state={versusState}
+              error={realm.error}
+            />
+          )}
           <TierBosses cards={cards} />
-          <TierAwards awards={awards} analyzed={boards.filter((b) => b.trends.progression).length} names={names} />
+          <TierAwards awards={awards} />
           {facts && <TierNumbers facts={facts} times={times} names={names} />}
           <footer className="tier-sources small muted">{t.sources}</footer>
         </>

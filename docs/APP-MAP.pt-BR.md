@@ -3,7 +3,7 @@
 Documentação funcional e técnica das telas, componentes e conexões entre funcionalidades.
 
 **Referência:** navegação na versão `0.37.0` em **21/10/2026**, com as alterações locais da
-árvore de trabalho daquela data; texto conferido contra o código da versão `0.60.0` em
+árvore de trabalho daquela data; texto conferido contra o código da versão `0.61.0` em
 **01/12/2026**, só pelo código, sem abrir as telas (a tela Tier foi aberta no navegador de desenvolvimento,
 seção 8).
 
@@ -370,9 +370,9 @@ Fontes: [TrendsView](../src/components/TrendsView.tsx), [TrendsPanels](../src/co
 
 ### 3.19b Tier — Guilda
 
-`TierView` mostra a raide inteira ([design](designs/tier-review.md)). Os pulls vêm das análises salvas (`historyTrends`, só a raid da guilda) e, com o login do Warcraft Logs, de todos os reports da guilda na zona da raide (`fetchTierReports`); os dois se juntam sem repetir pull. A colocação, os pulls e as kills das outras guildas do realm vêm do Raider.IO e a faixa típica de cada boss do progstats.io, pelo comando `ext_stats` (hosts fixos, cache de 6 h; no site, direto do navegador). Estrela, nêmesis e prêmios usam a Evolução de cada boss com corte de 50% dos pulls da prog (`TIER_MIN_SHARE`). Fica fora do modo Solo e do link de visualização.
+`TierView` mostra a raide inteira ([design](designs/tier-review.md)). Os pulls vêm das análises salvas (`historyTrends`, só a raid da guilda) e, com o login do Warcraft Logs, de todos os reports da guilda na zona da raide (`fetchTierReports`); os dois se juntam sem repetir pull. A colocação, os pulls e as kills das outras guildas do realm vêm do Raider.IO e a faixa típica de cada boss do progstats.io, pelo comando `ext_stats` (hosts fixos, cache de 6 h; no site, direto do navegador). Estrela e nêmesis usam a Evolução de cada boss com corte de 50% dos pulls da prog (`TIER_MIN_SHARE`); os prêmios do tier usam a prog de todos os bosses somada (`tierBoard` em [trends](../src/lib/trends.ts)), com o mesmo corte. O grupo de comparação (realm, ou as guildas 8/8 da região ou do mundo) fica em `wipe-cause:tier-compare`. Fica fora do modo Solo e do link de visualização.
 
-Partes: cabeçalho com colocação; tempo (corrido, noites, em noites, em combate, entre pulls, calendário, dias da semana); linha do tempo da prog contra a mediana do realm; contra as outras guildas (pontos por guilda, ordem da kill, quantas fizeram mais pulls, o melhor boss); cartão por boss com meme por regra (`memeFor`); prêmios e números do tier. Com login, as noites da prog que só estão no WCL (`missingNights`) aparecem num aviso (`TierMissing`) e com contorno no calendário; o botão analisa todas pelo `analyzeAll` do `App.tsx`. Sem login, o tempo usa só as noites salvas, com aviso, e a comparação some.
+Partes: cabeçalho com colocação; tempo (corrido, noites, em noites, em combate, entre pulls, calendário, dias da semana); linha do tempo da prog contra a mediana das kills do grupo escolhido (realm, região ou mundo); contra as outras guildas (pontos por guilda, ordem da kill, quantas fizeram mais pulls, o melhor boss); cartão por boss com meme por regra (`memeFor`); prêmios e números do tier. Com login, as noites da prog que só estão no WCL (`missingNights`) aparecem num aviso (`TierMissing`) e com contorno no calendário; o botão analisa todas pelo `analyzeAll` do `App.tsx`. Sem login, o tempo usa só as noites salvas, com aviso, e a comparação some.
 
 Fontes: [TierView](../src/components/TierView.tsx), [TierPanels](../src/components/TierPanels.tsx), [tierReview](../src/lib/tierReview.ts), [tierSources](../src/lib/tierSources.ts), [extstats.rs](../src-tauri/src/extstats.rs).
 
@@ -629,7 +629,7 @@ Uma nova propriedade do relatório exige conferir os contratos Rust/TypeScript e
 | Solo | Seleção de DPS e healer, Você, Cura, Cooldowns, Comparação detalhada, noite e boss |
 | Evolução Guilda | Histórico de amostra preenchido: progresso, causas, progressão e jogadores |
 | Evolução Solo | Estado vazio e tentativa com histórico preenchido; a segunda encontrou a falha abaixo |
-| Tier | Na `0.60.0`, com `?demoTrends=history&demoGuild=us/azralon/Dynamic` (histórico real copiado e Raider.IO/progstats.io reais): todas as partes, menos as noites que faltam, que pedem os reports do WCL com login |
+| Tier | Na `0.60.0` e na `0.61.0`, com `?demoTrends=history&demoGuild=us/azralon/Dynamic` (histórico real copiado e Raider.IO/progstats.io reais): todas as partes, menos as noites que faltam, que pedem os reports do WCL com login |
 | Compartilhar | Menu e opções inspecionados, sem publicar/exportar arquivos nesta inspeção |
 | Configurações | Cartões desktop/dev e formulários reais web de WCL, Discord e IA abertos |
 
@@ -646,7 +646,7 @@ Esses pontos são registros da inspeção; o item 1 foi corrigido depois, no [PR
 
 ### Conferência contra o código (v0.42.0)
 
-Em **27/10/2026**, as seções 1 a 8 foram conferidas contra o código da versão `0.42.0` por agentes de auditoria isolados (`egm:egm-codebase-details`, um para as seções 1–3 e outro para as 4–8), sem abrir as telas, pela receita de [egm-adoption](designs/egm-adoption.md#auditoria-prompt-literal-de-cada-agente). Foram atualizados o estado de navegação, os primeiros passos, os filtros e a ação Baixar da Nova análise, a lateral, o robô em execute por fase, o que entrou no replay da v0.38.0 à v0.42.0, as opções do Warcraft Logs e do Discord, os cartões que o site esconde, a persistência, os arquivos novos e os parâmetros de desenvolvimento. A segunda passada achou no código a causa da falha da Evolução Solo (item 1 acima), corrigida em seguida. A navegação acima não foi refeita: os itens observados ali continuam sendo da `0.37.0`. O texto foi conferido de novo contra o código da `0.45.0` em **03/11/2026** e da `0.50.0` em **09/11/2026**, da `0.56.0` em **12/11/2026**, da `0.57.0` em **13/11/2026**, da `0.58.0` em **19/11/2026**, da `0.59.0` em **20/11/2026** e da `0.60.0` em **01/12/2026** (agentes comuns, sem o EGM).
+Em **27/10/2026**, as seções 1 a 8 foram conferidas contra o código da versão `0.42.0` por agentes de auditoria isolados (`egm:egm-codebase-details`, um para as seções 1–3 e outro para as 4–8), sem abrir as telas, pela receita de [egm-adoption](designs/egm-adoption.md#auditoria-prompt-literal-de-cada-agente). Foram atualizados o estado de navegação, os primeiros passos, os filtros e a ação Baixar da Nova análise, a lateral, o robô em execute por fase, o que entrou no replay da v0.38.0 à v0.42.0, as opções do Warcraft Logs e do Discord, os cartões que o site esconde, a persistência, os arquivos novos e os parâmetros de desenvolvimento. A segunda passada achou no código a causa da falha da Evolução Solo (item 1 acima), corrigida em seguida. A navegação acima não foi refeita: os itens observados ali continuam sendo da `0.37.0`. O texto foi conferido de novo contra o código da `0.45.0` em **03/11/2026** e da `0.50.0` em **09/11/2026**, da `0.56.0` em **12/11/2026**, da `0.57.0` em **13/11/2026**, da `0.58.0` em **19/11/2026**, da `0.59.0` em **20/11/2026** da `0.60.0` e da `0.61.0` em **01/12/2026** (agentes comuns, sem o EGM).
 
 ### Como reproduzir a navegação local
 

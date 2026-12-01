@@ -43,16 +43,14 @@ fn request(source: &str, p: &serde_json::Value) -> Result<Request, String> {
             path: "/guilds/profile",
             query: vec![("region", text(p, "region")?), ("realm", text(p, "realm")?), ("name", text(p, "name")?), ("fields", "raid_rankings,raid_progression".into())],
         },
-        "rio_rankings" => Request::Rio {
-            path: "/raiding/raid-rankings",
-            query: vec![
-                ("raid", text(p, "raid")?),
-                ("difficulty", text(p, "difficulty")?),
-                ("region", text(p, "region")?),
-                ("realm", text(p, "realm")?),
-                ("page", number(p, "page")?.to_string()),
-            ],
-        },
+        "rio_rankings" => {
+            let mut query = vec![("raid", text(p, "raid")?), ("difficulty", text(p, "difficulty")?), ("region", text(p, "region")?), ("page", number(p, "page")?.to_string())];
+            // sem realm: a região inteira (ou "world")
+            if p.get("realm").is_some_and(|v| !v.is_null()) {
+                query.push(("realm", text(p, "realm")?));
+            }
+            Request::Rio { path: "/raiding/raid-rankings", query }
+        }
         "rio_static" => Request::Rio { path: "/raiding/static-data", query: vec![("expansion_id", number(p, "expansionId")?.to_string())] },
         "progstats_encounter" => Request::Progstats { encounter_id: number(p, "encounterId")?, difficulty: number(p, "difficulty")? },
         _ => return Err(format!("unknown source {source}")),
@@ -125,6 +123,8 @@ mod tests {
         assert!(request("rio_profile", &json!({ "region": "us", "realm": "azralon", "name": "Dynamic&x=1" })).is_err());
         assert!(request("rio_profile", &json!({ "region": "us", "realm": "azralon", "name": "../x" })).is_err());
         assert!(request("rio_rankings", &json!({ "raid": "the-venomous-abyss", "difficulty": "mythic", "region": "us", "realm": "azralon" })).is_err());
+        assert!(request("rio_rankings", &json!({ "raid": "the-venomous-abyss", "difficulty": "mythic", "region": "world", "page": 3 })).is_ok());
+        assert!(request("rio_rankings", &json!({ "raid": "x", "difficulty": "mythic", "region": "us", "realm": "a&b", "page": 0 })).is_err());
         let ok = request("rio_profile", &json!({ "region": "us", "realm": "azralon", "name": "Clã do Machado" })).unwrap();
         assert!(matches!(ok, Request::Rio { path: "/guilds/profile", .. }));
         assert_eq!(request("progstats_encounter", &json!({ "encounterId": 3492, "difficulty": 5 })).unwrap(), Request::Progstats { encounter_id: 3492, difficulty: 5 });

@@ -7,7 +7,7 @@ import { raidOnly } from './content';
 import { lowestBossHpAtEnd } from './verdict';
 import { MIN_PULL_MS, nightDate, samePullStart } from './samePull';
 import { WCL_DIFFICULTY } from './wcl';
-import { buildTrends, trendBosses, type NightInput, type ProgAwardWinner, type Trends } from './trends';
+import { buildTrends, tierBoard, trendBosses, type Board, type BoardPlayer, type NightInput, type ProgAwardWinner, type Trends } from './trends';
 import { groupNights, type GuildReport } from './guildNights';
 import type { TierRaid } from './raids';
 import { median } from './stats';
@@ -311,6 +311,8 @@ export function parseRioProfile(json: unknown, slug: string, difficulty: number)
 
 export interface RioGuild {
   name: string;
+  /** slug do reino ("azralon"): há guildas com o mesmo nome em reinos diferentes */
+  realm: string;
   /** primeira kill de cada boss (slug → ISO) */
   kills: Record<string, string>;
   /** pulls até a kill (ou até agora) de cada boss */
@@ -324,23 +326,34 @@ export function parseRioRankings(pages: unknown[]): RioGuild[] {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     for (const g of ((page as any)?.raidRankings ?? []) as any[]) {
       const name = String(g?.guild?.name ?? '');
-      if (!name || out.some((x) => x.name === name)) continue;
+      const realm = String(g?.guild?.realm?.slug ?? '');
+      if (!name || out.some((x) => x.name === name && x.realm === realm)) continue;
       const kills: Record<string, string> = {};
       const pulls: Record<string, number> = {};
       for (const e of g.encountersDefeated ?? []) if (e?.slug && e.firstDefeated) kills[e.slug] = e.firstDefeated;
       for (const e of g.encountersPulled ?? []) if (e?.slug && Number.isFinite(e.numPulls)) pulls[e.slug] = e.numPulls;
-      out.push({ name, kills, pulls });
+      out.push({ name, realm, kills, pulls });
     }
   }
   return out;
 }
 
+/**
+ * Com quem comparar: as guildas do realm (todas) ou as que fecharam a raide na região ou no mundo
+ * (mesma conquista; a região e o mundo inteiros seriam milhares de guildas).
+ */
+export type CompareGroup = 'realm' | 'region' | 'world';
+export const COMPARE_GROUPS: CompareGroup[] = ['realm', 'region', 'world'];
+
+/** A guilda fechou a raide (matou todos os bosses dela). */
+export const clearedRaid = (g: RioGuild, raid: RioRaid) => raid.encounters.length > 0 && raid.encounters.every((e) => g.kills[e.slug]);
+
 export interface Versus {
   encounterId: number;
   slug: string;
-  /** posição da nossa kill no realm, por data (1 = realm first); null = sem kill */
+  /** posição da nossa kill no grupo, por data (1 = primeira); null = sem kill */
   order: number | null;
-  /** guildas do realm que mataram */
+  /** guildas do grupo que mataram */
   killers: number;
   /** nossos pulls no Raider.IO */
   ours: number | null;
@@ -355,8 +368,9 @@ export interface Versus {
   medianKillMs: number | null;
 }
 
-export function versusRealm(guilds: RioGuild[], ourName: string, bosses: { encounterId: number; name: string }[], raid: RioRaid): Versus[] {
-  const us = guilds.find((g) => g.name.toLowerCase() === ourName.toLowerCase()) ?? null;
+/** `us`: nome e reino da nossa guilda (o reino em slug; vazio = só pelo nome, no ranking do realm). */
+export function versusRealm(guilds: RioGuild[], us0: { name: string; realm?: string }, bosses: { encounterId: number; name: string }[], raid: RioRaid): Versus[] {
+  const us = guilds.find((g) => g.name.toLowerCase() === us0.name.toLowerCase() && (!us0.realm || !g.realm || g.realm === us0.realm)) ?? null;
   return bosses.flatMap((b) => {
     const slug = raid.encounters.find((e) => nameKey(e.slug) === nameKey(b.name) || nameKey(e.name) === nameKey(b.name))?.slug;
     if (!slug) return [];
@@ -423,68 +437,111 @@ export function bossBoards(nights: NightInput[], raid: TierRaid, difficulty: num
 
 export const starOf = (b: BossBoard): ProgAwardWinner | null => b.trends.progAwards.bestScore?.[0] ?? null;
 
-export type TierAwardKey = 'star' | 'improved' | 'immortal' | 'magnet' | 'chaos';
+/** O placar do tier inteiro: a prog de todos os bosses somada, só com quem jogou ao menos 50% dela. */
+export const tierBoardOf = (boards: BossBoard[]): Board => tierBoard(boards.map((b) => b.trends.nights), TIER_MIN_SHARE);
 
-export interface TierAwardItem {
-  encounterId: number;
+export type TierAwardKey =
+  | 'star'
+  | 'immortal'
+  | 'cleanRecord'
+  | 'untouchable'
+  | 'byTheBook'
+  | 'lastStanding'
+  | 'improved'
+  | 'ironman'
+  | 'killParse'
+  | 'kamikaze'
+  | 'firstToFall'
+  | 'culprit'
+  | 'punchingBag'
+  | 'magnet'
+  | 'pocketsFull'
+  | 'worsened';
+
+/** O que o valor mede (para o rótulo e a barra). */
+export type TierMeasure = 'score' | 'deathsPerPull' | 'wipesPerPull' | 'damagePerPull' | 'errorsPerPull' | 'alive' | 'move' | 'pulls' | 'parse' | 'freePerPull' | 'firstPerPull';
+
+export interface TierAwardWinner {
+  name: string;
+  class: string | null;
   value: number;
   from?: number;
   to?: number;
-  /** o que o valor mede (para o rótulo da barra) */
-  measure: 'score' | 'deaths' | 'errors';
 }
 
 export interface TierAward {
   key: TierAwardKey;
-  name: string;
-  class: string | null;
-  items: TierAwardItem[];
+  /** bom (elogio) ou ruim (zoeira) */
+  good: boolean;
+  measure: TierMeasure;
+  /** do 1º ao 3º */
+  winners: TierAwardWinner[];
+  /** maior valor entre os candidatos: a barra é value/scale */
+  scale: number;
 }
+
+/** Quantos aparecem em cada prêmio. */
+export const TIER_AWARD_TOP = 3;
 
 const short = (name: string) => name.split('-')[0];
 
-/** Prêmios do tier, a partir dos destaques de cada boss (já com o corte de participação). */
-export function tierAwards(boards: BossBoard[]): TierAward[] {
-  const out: TierAward[] = [];
-  // estrela do tier: quem foi estrela em mais bosses (pelo nome: o GUID muda entre log e WCL)
-  const stars = new Map<string, { w: ProgAwardWinner; items: TierAwardItem[] }>();
-  for (const b of boards) {
-    const s = starOf(b);
-    if (!s) continue;
-    const e = stars.get(short(s.name)) ?? { w: s, items: [] };
-    e.items.push({ encounterId: b.encounterId, value: s.value, measure: 'score' });
-    stars.set(short(s.name), e);
-  }
-  const meanScore = (xs: TierAwardItem[]) => xs.reduce((n, x) => n + x.value, 0) / xs.length;
-  const star = [...stars.values()].sort((a, b) => b.items.length - a.items.length || meanScore(b.items) - meanScore(a.items))[0];
-  if (star && star.items.length >= 2) out.push({ key: 'star', name: star.w.name, class: star.w.class, items: star.items });
+/**
+ * Prêmios do tier: tudo por pull na prog do tier inteiro (a soma da prog de cada boss), só entre quem
+ * jogou ao menos 50% dela. Para caber mais gente, cada pessoa leva no máximo um prêmio de cada lado
+ * (bom e ruim): quem já levou um sai dos seguintes, na ordem da lista. Nos ruins, ninguém que está no
+ * top do bom do mesmo critério, e só quem tem valor acima de zero.
+ */
+export function tierAwards(board: Board): TierAward[] {
+  const ps = board.players;
+  if (!ps.length) return [];
+  const good: TierAward[] = [];
+  const bad: TierAward[] = [];
+  const led = { good: new Set<string>(), bad: new Set<string>() };
+  const key = (name: string) => short(name);
+  const win = (p: BoardPlayer, value: number): TierAwardWinner => ({ name: p.name, class: p.class, value });
+  const ranked = (pool: BoardPlayer[], metric: (p: BoardPlayer) => number, dir: 'asc' | 'desc') =>
+    [...pool].sort((a, b) => (dir === 'asc' ? metric(a) - metric(b) : metric(b) - metric(a)) || b.pulls - a.pulls || a.name.localeCompare(b.name));
+  const push = (side: 'good' | 'bad', a: TierAward) => {
+    if (!a.winners.length) return;
+    led[side].add(key(a.winners[0].name));
+    (side === 'good' ? good : bad).push(a);
+  };
+  /** O par bom/ruim de um critério (um dos dois pode faltar). */
+  const pair = (goodKey: TierAwardKey | null, badKey: TierAwardKey | null, measure: TierMeasure, metric: (p: BoardPlayer) => number, goodDir: 'asc' | 'desc', pool = ps, fixedScale?: number) => {
+    if (!pool.length) return;
+    const scale = fixedScale ?? Math.max(0, ...pool.map(metric));
+    const top = ranked(pool, metric, goodDir).slice(0, TIER_AWARD_TOP);
+    if (goodKey) {
+      const list = ranked(pool.filter((p) => !led.good.has(key(p.name))), metric, goodDir).slice(0, TIER_AWARD_TOP);
+      // todo mundo do top empatado no valor perfeito (0 mortes, 0 erros) não separa ninguém
+      const perfect = goodDir === 'asc' && top.length >= 2 && top.every((p) => Math.round(metric(p) * 100) === 0);
+      if (!perfect) push('good', { key: goodKey, good: true, measure, winners: list.map((p) => win(p, metric(p))), scale });
+    }
+    if (badKey) {
+      const taken = new Set(top.map((p) => p.guid));
+      const list = ranked(pool.filter((p) => !taken.has(p.guid) && !led.bad.has(key(p.name)) && metric(p) > 0), metric, goodDir === 'asc' ? 'desc' : 'asc').slice(0, TIER_AWARD_TOP);
+      push('bad', { key: badKey, good: false, measure, winners: list.map((p) => win(p, metric(p))), scale });
+    }
+  };
+  /** Um prêmio que já vem pronto dos destaques (melhora, parse), sem quem já levou um do mesmo lado. */
+  const fromList = (side: 'good' | 'bad', k: TierAwardKey, measure: TierMeasure, list: ProgAwardWinner[] | undefined, scale: number) => {
+    const ws = (list ?? []).filter((w) => !led[side].has(key(w.name))).slice(0, TIER_AWARD_TOP);
+    push(side, { key: k, good: side === 'good', measure, winners: ws.map((w) => ({ name: w.name, class: w.class, value: w.value, from: w.from, to: w.to })), scale });
+  };
 
-  let improved: { w: ProgAwardWinner; id: number } | null = null;
-  for (const b of boards) {
-    const w = b.trends.progAwards.mostImproved?.[0];
-    if (w && (!improved || w.value > improved.w.value)) improved = { w, id: b.encounterId };
-  }
-  if (improved) out.push({ key: 'improved', name: improved.w.name, class: improved.w.class, items: [{ encounterId: improved.id, value: improved.w.value, from: improved.w.from, to: improved.w.to, measure: 'score' }] });
-
-  // menos mortes por pull (empate: quem jogou mais pulls); mais erros de mecânica por pull
-  let immortal: { name: string; class: string | null; deaths: number; pulls: number; id: number } | null = null;
-  for (const b of boards) {
-    const r = b.trends.deathTable.least[0];
-    if (r && (!immortal || r.deaths < immortal.deaths || (r.deaths === immortal.deaths && r.pulls > immortal.pulls))) immortal = { name: r.name, class: r.class, deaths: r.deaths, pulls: r.pulls, id: b.encounterId };
-  }
-  let magnet: { w: ProgAwardWinner; id: number } | null = null;
-  for (const b of boards) {
-    const w = b.trends.progAwards.mostMechErrors?.[0];
-    if (w && (!magnet || w.value > magnet.w.value)) magnet = { w, id: b.encounterId };
-  }
-  const chaos = immortal && magnet && short(immortal.name) === short(magnet.w.name) && immortal.id === magnet.id;
-  if (chaos) {
-    out.push({ key: 'chaos', name: immortal!.name, class: immortal!.class, items: [{ encounterId: immortal!.id, value: immortal!.deaths, measure: 'deaths' }, { encounterId: magnet!.id, value: magnet!.w.value, measure: 'errors' }] });
-  } else {
-    if (immortal) out.push({ key: 'immortal', name: immortal.name, class: immortal.class, items: [{ encounterId: immortal.id, value: immortal.deaths, measure: 'deaths' }] });
-    if (magnet) out.push({ key: 'magnet', name: magnet.w.name, class: magnet.w.class, items: [{ encounterId: magnet.id, value: magnet.w.value, measure: 'errors' }] });
-  }
-  return out;
+  pair('star', null, 'score', (p) => p.score, 'desc', ps, 100);
+  pair('immortal', 'kamikaze', 'deathsPerPull', (p) => p.deaths, 'asc');
+  pair('cleanRecord', 'culprit', 'wipesPerPull', (p) => p.wipesCaused, 'asc');
+  if (board.damageTracked) pair('untouchable', 'punchingBag', 'damagePerPull', (p) => p.damage, 'asc', ps.filter((p) => !p.tank));
+  if (board.errorsTracked) pair('byTheBook', 'magnet', 'errorsPerPull', (p) => p.mechErrors, 'asc');
+  pair('lastStanding', null, 'alive', (p) => p.alive, 'desc', ps, 1);
+  fromList('good', 'improved', 'move', board.awards.mostImproved, board.awards.mostImproved?.[0]?.scale ?? 1);
+  pair('ironman', null, 'pulls', (p) => p.pulls, 'desc', ps, board.pulls);
+  fromList('good', 'killParse', 'parse', board.awards.bestKillParse, 100);
+  pair(null, 'firstToFall', 'firstPerPull', (p) => p.first, 'asc');
+  pair(null, 'pocketsFull', 'freePerPull', (p) => p.free, 'asc');
+  fromList('bad', 'worsened', 'move', board.awards.mostWorsened, board.awards.mostWorsened?.[0]?.scale ?? 1);
+  return [...good, ...bad];
 }
 
 // ---------------------------------------------------------------- memes

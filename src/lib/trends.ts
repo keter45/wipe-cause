@@ -352,19 +352,75 @@ export function progDeathTable(nights: TrendNight[], minShare = PROG_AWARD_SHARE
 
 const EMPTY_DEATH_TABLE: DeathTable = { most: [], least: [], scale: 0 };
 
+/** Um player na prog (de um boss ou do tier inteiro), tudo por pull. */
+export interface BoardPlayer {
+  guid: string;
+  name: string;
+  class: string | null;
+  pulls: number;
+  tank: boolean;
+  score: number;
+  /** dano evitável tomado por pull (0 para tanks) */
+  damage: number;
+  deaths: number;
+  /** mortes com pot/defensivo/healthstone livre */
+  free: number;
+  /** vezes como primeira morte do pull */
+  first: number;
+  mechErrors: number;
+  /** fração do pull vivo, em média */
+  alive: number;
+  wipesCaused: number;
+}
+
+export interface Board {
+  awards: ProgAwards;
+  deathTable: DeathTable;
+  /** quem passou no corte de participação */
+  players: BoardPlayer[];
+  /** pulls da prog somados */
+  pulls: number;
+  damageTracked: boolean;
+  errorsTracked: boolean;
+}
+
+/** A prog de um boss: os wipes antes da 1ª kill, a kill e as noites (para os melhores pulls de cada noite). */
+interface ProgPart {
+  nights: TrendNight[];
+  wipes: Pull[];
+  kill: Pull | null;
+}
+
+const partOf = (nights: TrendNight[]): ProgPart => ({ nights, ...progPulls(nights) });
+
 function progBoard(nights: TrendNight[], minShare: number): { awards: ProgAwards; deathTable: DeathTable } {
-  const { wipes, kill } = progPulls(nights);
-  if (!wipes.length) return { awards: {}, deathTable: EMPTY_DEATH_TABLE };
+  return boardOf([partOf(nights)], minShare);
+}
+
+/**
+ * Os destaques do tier inteiro: a prog de cada boss (uma lista de noites por boss) somada, só com
+ * quem jogou ao menos `minShare` de todos os pulls de prog do tier.
+ */
+export function tierBoard(bosses: TrendNight[][], minShare: number): Board {
+  return boardOf(bosses.map(partOf), minShare);
+}
+
+function boardOf(parts: ProgPart[], minShare: number): Board {
+  const wipes = parts.flatMap((x) => x.wipes);
+  const empty: Board = { awards: {}, deathTable: EMPTY_DEATH_TABLE, players: [], pulls: wipes.length, damageTracked: false, errorsTracked: false };
+  if (!wipes.length) return empty;
   const minPulls = Math.max(1, Math.ceil(wipes.length * minShare));
   const acc = new Map<string, ProgAcc>();
   let damageTracked = false;
   let errorsTracked = false;
-  // melhores pulls: os 20% que chegaram mais longe em cada noite, entre os pulls da prog
-  const phases = phaseCountOf(wipes);
+  // melhores pulls: os 20% que chegaram mais longe em cada noite, entre os pulls da prog (por boss)
   const bestSet = new Set<Pull>();
-  const inProg = new Set(wipes);
-  for (const n of nights) {
-    for (const p of bestPulls(n.summary.pulls.filter((x) => inProg.has(x)), phases)) bestSet.add(p);
+  for (const part of parts) {
+    const phases = phaseCountOf(part.wipes);
+    const inProg = new Set(part.wipes);
+    for (const n of part.nights) {
+      for (const p of bestPulls(n.summary.pulls.filter((x) => inProg.has(x)), phases)) bestSet.add(p);
+    }
   }
   for (const p of wipes) {
     const scores = scorePull(p);
@@ -451,7 +507,7 @@ function progBoard(nights: TrendNight[], minShare: number): { awards: ProgAwards
   }
 
   const cands = [...acc.values()].filter((a) => a.pulls >= minPulls);
-  if (!cands.length) return { awards: {}, deathTable: EMPTY_DEATH_TABLE };
+  if (!cands.length) return empty;
   const rank = (pool: ProgAcc[], metric: (a: ProgAcc) => number, dir: 'asc' | 'desc', exclude = new Set<string>()) =>
     pool
       .filter((a) => !exclude.has(a.guid))
@@ -515,13 +571,17 @@ function progBoard(nights: TrendNight[], minShare: number): { awards: ProgAwards
   moveOut('mostImproved', moves.filter((x) => x.to - x.from >= MOVE_MIN_SCORE));
   moveOut('mostWorsened', moves.filter((x) => x.to - x.from <= -MOVE_MIN_SCORE));
 
-  // parse na 1ª kill (pelo nome, como a Progressão); sem kill a categoria some
-  if (kill) {
-    const killScores = scorePull(kill);
+  // parse na 1ª kill (pelo nome, como a Progressão); várias progs: a média das kills com parse; sem kill a categoria some
+  const kills = parts.flatMap((x) => (x.kill ? [x.kill] : []));
+  if (kills.length) {
+    const killScores = kills.map((k) => [k, scorePull(k)] as const);
     const parsed = cands.flatMap((a) => {
-      const pl = kill.players.find((x) => x.name === a.name);
-      const perf = pl ? killScores.get(pl.guid)?.perf : null;
-      return perf != null ? [{ a, perf }] : [];
+      const perfs = killScores.flatMap(([k, sc]) => {
+        const pl = k.players.find((x) => x.name === a.name);
+        const perf = pl ? sc.get(pl.guid)?.perf : null;
+        return perf != null ? [perf] : [];
+      });
+      return perfs.length ? [{ a, perf: mean(perfs)! }] : [];
     });
     parsed.sort((x, y) => y.perf - x.perf || y.a.pulls - x.a.pulls || x.a.name.localeCompare(y.a.name));
     if (parsed.length) out.bestKillParse = parsed.slice(0, PROG_AWARD_TOP).map((x) => winner(x.a, x.perf, 100));
@@ -562,7 +622,22 @@ function progBoard(nights: TrendNight[], minShare: number): { awards: ProgAwards
     if (list.length >= 2 && perfect && list.every((x) => shown(x.value) === shown(list[0].value))) delete out[key];
   }
 
-  return { awards: out, deathTable };
+  const players: BoardPlayer[] = cands.map((a) => ({
+    guid: a.guid,
+    name: a.name,
+    class: a.class,
+    pulls: a.pulls,
+    tank: a.tank,
+    score: perPull(a.scoreSum, a.pulls),
+    damage: a.tank ? 0 : perPull(a.damage, a.pulls),
+    deaths: perPull(a.deaths, a.pulls),
+    free: perPull(a.freeDeaths, a.pulls),
+    first: perPull(a.firstDeaths, a.pulls),
+    mechErrors: perPull(a.mechErrors, a.pulls),
+    alive: perPull(a.aliveSum, a.pulls),
+    wipesCaused: perPull(a.wipesCaused, a.pulls),
+  }));
+  return { awards: out, deathTable, players, pulls: wipes.length, damageTracked, errorsTracked };
 }
 
 /**
