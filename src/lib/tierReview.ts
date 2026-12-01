@@ -544,6 +544,159 @@ export function tierAwards(board: Board): TierAward[] {
   return [...good, ...bad];
 }
 
+// ---------------------------------------------------------------- títulos (docs/designs/tier-titles.md)
+
+/** Família de títulos: o critério e a direção. Cada família tem alguns nomes, do mais forte ao mais fraco. */
+export type TitleFamily =
+  | 'scoreHigh'
+  | 'scoreLow'
+  | 'deathsLow'
+  | 'deathsHigh'
+  | 'first'
+  | 'free'
+  | 'mechLow'
+  | 'mechHigh'
+  | 'dmgLow'
+  | 'dmgHigh'
+  | 'wipesHigh'
+  | 'wipesLow'
+  | 'attendance'
+  | 'tankWall'
+  | 'tankTour'
+  | 'worsened'
+  | 'bench'
+  | 'cameo'
+  | 'cog';
+
+/** Quantos nomes cada família tem (os textos em TierView.i18n.ts têm o mesmo tamanho). */
+export const TITLE_NAMES: Record<TitleFamily, number> = {
+  scoreHigh: 3, scoreLow: 3, deathsLow: 3, deathsHigh: 3, first: 3, free: 3, mechLow: 3, mechHigh: 3, dmgLow: 3, dmgHigh: 3,
+  wipesHigh: 3, wipesLow: 3, attendance: 3, tankWall: 2, tankTour: 2, worsened: 2, bench: 2, cameo: 9, cog: 1,
+};
+
+/** Bom, ruim ou neutro: o tom do cartão. */
+export const TITLE_GOOD: Record<TitleFamily, boolean | null> = {
+  scoreHigh: true, scoreLow: false, deathsLow: true, deathsHigh: false, first: false, free: false, mechLow: true, mechHigh: false, dmgLow: true, dmgHigh: false,
+  wipesHigh: false, wipesLow: true, attendance: true, tankWall: true, tankTour: false, worsened: false, bench: true, cameo: null, cog: null,
+};
+
+/** Abaixo disto (fração dos pulls da prog), título de participação especial. */
+export const TITLE_CAMEO_SHARE = 0.1;
+/** Participação a partir da qual entra "Bateu ponto"; abaixo de 50%, família de reserva. */
+const TITLE_ATTENDANCE = 0.9;
+
+/** O número por trás do título: o do jogador e a média da raide (sem os de participação especial). */
+export type TitleMetric = 'score' | 'deaths' | 'first' | 'free' | 'mechErrors' | 'damage' | 'wipesCaused' | 'share' | 'move' | 'pulls';
+
+export interface TierTitle {
+  guid: string;
+  name: string;
+  class: string | null;
+  family: TitleFamily;
+  /** qual nome da família (0 = o mais forte) */
+  index: number;
+  good: boolean | null;
+  /** pulls da prog jogados e a fração do total */
+  pulls: number;
+  share: number;
+  metric: TitleMetric;
+  value: number;
+  /** média da raide no mesmo número (null: sem comparação) */
+  avg: number | null;
+  /** caiu de rendimento: nota no começo e no fim */
+  from?: number;
+  to?: number;
+}
+
+const FAMILY_METRIC: Record<TitleFamily, TitleMetric> = {
+  scoreHigh: 'score', scoreLow: 'score', deathsLow: 'deaths', deathsHigh: 'deaths', first: 'first', free: 'free', mechLow: 'mechErrors', mechHigh: 'mechErrors',
+  dmgLow: 'damage', dmgHigh: 'damage', wipesHigh: 'wipesCaused', wipesLow: 'wipesCaused', attendance: 'share', tankWall: 'score', tankTour: 'mechErrors',
+  worsened: 'move', bench: 'score', cameo: 'pulls', cog: 'score',
+};
+
+/**
+ * Um título para cada jogador da prog, sem repetir. `all`: o placar do tier sem corte (todos os
+ * jogadores); `worsened`: quem caiu de rendimento no placar de 50%. Cada critério vira um desvio da
+ * média do grupo (z); os pares (jogador, família) com z > 0 são atribuídos do maior para o menor, cada
+ * jogador leva o próximo nome livre da família. Quem jogou menos de 10% ganha título de participação.
+ */
+export function tierTitles(all: Board, worsened: ProgAwardWinner[] = []): TierTitle[] {
+  const total = all.pulls || 1;
+  const players = all.players.map((p) => ({ ...p, share: p.pulls / total, freeShare: p.deaths ? p.free / p.deaths : 0 }));
+  type P = (typeof players)[number];
+  const main = players.filter((p) => p.share >= TITLE_CAMEO_SHARE);
+  const nonTank = main.filter((p) => !p.tank);
+  const stat = (list: P[], f: (p: P) => number) => {
+    const v = list.map(f);
+    const m = v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0;
+    const sd = Math.sqrt(v.length ? v.reduce((a, b) => a + (b - m) ** 2, 0) / v.length : 0) || 1;
+    return { avg: m, z: (p: P) => (f(p) - m) / sd };
+  };
+  const S = {
+    score: stat(main, (p) => p.score),
+    deaths: stat(main, (p) => p.deaths),
+    first: stat(main, (p) => p.first),
+    free: stat(main, (p) => p.freeShare),
+    mechErrors: stat(main, (p) => p.mechErrors),
+    damage: stat(nonTank, (p) => p.damage),
+    wipesCaused: stat(main, (p) => p.wipesCaused),
+    share: stat(main, (p) => p.share),
+  };
+  const worse = new Map(worsened.map((w) => [w.guid, w]));
+  const NO = -Infinity;
+  const fit: [TitleFamily, (p: P) => number][] = [
+    ['scoreHigh', (p) => S.score.z(p)],
+    ['scoreLow', (p) => -S.score.z(p)],
+    ['deathsLow', (p) => -S.deaths.z(p)],
+    ['deathsHigh', (p) => S.deaths.z(p)],
+    ['first', (p) => S.first.z(p)],
+    ['free', (p) => S.free.z(p)],
+    ['mechLow', (p) => (p.tank ? NO : -S.mechErrors.z(p))],
+    ['mechHigh', (p) => (p.tank ? NO : S.mechErrors.z(p))],
+    ['dmgLow', (p) => (p.tank ? NO : -S.damage.z(p))],
+    ['dmgHigh', (p) => (p.tank ? NO : S.damage.z(p))],
+    ['wipesHigh', (p) => S.wipesCaused.z(p)],
+    ['wipesLow', (p) => -S.wipesCaused.z(p)],
+    ['attendance', (p) => (p.share >= TITLE_ATTENDANCE ? S.share.z(p) : NO)],
+    ['tankWall', (p) => (p.tank ? S.score.z(p) + 0.5 : NO)],
+    ['tankTour', (p) => (p.tank ? S.mechErrors.z(p) : NO)],
+    ['worsened', (p) => (worse.has(p.guid) ? 1 : NO)],
+    ['bench', (p) => (p.share < 0.5 ? S.score.z(p) + 0.3 : NO)],
+  ];
+  const pairs: { z: number; p: P; family: TitleFamily }[] = [];
+  for (const p of main) for (const [family, f] of fit) {
+    const z = f(p);
+    if (z > 0) pairs.push({ z, p, family });
+  }
+  pairs.sort((a, b) => b.z - a.z || a.p.name.localeCompare(b.p.name) || a.family.localeCompare(b.family));
+  const taken = new Map<string, { family: TitleFamily; index: number }>();
+  const used = new Map<TitleFamily, number>();
+  for (const { p, family } of pairs) {
+    if (taken.has(p.guid)) continue;
+    const k = used.get(family) ?? 0;
+    if (k >= TITLE_NAMES[family]) continue;
+    taken.set(p.guid, { family, index: k });
+    used.set(family, k + 1);
+  }
+  // participação especial: o de maior nota leva o primeiro nome
+  const cameos = players.filter((p) => p.share < TITLE_CAMEO_SHARE).sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+  cameos.forEach((p, i) => taken.set(p.guid, { family: 'cameo', index: i % TITLE_NAMES.cameo }));
+
+  const out: TierTitle[] = players.map((p) => {
+    const t = taken.get(p.guid) ?? { family: 'cog' as const, index: 0 };
+    const metric = FAMILY_METRIC[t.family];
+    const w = worse.get(p.guid);
+    const value =
+      metric === 'free' ? p.freeShare : metric === 'share' ? p.share : metric === 'pulls' ? p.pulls : metric === 'move' ? (w?.to ?? p.score) : p[metric];
+    const avg = metric === 'pulls' || metric === 'move' ? null : S[metric].avg;
+    return {
+      guid: p.guid, name: p.name, class: p.class, family: t.family, index: t.index, good: TITLE_GOOD[t.family], pulls: p.pulls, share: p.share,
+      metric, value, avg, ...(metric === 'move' && w ? { from: w.from, to: w.to } : {}),
+    };
+  });
+  return out.sort((a, b) => b.share - a.share || a.name.localeCompare(b.name));
+}
+
 // ---------------------------------------------------------------- memes
 
 export interface BossFacts {

@@ -10707,3 +10707,51 @@ button.vh-stat:hover {
 .share-stack.whole > div + div .share-sub {
   display: none;
 }
+
+/* ---------------------------------------------------------------- Tier: títulos (docs/designs/tier-titles.md) */
+.tier-title-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 12px;
+}
+.tier-title {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.tier-title[tabindex]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.tier-title-who {
+  font-weight: 600;
+}
+.tier-title-name {
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.tier-title.good .tier-title-name {
+  color: var(--kill);
+}
+.tier-title.bad .tier-title-name {
+  color: color-mix(in srgb, var(--wipe) 75%, var(--text));
+}
+.tier-title-reason {
+  margin-top: 2px;
+}
+.tier-share-body .tier-title-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}

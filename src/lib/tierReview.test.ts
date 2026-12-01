@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bestBoss, bossProgs, clearedRaid, memeFor, mergePulls, missingNights, tierAwards, nameKey, parseProgstats, parseRioProfile, parseRioRankings, plateau, pullsFromReports, tierDifficulty, tierTimes, versusRealm, type BossFacts, type BossProg, type TierPull } from './tierReview';
+import { TITLE_NAMES, tierTitles, bestBoss, bossProgs, clearedRaid, memeFor, mergePulls, missingNights, tierAwards, nameKey, parseProgstats, parseRioProfile, parseRioRankings, plateau, pullsFromReports, tierDifficulty, tierTimes, versusRealm, type BossFacts, type BossProg, type TierPull } from './tierReview';
 import type { GuildReport } from './guildNights';
 import type { TierRaid } from './raids';
 import type { Board, BoardPlayer } from './trends';
@@ -197,5 +197,55 @@ describe('prêmios do tier', () => {
     const aw = tierAwards(board([pl('A', { wipesCaused: 0 }), pl('B', { wipesCaused: 0 }), pl('C', { wipesCaused: 0 })]));
     expect(aw.some((a) => a.key === 'cleanRecord')).toBe(false);
     expect(aw.some((a) => a.key === 'culprit')).toBe(false);
+  });
+});
+
+describe('títulos do tier', () => {
+  const pl = (name: string, over: Partial<BoardPlayer> = {}): BoardPlayer => ({
+    guid: name, name, class: 'Mage', pulls: 100, tank: false, score: 80, damage: 1000, deaths: 0.2, free: 0.1, first: 0.05, mechErrors: 1, alive: 0.8, wipesCaused: 0.05, ...over,
+  });
+  const board = (players: BoardPlayer[], pulls = 100): Board => ({ awards: {}, deathTable: { most: [], least: [], scale: 0 }, players, pulls, damageTracked: true, errorsTracked: true });
+  const many = [
+    pl('A', { score: 95 }), pl('B', { deaths: 0.05 }), pl('C', { deaths: 0.5 }), pl('D', { mechErrors: 4 }), pl('E', { tank: true, damage: 0, score: 90 }),
+    pl('F', { damage: 3000 }), pl('G', { wipesCaused: 0.2 }), pl('H', { first: 0.2 }), pl('I', { score: 60 }), pl('J', { pulls: 60 }),
+    pl('K', { pulls: 5, score: 99 }), pl('L', { pulls: 3 }),
+  ];
+
+  it('todo mundo com um título, sem repetir, e o número por trás', () => {
+    const ts = tierTitles(board(many));
+    expect(ts).toHaveLength(many.length);
+    const keys = ts.map((t) => `${t.family}:${t.index}`);
+    expect(new Set(keys.filter((k) => !k.startsWith('cog'))).size).toBe(keys.filter((k) => !k.startsWith('cog')).length);
+    const by = (n: string) => ts.find((t) => t.name === n)!;
+    expect(by('A').family).toBe('scoreHigh');
+    expect(by('C').family).toBe('deathsHigh');
+    expect(by('C')).toMatchObject({ metric: 'deaths', value: 0.5 });
+    expect(by('C').avg).toBeCloseTo(0.2, 1);
+    expect(by('F').family).toBe('dmgHigh');
+    // da maior participação para a menor
+    expect(ts[ts.length - 1].name).toBe('L');
+  });
+
+  it('participação especial abaixo de 10%: o de maior nota leva o primeiro nome', () => {
+    const ts = tierTitles(board(many));
+    expect(ts.find((t) => t.name === 'K')).toMatchObject({ family: 'cameo', index: 0, metric: 'pulls', value: 5 });
+    expect(ts.find((t) => t.name === 'L')).toMatchObject({ family: 'cameo', index: 1 });
+  });
+
+  it('tank só em família de tank ou geral; dano evitável e erros nunca', () => {
+    const ts = tierTitles(board(many));
+    expect(['mechLow', 'mechHigh', 'dmgLow', 'dmgHigh']).not.toContain(ts.find((t) => t.name === 'E')!.family);
+  });
+
+  it('caiu de rendimento leva a nota do começo e do fim; mesmo placar, mesmo resultado', () => {
+    const worse = [{ guid: 'J', name: 'J', class: 'Mage', value: -10, pulls: 60, scale: 10, from: 90, to: 80 }];
+    const a = tierTitles(board(many), worse);
+    expect(a.find((t) => t.name === 'J')).toMatchObject({ family: 'worsened', from: 90, to: 80 });
+    expect(tierTitles(board(many), worse)).toEqual(a);
+  });
+
+  it('famílias com nomes suficientes para uma raide de 30', () => {
+    const total = Object.entries(TITLE_NAMES).filter(([k]) => k !== 'cameo' && k !== 'cog').reduce((n, [, v]) => n + v, 0);
+    expect(total).toBeGreaterThanOrEqual(30);
   });
 });

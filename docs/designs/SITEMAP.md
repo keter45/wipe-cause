@@ -19,6 +19,7 @@ Quando usar o fluxo: seção "Fluxo de feature" do
 | [boss-new.md](boss-new.md) | Implemented | 2026-11-20 | @keter45 | `scripts/`, `crates/wipe-core`, `encounters/`, `data/arenas.json`, `.claude/skills/` | Boss novo num comando: coleta do Journal/BigWigs/WCL, rascunho da regra, `wipe-cli probe`, forma medida no `replay:check`, `history` por data |
 | [tier-review.md](tier-review.md) | Implemented | 2026-12-01 | @keter45 | `src/`, `src-tauri/`, `src/web/` | Resumo do tier: tempo do tier pelo WCL, colocação e pulls contra o realm pelo Raider.IO, faixa típica pelo progstats.io, cartão curto por boss com estrela e meme |
 | [tier-share.md](tier-share.md) | Implemented | 2026-12-01 | @keter45 | `src/` | Compartilhar o Resumo do tier: cartões por seção (resumo e completo), vídeo WebP dos cartões e a tela Tier no link de visualização (#tier) |
+| [tier-titles.md](tier-titles.md) | Implemented | 2026-12-01 | @keter45 | `src/` | Títulos do tier: um título para cada jogador da prog, escolhido pelo número em que mais se destaca, sem repetir |
 
 Status: Proposed → Approved → Implemented → Superseded by `<design>`.
 

@@ -3,7 +3,7 @@
 // player na cor da classe (regra 5).
 
 import type { ReactNode } from 'react';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Coffee, History, Repeat, Star } from 'lucide-react';
 import { BossIcon, BossName, PlayerName } from './Names';
 import { SpellIcon, SpellName } from './SpellIcon';
@@ -13,7 +13,7 @@ import { classColor, decimals, mmss, num } from '../lib/format';
 
 /** Porcentagem no formato do idioma (0,16% / 0.16%). */
 const fmtPct = (v: number | null, digits = 1) => (v == null ? '—' : `${decimals(v, digits)}%`);
-import { COMPARE_GROUPS, type BossFacts, type BossProg, type CompareGroup, type Meme, type MissingNight, type RioRanks, type TierAward, type TierFacts, type TierTimes, type TypicalRange, type Versus } from '../lib/tierReview';
+import { COMPARE_GROUPS, type BossFacts, type BossProg, type CompareGroup, type Meme, type MissingNight, type RioRanks, type TierAward, type TierFacts, type TierTitle, type TierTimes, type TypicalRange, type Versus } from '../lib/tierReview';
 import type { ProgAwardWinner } from '../lib/trends';
 
 const DAY_MS = 86_400_000;
@@ -597,6 +597,71 @@ function AwardCard({ a }: { a: TierAward }) {
       </ol>
     </div>
   );
+}
+
+// ---------------------------------------------------------------- títulos (docs/designs/tier-titles.md)
+
+/** Um título para cada jogador da prog. `showReason`: o motivo escrito embaixo (na imagem não há tooltip). */
+export function TierTitles({ titles, showReason = false }: { titles: TierTitle[]; showReason?: boolean }) {
+  const t = useMessages(tierMsg);
+  if (!titles.length) return null;
+  return (
+    <section className="tier-section" aria-labelledby="tier-titles">
+      <div className="tier-h-row">
+        <h3 id="tier-titles" className="tier-h">{t.titlesTitle}</h3>
+        {!showReason && <span className="muted small">{t.titlesHint}</span>}
+      </div>
+      <div className="tier-title-grid">
+        {titles.map((x) => (
+          <TitleCard key={x.guid} x={x} showReason={showReason} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function TitleCard({ x, showReason }: { x: TierTitle; showReason: boolean }) {
+  const t = useMessages(tierMsg);
+  const id = useId();
+  const reason = useTitleReason()(x);
+  const names = t.titleNames[x.family] ?? [];
+  const name = names[Math.min(x.index, names.length - 1)] ?? '';
+  const tone = x.good === true ? 'good' : x.good === false ? 'bad' : '';
+  return (
+    <article className={`tier-card tier-title ${tone}`} title={showReason ? undefined : reason} tabIndex={showReason ? undefined : 0} aria-describedby={id}>
+      <span className="tier-title-who"><PlayerName name={x.name} cls={x.class} /></span>
+      <span className="tier-title-name">{name}</span>
+      <span className="small tier-soft">{t.titleSubs[x.family]}</span>
+      <span id={id} className={showReason ? 'small muted tier-title-reason' : 'sr-only'}>{reason}</span>
+    </article>
+  );
+}
+
+const pct = (v: number) => `${Math.round(v * 100)}%`;
+
+/** O motivo: o número do jogador, a média da raide e quanto da prog jogou. */
+function useTitleReason() {
+  const t = useMessages(tierMsg);
+  return (x: TierTitle): string => {
+    const share = pct(x.share);
+    if (x.metric === 'pulls') return t.titleCameo(x.pulls, share);
+    if (x.metric === 'move' && x.from != null && x.to != null) return t.titleMove(Math.round(x.from), Math.round(x.to), share);
+    const fmt = (v: number) => {
+      switch (x.metric) {
+        case 'score':
+        case 'mechErrors':
+          return decimals(v, 1);
+        case 'damage':
+          return num(v);
+        case 'free':
+        case 'share':
+          return pct(v);
+        default:
+          return decimals(v, 2);
+      }
+    };
+    return t.titleReason(fmt(x.value), t.titleMetric[x.metric] ?? '', x.avg == null ? null : fmt(x.avg), x.metric === 'share' ? null : share);
+  };
 }
 
 export function TierNumbers({ facts, times, names }: { facts: TierFacts; times: TierTimes; names: Map<number, string> }) {

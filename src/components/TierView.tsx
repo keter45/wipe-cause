@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { historyTrends } from '../lib/api';
-import { byGroup, type NightInput } from '../lib/trends';
+import { byGroup, tierBoard, type NightInput } from '../lib/trends';
 import { TIER_RAIDS } from '../lib/raids';
 import type { WclGuild } from '../lib/wclApi';
 import type { GuildReport } from '../lib/guildNights';
@@ -17,6 +17,7 @@ import {
   pullsFromReports,
   starOf,
   tierAwards,
+  tierTitles,
   tierBoardOf,
   clearedRaid,
   COMPARE_GROUPS,
@@ -37,7 +38,7 @@ import { versusRealm } from '../lib/tierReview';
 import { withErrorBoundary } from './ErrorBoundary';
 import { messagesOf, useMessages } from '../i18n';
 import { tierMsg, type MemeArgs } from './TierView.i18n';
-import { TierAwards, TierBosses, TierHero, TierMissing, TierNumbers, TierTime, TierTimeline, TierVersus, type BossCardData } from './TierPanels';
+import { TierAwards, TierBosses, TierHero, TierMissing, TierNumbers, TierTime, TierTimeline, TierTitles, TierVersus, type BossCardData } from './TierPanels';
 import { decimals } from '../lib/format';
 import { hasBackend, readOnly } from '../lib/api';
 import { ShareMenu } from './share/ShareMenu';
@@ -168,6 +169,8 @@ function TierViewInner({ guild: ownGuild, history = [], onAnalyzeAll = null, bus
   const best = useMemo(() => bestBoss(versus), [versus]);
   const board = useMemo(() => tierBoardOf(boards), [boards]);
   const awards = useMemo(() => tierAwards(board), [board]);
+  // títulos: todo mundo que jogou a prog (placar sem corte), docs/designs/tier-titles.md
+  const titles = useMemo(() => (boards.length ? tierTitles(tierBoard(boards.map((b) => b.trends.nights), 0), board.awards.mostWorsened) : []), [boards, board]);
   const facts = useMemo(() => (pulls && times ? tierFacts(pulls, progs, boards, times, difficulty) : null), [pulls, times, progs, boards, difficulty]);
 
   const raidStartMs = useMemo(() => {
@@ -210,7 +213,7 @@ function TierViewInner({ guild: ownGuild, history = [], onAnalyzeAll = null, bus
 
   // o que os cartões de compartilhar desenham (docs/designs/tier-share.md)
   const shareData: TierShareData | null = times
-    ? { raidName: rioRaid?.name ?? raid.name, guild: guildInfo, progress, lastKill, ranks: ranks.data, times, raidStartMs, names, missing: missingSet, progs, versus: versusState === 'ready' ? versus : [], best: versusState === 'ready' ? best : null, typical, group, peers: peers?.length ?? 0, cards, awards, facts }
+    ? { raidName: rioRaid?.name ?? raid.name, guild: guildInfo, progress, lastKill, ranks: ranks.data, times, raidStartMs, names, missing: missingSet, progs, versus: versusState === 'ready' ? versus : [], best: versusState === 'ready' ? best : null, typical, group, peers: peers?.length ?? 0, cards, awards, titles, facts }
     : null;
 
   return (
@@ -258,6 +261,7 @@ function TierViewInner({ guild: ownGuild, history = [], onAnalyzeAll = null, bus
           )}
           <TierBosses cards={cards} />
           <TierAwards awards={awards} />
+          <TierTitles titles={titles} />
           {facts && <TierNumbers facts={facts} times={times} names={names} />}
           <footer className="tier-sources small muted">{t.sources}</footer>
         </>

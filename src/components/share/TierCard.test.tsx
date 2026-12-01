@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { TierShareCard, tierCards, type TierShareData } from './TierCard';
 import { tierPosts } from '../../lib/sharePosts';
-import { bossProgs, tierAwards, tierTimes, versusRealm, type TierPull } from '../../lib/tierReview';
+import { bossProgs, tierAwards, tierTitles, tierTimes, versusRealm, type TierPull } from '../../lib/tierReview';
 import { parseTierShared, tierShared } from '../../lib/tierSources';
 import type { TierRaid } from '../../lib/raids';
 import type { Board, BoardPlayer } from '../../lib/trends';
@@ -39,7 +39,7 @@ function data(): TierShareData {
   return {
     raidName: 'Test Raid', guild: { name: 'Us', realm: 'Realm', region: 'us' }, progress: '2/2 M', lastKill: null, ranks: null, times, raidStartMs: T0,
     names: new Map([[10, 'Alpha'], [20, 'Beta']]), missing: new Set(), progs, versus, best: null, typical: new Map(), group: 'realm', peers: 1,
-    cards: [], awards: tierAwards(board), facts: null,
+    cards: [], awards: tierAwards(board), titles: [], facts: null,
   };
 }
 
@@ -52,6 +52,10 @@ describe('cartões do Resumo do tier', () => {
     const all = { ...d, cards: [{} as TierShareData['cards'][number]], facts: {} as NonNullable<TierShareData['facts']> };
     expect(tierCards(all, 'summary')).toEqual(['opening', 'versus', 'bosses', 'awards']);
     expect(tierCards(all, 'full')).toEqual(['opening', 'versus', 'bosses', 'awardsGood', 'awardsBad', 'numbers']);
+    // com os títulos: 5 no resumo e 7 no completo, os títulos antes dos números
+    const titled = { ...all, titles: tierTitles(board) };
+    expect(tierCards(titled, 'summary')).toEqual(['opening', 'versus', 'bosses', 'awards', 'titles']);
+    expect(tierCards(titled, 'full')).toEqual(['opening', 'versus', 'bosses', 'awardsGood', 'awardsBad', 'titles', 'numbers']);
     const posts = tierPosts(d, 'summary');
     expect(posts.every((p) => p.linkHash === 'tier')).toBe(true);
   });
@@ -92,5 +96,15 @@ describe('Tier no link de visualização', () => {
     expect(parseTierShared(JSON.stringify(s))).toEqual(s);
     expect(parseTierShared('{"x":1}')).toBeNull();
     expect(parseTierShared('nope')).toBeNull();
+  });
+});
+
+describe('cartão dos títulos', () => {
+  it('na imagem o motivo vem escrito (não há tooltip); cada jogador com nome e título', () => {
+    const d = { ...data(), titles: tierTitles(board) };
+    const html = renderToStaticMarkup(<TierShareCard d={d} kind="titles" />);
+    expect(html.match(/tier-title-name/g)).toHaveLength(4);
+    expect(html).toContain('tier-title-reason');
+    expect(html).not.toContain('sr-only');
   });
 });
