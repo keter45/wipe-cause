@@ -223,7 +223,7 @@ function TierViewInner({ guild: ownGuild, history = [], onAnalyzeAll = null, bus
         <>
           {shareData && (
             <div className="tier-toolbar">
-              <ShareMenu posts={(detail) => tierPosts(shareData, detail)} />
+              <ShareMenu posts={(detail) => tierPosts(shareData, detail)} wholeImage />
             </div>
           )}
           <TierHero

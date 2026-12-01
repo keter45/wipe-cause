@@ -10679,3 +10679,31 @@ button.vh-stat:hover {
 .tier-share-body .tier-hero-title .tier-kicker {
   display: none;
 }
+/* imagem com a página inteira (Tier): os cartões colados, um embaixo do outro */
+.share-stack.whole {
+  gap: 0;
+  width: max-content;
+  background: var(--bg);
+  border-radius: 14px;
+  overflow: hidden;
+}
+.share-stack.whole > div + div {
+  border-top: 1px solid var(--border);
+}
+.share-stack.whole .share-card {
+  border-radius: 0;
+}
+/* legenda e rótulos do Tier não quebram no meio (a imagem usa a mesma largura da tela) */
+.tier-legend span,
+.tier-hero-progress .small {
+  white-space: nowrap;
+}
+.tier-gantt-delta {
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--panel-2);
+}
+.share-stack.whole > div:not(:last-child) .share-foot,
+.share-stack.whole > div + div .share-sub {
+  display: none;
+}
