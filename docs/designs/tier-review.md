@@ -1,7 +1,7 @@
 # Resumo do tier: o tier inteiro numa tela, com a guilda contra as outras
 
 * **Author:** @keter45
-* **Status:** Approved
+* **Status:** Implemented
 * **Date:** 2026-12-01 (pedido do desenvolvedor no fim do tier do The Venomous Abyss, depois da kill do
   Ula'tek Mythic em 30/11; aprovado em 2026-12-01: "gostei do design, só vamos desconsiderar players que
   participaram pouco, ou menos de 50% da prog não devem ser contados")
