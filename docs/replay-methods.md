@@ -202,7 +202,7 @@ meça a distância de cada atingido até o centro (o meio do soak) e escolha o r
 
 ### Hotfix que muda um tamanho: `history`
 
-- Qualquer campo de uma mecânica pode ter histórico por data (`history: [{ until, <campos> }]`, UTC):
+- Qualquer campo de uma mecânica (menos `key`, `type` e o próprio `history`) pode ter histórico por data (`history: [{ until, <campos> }]`, UTC):
   pull que começou antes de `until` usa os campos da entrada no lugar dos da mecânica (depois dos
   `overrides`). Raio de poça, de área, largura de onda, alcance de frontal: meça no log de antes e no de
   depois do hotfix, deixe o valor novo na mecânica e o antigo na entrada. Os orbs têm o seu próprio

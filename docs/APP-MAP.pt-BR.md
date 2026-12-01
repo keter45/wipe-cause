@@ -3,7 +3,7 @@
 Documentação funcional e técnica das telas, componentes e conexões entre funcionalidades.
 
 **Referência:** navegação na versão `0.37.0` em **21/10/2026**, com as alterações locais da
-árvore de trabalho daquela data; texto conferido contra o código da versão `0.62.0` em
+árvore de trabalho daquela data; texto conferido contra o código da versão `0.63.0` em
 **01/12/2026**, só pelo código, sem abrir as telas (a tela Tier foi aberta no navegador de desenvolvimento,
 seção 8).
 
@@ -599,7 +599,7 @@ A análise de um arquivo local usa o núcleo local. Integrações opcionais acre
 | Núcleo e contrato | [core/lib.rs](../crates/wipe-core/src/lib.rs), [analysis.rs](../crates/wipe-core/src/analysis.rs), [report.rs](../crates/wipe-core/src/report.rs), [types](../src/types.ts) |
 | Diagnóstico e nota | [verdict](../src/lib/verdict.ts), [score](../src/lib/score.ts), [blame](../src/lib/blame.ts), [wipeCall](../src/lib/wipeCall.ts) |
 | Resumos e evolução | [NightSummary](../src/components/NightSummary.tsx), [night](../src/lib/night.ts), [TrendsView](../src/components/TrendsView.tsx), [trends](../src/lib/trends.ts) |
-| Resumo do tier | [TierView](../src/components/TierView.tsx), [TierPanels](../src/components/TierPanels.tsx), [tierReview](../src/lib/tierReview.ts), [tierSources](../src/lib/tierSources.ts), [extstats.rs](../src-tauri/src/extstats.rs), [raids](../src/lib/raids.ts), [design](designs/tier-review.md); compartilhar: [TierCard](../src/components/share/TierCard.tsx), [tierVideo](../src/lib/tierVideo.ts), [design](designs/tier-share.md) |
+| Resumo do tier | [TierView](../src/components/TierView.tsx), [TierPanels](../src/components/TierPanels.tsx), [tierReview](../src/lib/tierReview.ts), [tierSources](../src/lib/tierSources.ts), [extstats.rs](../src-tauri/src/extstats.rs), [raids](../src/lib/raids.ts), [design](designs/tier-review.md); compartilhar: [TierCard](../src/components/share/TierCard.tsx), [tierVideo](../src/lib/tierVideo.ts), [design](designs/tier-share.md); títulos: [design](designs/tier-titles.md) |
 | Individual e cura | [SoloPullView](../src/components/SoloPullView.tsx), [SoloNight](../src/components/SoloNight.tsx), [solo](../src/lib/solo.ts), [healer](../src/lib/healer.ts) |
 | Note de CDs de cura | [HealNotePanel](../src/components/HealNotePanel.tsx), [HealTimeline](../src/components/HealTimeline.tsx), [healTimeline](../src/lib/healTimeline.ts), [useTimeWindow](../src/lib/useTimeWindow.ts), [NoteBox](../src/components/NoteBox.tsx), [healNote](../src/lib/healNote.ts), [healNoteCheck](../src/lib/healNoteCheck.ts), [healCooldowns](../src/lib/healCooldowns.ts), [heal-cooldowns.json](../data/heal-cooldowns.json), [heal-note-calibrate](../scripts/heal-note-calibrate.mjs); regras em [heal-cd-note.md](heal-cd-note.md) |
 | Comparação e referências | [PerformanceView](../src/components/perf/PerformanceView.tsx), [bench](../src/lib/bench.ts), [wclApi](../src/lib/wclApi.ts), [src/data](../src/data) |
@@ -631,7 +631,7 @@ Uma nova propriedade do relatório exige conferir os contratos Rust/TypeScript e
 | Solo | Seleção de DPS e healer, Você, Cura, Cooldowns, Comparação detalhada, noite e boss |
 | Evolução Guilda | Histórico de amostra preenchido: progresso, causas, progressão e jogadores |
 | Evolução Solo | Estado vazio e tentativa com histórico preenchido; a segunda encontrou a falha abaixo |
-| Tier | Na `0.60.0`, na `0.61.0` e na `0.62.0` (cartões e vídeo de compartilhar), com `?demoTrends=history&demoGuild=us/azralon/Dynamic` (histórico real copiado e Raider.IO/progstats.io reais): todas as partes, menos as noites que faltam, que pedem os reports do WCL com login |
+| Tier | Na `0.60.0`, na `0.61.0`, na `0.62.0` (cartões e vídeo de compartilhar) e na `0.63.0` (títulos), com `?demoTrends=history&demoGuild=us/azralon/Dynamic` (histórico real copiado e Raider.IO/progstats.io reais): todas as partes, menos as noites que faltam, que pedem os reports do WCL com login |
 | Compartilhar | Menu e opções inspecionados, sem publicar/exportar arquivos nesta inspeção |
 | Configurações | Cartões desktop/dev e formulários reais web de WCL, Discord e IA abertos |
 
@@ -648,7 +648,7 @@ Esses pontos são registros da inspeção; o item 1 foi corrigido depois, no [PR
 
 ### Conferência contra o código (v0.42.0)
 
-Em **27/10/2026**, as seções 1 a 8 foram conferidas contra o código da versão `0.42.0` por agentes de auditoria isolados (`egm:egm-codebase-details`, um para as seções 1–3 e outro para as 4–8), sem abrir as telas, pela receita de [egm-adoption](designs/egm-adoption.md#auditoria-prompt-literal-de-cada-agente). Foram atualizados o estado de navegação, os primeiros passos, os filtros e a ação Baixar da Nova análise, a lateral, o robô em execute por fase, o que entrou no replay da v0.38.0 à v0.42.0, as opções do Warcraft Logs e do Discord, os cartões que o site esconde, a persistência, os arquivos novos e os parâmetros de desenvolvimento. A segunda passada achou no código a causa da falha da Evolução Solo (item 1 acima), corrigida em seguida. A navegação acima não foi refeita: os itens observados ali continuam sendo da `0.37.0`. O texto foi conferido de novo contra o código da `0.45.0` em **03/11/2026** e da `0.50.0` em **09/11/2026**, da `0.56.0` em **12/11/2026**, da `0.57.0` em **13/11/2026**, da `0.58.0` em **19/11/2026**, da `0.59.0` em **20/11/2026** da `0.60.0`, da `0.61.0` e da `0.62.0` em **01/12/2026** (agentes comuns, sem o EGM).
+Em **27/10/2026**, as seções 1 a 8 foram conferidas contra o código da versão `0.42.0` por agentes de auditoria isolados (`egm:egm-codebase-details`, um para as seções 1–3 e outro para as 4–8), sem abrir as telas, pela receita de [egm-adoption](designs/egm-adoption.md#auditoria-prompt-literal-de-cada-agente). Foram atualizados o estado de navegação, os primeiros passos, os filtros e a ação Baixar da Nova análise, a lateral, o robô em execute por fase, o que entrou no replay da v0.38.0 à v0.42.0, as opções do Warcraft Logs e do Discord, os cartões que o site esconde, a persistência, os arquivos novos e os parâmetros de desenvolvimento. A segunda passada achou no código a causa da falha da Evolução Solo (item 1 acima), corrigida em seguida. A navegação acima não foi refeita: os itens observados ali continuam sendo da `0.37.0`. O texto foi conferido de novo contra o código da `0.45.0` em **03/11/2026** e da `0.50.0` em **09/11/2026**, da `0.56.0` em **12/11/2026**, da `0.57.0` em **13/11/2026**, da `0.58.0` em **19/11/2026**, da `0.59.0` em **20/11/2026** da `0.60.0`, da `0.61.0`, da `0.62.0` e da `0.63.0` em **01/12/2026** (agentes comuns, sem o EGM).
 
 ### Como reproduzir a navegação local
 

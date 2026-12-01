@@ -190,7 +190,7 @@ binário sem como conferir:
 - Roda sem janela, com prioridade abaixo do normal e deixando um núcleo livre; uma simulação por vez.
   Medido em 2026-10-20: 1000 iterações de 5 min de luta em ~1 s; o log de ações de uma iteração
   tem ~1,5 MB.
-- Para testar com um simc local: `WIPE_SIMC_EXE=… WIPE_SIMC_PROFILE=… cargo test -p wipe-cause-app
+- Fora do teste, `WIPE_SIMC_EXE` também faz o app em desenvolvimento usar esse simc.exe, sem baixar. Para testar com um simc local: `WIPE_SIMC_EXE=… WIPE_SIMC_PROFILE=… cargo test -p wipe-cause-app
   simc -- --ignored`.
 
 ## 7. Limites que o player precisa saber
