@@ -3,8 +3,9 @@
 Documentação funcional e técnica das telas, componentes e conexões entre funcionalidades.
 
 **Referência:** navegação na versão `0.37.0` em **21/10/2026**, com as alterações locais da
-árvore de trabalho daquela data; texto conferido contra o código da versão `0.59.0` em
-**20/11/2026**, só pelo código, sem abrir as telas.
+árvore de trabalho daquela data; texto conferido contra o código da versão `0.60.0` em
+**01/12/2026**, só pelo código, sem abrir as telas (a tela Tier foi aberta no navegador de desenvolvimento,
+seção 8).
 
 ## Como ler
 
@@ -45,6 +46,7 @@ flowchart TD
     Boss --> Exportar
     Pull --> Exportar
     Historico --> Evolucao[Evolução entre noites]
+    Historico --> Tier[Resumo do tier]
     Foco[Guilda / Solo] -. altera as visões .-> Noite
     Foco -.-> Boss
     Foco -.-> Pull
@@ -57,7 +59,7 @@ A navegação principal é controlada por estado em [App.tsx](../src/App.tsx), s
 
 | Estado | Significado |
 | --- | --- |
-| `page` | `analysis`, `browse`, `trends` ou `settings`; `home` só no modo de visualização (`ViewerHome`, seção 3.24) |
+| `page` | `analysis`, `browse`, `trends`, `tier` ou `settings`; `home` só no modo de visualização; `tier` só no foco Guilda e fora do modo de visualização (`ViewerHome`, seção 3.24) |
 | `report` | `LogReport` aberto; fica disponível ao visitar configurações e evolução |
 | `summary` | `NIGHT` para noite, chave de boss para resumo do boss, `null` para pull |
 | `selected` | ID do pull selecionado dentro do relatório |
@@ -78,8 +80,8 @@ Os parâmetros `?report=<código>&fight=<id>` são uma entrada direta para repor
 | --- | --- | --- |
 | `App` | Carregar análise, coordenar seleção, histórico, páginas e eventos ao vivo | Distribui relatório e callbacks para as telas |
 | `Header` | Foco Guilda/Solo, noite aberta, reanálise, corte e integrações da noite | Troca o contexto global e associa WCL e vídeos |
-| `Sidebar` | Nova análise (sem backend, “Abrir relatório JSON”), Evolução, noites fixadas/recentes, árvore de bosses e pulls, configurações e, no desktop, o indicador de versão que confere atualizações | Selecionar um item atualiza a área principal |
-| `SidebarRail` | Versão recolhida da lateral | Oferece atalhos, até oito noites salvas e, se a análise aberta não estiver no histórico, mais uma entrada para ela |
+| `Sidebar` | Nova análise (sem backend, “Abrir relatório JSON”), Evolução, Tier (só Guilda, fora do link de visualização), noites fixadas/recentes, árvore de bosses e pulls, configurações e, no desktop, o indicador de versão que confere atualizações | Selecionar um item atualiza a área principal |
+| `SidebarRail` | Versão recolhida da lateral | Oferece atalhos (Tier com ícone de troféu, nas mesmas condições), até oito noites salvas e, se a análise aberta não estiver no histórico, mais uma entrada para ela |
 | `PullList` | Árvore noite → boss/dificuldade → resumo e pulls | Mostra resultado, progresso, duração e gatilho/mortes antes de abrir o pull; a barrinha de cada pull usa as cores do gráfico “Progresso por pull” ([pullColors](../src/lib/pullColors.ts)) |
 | `SetupContext` | Status das integrações e atalhos até uma seção de configurações | Salvar um formulário recarrega os indicadores compartilhados |
 | `PlayerClassesContext` | Relação entre jogadores e classes | Mantém cores e apresentação dos nomes consistentes |
@@ -366,6 +368,14 @@ A unificação de GUIDs ocorre antes de comparar análises locais e WCL. Sem iss
 
 Fontes: [TrendsView](../src/components/TrendsView.tsx), [TrendsPanels](../src/components/TrendsPanels.tsx), [SoloNight](../src/components/SoloNight.tsx), [trends](../src/lib/trends.ts), [guids](../src/lib/guids.ts).
 
+### 3.19b Tier — Guilda
+
+`TierView` mostra a raide inteira ([design](designs/tier-review.md)). Os pulls vêm das análises salvas (`historyTrends`, só a raid da guilda) e, com o login do Warcraft Logs, de todos os reports da guilda na zona da raide (`fetchTierReports`); os dois se juntam sem repetir pull. A colocação, os pulls e as kills das outras guildas do realm vêm do Raider.IO e a faixa típica de cada boss do progstats.io, pelo comando `ext_stats` (hosts fixos, cache de 6 h; no site, direto do navegador). Estrela, nêmesis e prêmios usam a Evolução de cada boss com corte de 50% dos pulls da prog (`TIER_MIN_SHARE`). Fica fora do modo Solo e do link de visualização.
+
+Partes: cabeçalho com colocação; tempo (corrido, noites, em noites, em combate, entre pulls, calendário, dias da semana); linha do tempo da prog contra a mediana do realm; contra as outras guildas (pontos por guilda, ordem da kill, quantas fizeram mais pulls, o melhor boss); cartão por boss com meme por regra (`memeFor`); prêmios e números do tier. Com login, as noites da prog que só estão no WCL (`missingNights`) aparecem num aviso (`TierMissing`) e com contorno no calendário; o botão analisa todas pelo `analyzeAll` do `App.tsx`. Sem login, o tempo usa só as noites salvas, com aviso, e a comparação some.
+
+Fontes: [TierView](../src/components/TierView.tsx), [TierPanels](../src/components/TierPanels.tsx), [tierReview](../src/lib/tierReview.ts), [tierSources](../src/lib/tierSources.ts), [extstats.rs](../src-tauri/src/extstats.rs).
+
 ### 3.20 Perguntar à IA
 
 `AskView` monta um dossiê do pull e contexto dos pulls do mesmo boss na noite. O usuário pode ler o dossiê, escolher uma sugestão ou escrever uma pergunta. Sem provedor, a aba mostra um aviso com o botão Configurar, que abre a seção IA das configurações.
@@ -440,7 +450,7 @@ Fontes: [SettingsView](../src/components/settings/SettingsView.tsx), [ShareForm]
 
 ### 3.24 Link de visualização (experimental)
 
-Com o link ligado, o app sobe um servidor em `127.0.0.1` que serve a própria interface e `/api/invoke`, que só aceita comandos de leitura (`live_status`, `history_list`, `history_load`, `history_trends`, `fight_replay`, `rules_get`, `talent_tree`, `simc_saved_get`, `fetch_image`, `share_prefs_get`) com a chave do link (`?k=`, 12 caracteres). O `fight_replay` só relê `WoWCombatLog*.txt` ou reports do WCL que já estão no histórico. Um túnel rápido do Cloudflare (`cloudflared`, baixado na primeira vez e preso ao processo do app por um Job Object) dá o endereço público `https://….trycloudflare.com`, que muda a cada vez que o link é ligado.
+Com o link ligado, o app sobe um servidor em `127.0.0.1` que serve a própria interface e `/api/invoke`, que só aceita comandos de leitura (`live_status`, `history_list`, `history_load`, `history_trends`, `fight_replay`, `rules_get`, `talent_tree`, `simc_saved_get`, `fetch_image`, `share_prefs_get`, `ext_stats`) com a chave do link (`?k=`, 12 caracteres). O `fight_replay` só relê `WoWCombatLog*.txt` ou reports do WCL que já estão no histórico. Um túnel rápido do Cloudflare (`cloudflared`, baixado na primeira vez e preso ao processo do app por um Job Object) dá o endereço público `https://….trycloudflare.com`, que muda a cada vez que o link é ligado.
 
 No navegador de quem abre, o build do app fora do Tauri entra no modo de visualização ([viewer](../src/lib/viewer.ts), `inViewer` em [backend](../src/lib/backend.ts)): o selo “Só para ver” no topo, a noite mais recente aberta, e nada que analise, salve, configure ou envie (nova análise, reanalisar, corte, fixar/apagar, Configurações, Warcraft Logs, ajuste e criação de regras, IA, anotação, marcas e Discord). O histórico é relido a cada 5 s com o ao vivo de quem compartilha ligado (20 s sem); a noite aberta salva de novo atualiza a tela, quem está no último pull ou no resumo vai para o pull novo com o aviso no canto, e o topo mostra o estado do ao vivo de quem compartilha. No `tauri dev`, `WIPE_DEV_SHARE=1` liga o link só neste PC (com `=tunnel`, também o túnel) e escreve o endereço no terminal; no Vite, o modo exige `?viewer=1`.
 
@@ -471,6 +481,9 @@ flowchart LR
     Marcas[Notas / marcas / escala] --> Dominio
     Dominio --> Telas[Telas Guilda e Solo]
     Historico --> Evolucao[Evolução]
+    Historico --> Tier[Tier]
+    WCL --> Tier
+    Externo[Raider.IO + progstats.io via ext_stats] --> Tier
     Telas --> Cartoes[Compartilhar / clipes]
     Dominio --> Dossie[Dossiê da IA]
     Simc[SimulationCraft + resultados salvos] --> Telas
@@ -523,6 +536,7 @@ A análise não é inteiramente feita no React nem inteiramente no Rust: o núcl
 | Trocar personagem Solo | Atualiza Você, resumos Solo e seleção de evolução |
 | Trocar idioma | Atualiza textos da UI, domínio e backend; o relatório fica aberto |
 | Apagar análise do histórico | Retira um insumo da evolução; não apaga o combat log original |
+| Alterar a Evolução (`buildTrends`, destaques, corte de participação), o histórico salvo ou a guilda do WCL | Muda o Tier: estrela, nêmesis e prêmios vêm da Evolução de cada boss (com corte de 50%), e o tempo e os pulls do tier vêm do histórico e dos reports da guilda; analisar as noites que faltam usa o mesmo lote do "Analisar todos" |
 
 O corte por N mortes é aplicado a wipes; kills preservam a luta completa. O replay completo também representa a luta inteira, portanto pode mostrar eventos posteriores ao limite usado nas estatísticas.
 
@@ -546,6 +560,7 @@ O corte por N mortes é aplicado a wipes; kills preservam a luta completa. O rep
 | Parses do WCL e link do report por log | localStorage | localStorage |
 | Preferências do replay (camadas, chão, áreas, auras na cabeça por boss, nomes, marcas, medidores, faixas por mecânica, quadros recolhidos) | localStorage | localStorage |
 | Eventos baixados do WCL | `wcl-events-v5/<código>/` no diretório de dados do app | IndexedDB, com as respostas que não mudam |
+| Respostas do Raider.IO e do progstats.io (Tier) | `ext-cache/` no diretório de dados do app, por 6 h | Sem cache próprio (o navegador pede de novo) |
 | Simulações | Diretório `simc/saved/` | Execução e persistência SimC indisponíveis; só no `npm run dev` fora do Tauri, a ponte `/__simc` guarda em localStorage |
 | Conversas com IA | Memória da sessão por pull | Memória da sessão por pull |
 | Arquivo aberto para reanálise/replay | Caminho do arquivo original | Objeto `File` mantido em memória enquanto a página permanece aberta |
@@ -564,6 +579,8 @@ Fontes: [history.rs](../src-tauri/src/history.rs), [settings.rs](../src-tauri/sr
 | Provedor de IA | Dossiê, nomes, notas, pergunta e mensagens recentes | Perguntar à IA |
 | Distribuição de SimC | Download/atualização do executável; simulação executada localmente | Robô |
 | Atualizador do app | Metadados e instalador da release | Versão, Sobre e banner |
+| Raider.IO | Nome, reino e região da guilda; colocação, pulls e kills das guildas do realm (comando `ext_stats`, fontes fixas; no site, direto do navegador) | Tier |
+| progstats.io | Id do boss e dificuldade; faixa típica de pulls e horas de prog no mundo | Tier |
 | GitHub (Gists) | Token com permissão `gist`; o Gist secreto guarda o endereço atual do túnel e a chave do link, e qualquer um com o id do Gist (o link fixo) lê os dois | Experimentais → Link de visualização e o site em `?v=` |
 | Cloudflare (túnel rápido) | Download do `cloudflared` no GitHub; o túnel repassa ao servidor local a interface e as respostas da API de leitura (histórico com nomes de players e caminhos dos logs) para quem tem o link | Experimentais → Link de visualização |
 | Assets/documentação de jogo | Ícones, detalhes de habilidades e imagens de arena conforme o caminho | Tooltips e replay |
@@ -580,6 +597,7 @@ A análise de um arquivo local usa o núcleo local. Integrações opcionais acre
 | Núcleo e contrato | [core/lib.rs](../crates/wipe-core/src/lib.rs), [analysis.rs](../crates/wipe-core/src/analysis.rs), [report.rs](../crates/wipe-core/src/report.rs), [types](../src/types.ts) |
 | Diagnóstico e nota | [verdict](../src/lib/verdict.ts), [score](../src/lib/score.ts), [blame](../src/lib/blame.ts), [wipeCall](../src/lib/wipeCall.ts) |
 | Resumos e evolução | [NightSummary](../src/components/NightSummary.tsx), [night](../src/lib/night.ts), [TrendsView](../src/components/TrendsView.tsx), [trends](../src/lib/trends.ts) |
+| Resumo do tier | [TierView](../src/components/TierView.tsx), [TierPanels](../src/components/TierPanels.tsx), [tierReview](../src/lib/tierReview.ts), [tierSources](../src/lib/tierSources.ts), [extstats.rs](../src-tauri/src/extstats.rs), [raids](../src/lib/raids.ts), [design](designs/tier-review.md) |
 | Individual e cura | [SoloPullView](../src/components/SoloPullView.tsx), [SoloNight](../src/components/SoloNight.tsx), [solo](../src/lib/solo.ts), [healer](../src/lib/healer.ts) |
 | Note de CDs de cura | [HealNotePanel](../src/components/HealNotePanel.tsx), [HealTimeline](../src/components/HealTimeline.tsx), [healTimeline](../src/lib/healTimeline.ts), [useTimeWindow](../src/lib/useTimeWindow.ts), [NoteBox](../src/components/NoteBox.tsx), [healNote](../src/lib/healNote.ts), [healNoteCheck](../src/lib/healNoteCheck.ts), [healCooldowns](../src/lib/healCooldowns.ts), [heal-cooldowns.json](../data/heal-cooldowns.json), [heal-note-calibrate](../scripts/heal-note-calibrate.mjs); regras em [heal-cd-note.md](heal-cd-note.md) |
 | Comparação e referências | [PerformanceView](../src/components/perf/PerformanceView.tsx), [bench](../src/lib/bench.ts), [wclApi](../src/lib/wclApi.ts), [src/data](../src/data) |
@@ -611,6 +629,7 @@ Uma nova propriedade do relatório exige conferir os contratos Rust/TypeScript e
 | Solo | Seleção de DPS e healer, Você, Cura, Cooldowns, Comparação detalhada, noite e boss |
 | Evolução Guilda | Histórico de amostra preenchido: progresso, causas, progressão e jogadores |
 | Evolução Solo | Estado vazio e tentativa com histórico preenchido; a segunda encontrou a falha abaixo |
+| Tier | Na `0.60.0`, com `?demoTrends=history&demoGuild=us/azralon/Dynamic` (histórico real copiado e Raider.IO/progstats.io reais): todas as partes, menos as noites que faltam, que pedem os reports do WCL com login |
 | Compartilhar | Menu e opções inspecionados, sem publicar/exportar arquivos nesta inspeção |
 | Configurações | Cartões desktop/dev e formulários reais web de WCL, Discord e IA abertos |
 
@@ -627,7 +646,7 @@ Esses pontos são registros da inspeção; o item 1 foi corrigido depois, no [PR
 
 ### Conferência contra o código (v0.42.0)
 
-Em **27/10/2026**, as seções 1 a 8 foram conferidas contra o código da versão `0.42.0` por agentes de auditoria isolados (`egm:egm-codebase-details`, um para as seções 1–3 e outro para as 4–8), sem abrir as telas, pela receita de [egm-adoption](designs/egm-adoption.md#auditoria-prompt-literal-de-cada-agente). Foram atualizados o estado de navegação, os primeiros passos, os filtros e a ação Baixar da Nova análise, a lateral, o robô em execute por fase, o que entrou no replay da v0.38.0 à v0.42.0, as opções do Warcraft Logs e do Discord, os cartões que o site esconde, a persistência, os arquivos novos e os parâmetros de desenvolvimento. A segunda passada achou no código a causa da falha da Evolução Solo (item 1 acima), corrigida em seguida. A navegação acima não foi refeita: os itens observados ali continuam sendo da `0.37.0`. O texto foi conferido de novo contra o código da `0.45.0` em **03/11/2026** e da `0.50.0` em **09/11/2026**, da `0.56.0` em **12/11/2026**, da `0.57.0` em **13/11/2026**, da `0.58.0` em **19/11/2026** e da `0.59.0` em **20/11/2026** (agentes comuns, sem o EGM).
+Em **27/10/2026**, as seções 1 a 8 foram conferidas contra o código da versão `0.42.0` por agentes de auditoria isolados (`egm:egm-codebase-details`, um para as seções 1–3 e outro para as 4–8), sem abrir as telas, pela receita de [egm-adoption](designs/egm-adoption.md#auditoria-prompt-literal-de-cada-agente). Foram atualizados o estado de navegação, os primeiros passos, os filtros e a ação Baixar da Nova análise, a lateral, o robô em execute por fase, o que entrou no replay da v0.38.0 à v0.42.0, as opções do Warcraft Logs e do Discord, os cartões que o site esconde, a persistência, os arquivos novos e os parâmetros de desenvolvimento. A segunda passada achou no código a causa da falha da Evolução Solo (item 1 acima), corrigida em seguida. A navegação acima não foi refeita: os itens observados ali continuam sendo da `0.37.0`. O texto foi conferido de novo contra o código da `0.45.0` em **03/11/2026** e da `0.50.0` em **09/11/2026**, da `0.56.0` em **12/11/2026**, da `0.57.0` em **13/11/2026**, da `0.58.0` em **19/11/2026**, da `0.59.0` em **20/11/2026** e da `0.60.0` em **01/12/2026** (agentes comuns, sem o EGM).
 
 ### Como reproduzir a navegação local
 
@@ -651,6 +670,7 @@ Na porta do Vite (1420 no `dev`, 1430 no `dev:web`, fixas), os seguintes parâme
 | `/?demoHistory=1` | Sem backend: noites de exemplo na lateral |
 | `/?demoTrends=history` | Sem backend: Evolução a partir de `samples/trends-history/list.json` e arquivos associados |
 | `/?demoTrends=1` | Sem backend: Evolução a partir de `samples/trends/n1.json` a `n3.json`, gerados pelo `wipe-cli` |
+| `/?demoTrends=history&demoGuild=us/azralon/Dynamic` | Sem backend: o Tier com essa guilda (região/reino/nome), com o Raider.IO e o progstats.io de verdade e sem os reports do WCL |
 | `/?demoAiSetup=1` | Sem backend: o setup de exemplo fica sem provedor de IA; com `&demoSettings=1`, abre direto em Configurações |
 | `/?demoSettings=1` | Entrada direta em Configurações no desenvolvimento |
 | `/?demoLive=1&report=/samples/n-wcl-sim.json` | Sem backend (pelo `report=`): apresentação visual de ao vivo; não simula o acompanhamento real. No `dev:web`, o `demoLive` só mostra o aviso depois de abrir um relatório |

@@ -1,5 +1,6 @@
 mod ai;
 mod discord;
+mod extstats;
 mod history;
 mod live;
 mod logs;
@@ -207,6 +208,7 @@ pub fn run() {
             wcl::wcl_get_config,
             wcl::wcl_set_config,
             wcl::wcl_query,
+            extstats::ext_stats,
             wcl_auth::wcl_login,
             wcl_auth::wcl_logout,
             wcl_auth::wcl_refresh_user,

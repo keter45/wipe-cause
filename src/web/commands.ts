@@ -18,6 +18,36 @@ import { idbDel, idbGet, idbKeys, idbSet } from './store';
 
 const m = () => messagesOf(webMsg);
 
+// ---------------------------------------------------------------- Raider.IO e progstats.io (Resumo do tier)
+
+const PROGSTATS_QUERY = 'query EncounterStats($encounterId: Int!, $difficulty: Int!) { encounterStatSummary: encounterStatSummaryV2(encounterId: $encounterId, difficulty: $difficulty) { killCount pullsRange progTimeRange } }';
+const RIO_PATHS: Record<string, [string, string[]]> = {
+  rio_profile: ['/guilds/profile', ['region', 'realm', 'name']],
+  rio_rankings: ['/raiding/raid-rankings', ['raid', 'difficulty', 'region', 'realm', 'page']],
+  rio_static: ['/raiding/static-data', ['expansionId']],
+};
+
+/** O mesmo `ext_stats` do app, direto do navegador (os dois sites aceitam CORS); null = sem dados. */
+async function extStats(source: string, params: Record<string, unknown>): Promise<unknown> {
+  let res: Response;
+  if (source === 'progstats_encounter') {
+    res = await fetch('https://progstats.io/graphql', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ query: PROGSTATS_QUERY, variables: { encounterId: params.encounterId, difficulty: params.difficulty } }),
+    });
+  } else {
+    const rio = RIO_PATHS[source];
+    if (!rio) throw new Error(`unknown source ${source}`);
+    const q = new URLSearchParams(rio[1].map((k) => [k === 'expansionId' ? 'expansion_id' : k, String(params[k] ?? '')]));
+    if (source === 'rio_profile') q.set('fields', 'raid_rankings,raid_progression');
+    res = await fetch(`https://raider.io/api/v1${rio[0]}?${q}`);
+  }
+  if (res.status === 400 || res.status === 404) return null;
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
 // ---------------------------------------------------------------- ajustes das regras
 
 const tuningKey = (encounterId: number) => `rule-tuning:${encounterId}`;
@@ -99,6 +129,7 @@ const commands: Record<string, (a: Args) => unknown> = {
   wcl_login: () => wclLogin(),
   wcl_logout: () => wclLogout(),
   wcl_query: (a) => wclQuery(a.query, a.variables, a.cacheKey ?? null),
+  ext_stats: (a) => extStats(a.source, a.params ?? {}),
 
   discord_get_config: () => discordGetConfig(),
   discord_set_config: (a) => discordSetConfig(a.config as DiscordConfig),

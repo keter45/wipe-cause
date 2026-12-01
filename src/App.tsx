@@ -15,6 +15,7 @@ import { useAutoLive } from './lib/autoLive';
 import { postPullImage, useNightRecap } from './lib/discordLive';
 import { LiveToast } from './components/LiveToast';
 import { TrendsView } from './components/TrendsView';
+import { TierView } from './components/TierView';
 import { NIGHT } from './components/PullList';
 import { bossKey } from './lib/night';
 import { savedDeathCutoff, saveDeathCutoff } from './lib/cutoff';
@@ -39,7 +40,7 @@ import { KEYS, ls } from './lib/storage';
 
 /** O que ocupa a área principal: a análise aberta, a lista de logs, a evolução ou as configurações. */
 /** `home`: início do link de visualização (o try da vez e o resumo do boss). */
-type Page = 'home' | 'analysis' | 'browse' | 'trends' | 'settings';
+type Page = 'home' | 'analysis' | 'browse' | 'trends' | 'tier' | 'settings';
 
 type Status = { kind: 'idle' } | { kind: 'loading'; progress: number; path: string; batch?: { i: number; n: number } } | { kind: 'error'; message: string };
 
@@ -536,6 +537,7 @@ export default function App() {
             onNew={() => setPage('browse')}
             page={browsing ? 'browse' : page}
             onTrends={() => setPage('trends')}
+            onTier={solo || readOnly ? undefined : () => setPage('tier')}
             onHome={readOnly ? () => setPage('home') : undefined}
             onSettings={() => openSettings()}
             appVersion={updater.version}
@@ -563,6 +565,7 @@ export default function App() {
             page={browsing ? 'browse' : page}
             onNew={() => setPage('browse')}
             onTrends={() => setPage('trends')}
+            onTier={solo || readOnly ? undefined : () => setPage('tier')}
             onHome={readOnly ? () => setPage('home') : undefined}
             onSettings={() => openSettings()}
             onOpenEntry={openEntry}
@@ -589,6 +592,8 @@ export default function App() {
                 setPage('browse');
               }}
             />
+          ) : page === 'tier' && !solo && !readOnly ? (
+            <TierView guild={wclGuild ?? demoTierGuild} history={history} onAnalyzeAll={canEdit ? analyzeAll : null} busy={status.kind === 'loading'} />
           ) : page === 'trends' ? (
             solo ? (
               <SoloTrendsView />
@@ -654,6 +659,12 @@ const demoLive = import.meta.env.DEV && new URLSearchParams(window.location.sear
 const demoUpdate = import.meta.env.DEV && new URLSearchParams(window.location.search).has('demoUpdate');
 const demoLogs = import.meta.env.DEV && new URLSearchParams(window.location.search).has('demoLogs');
 const demoTrends = import.meta.env.DEV && new URLSearchParams(window.location.search).has('demoTrends');
+/** Dev no navegador: `?demoTrends=history&demoGuild=us/azralon/Dynamic` abre o Tier com essa guilda (sem o WCL). */
+const demoTierGuild = (() => {
+  const v = import.meta.env.DEV ? new URLSearchParams(window.location.search).get('demoGuild') : null;
+  const [region, realm, name] = v?.split('/') ?? [];
+  return region && realm && name ? { id: 0, name, serverSlug: realm, serverName: realm[0].toUpperCase() + realm.slice(1), region: region.toUpperCase() } : null;
+})();
 const demoSettings = import.meta.env.DEV && new URLSearchParams(window.location.search).has('demoSettings');
 
 /** Tela inicial do app, acima da lista de logs. */

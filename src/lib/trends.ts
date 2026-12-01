@@ -229,7 +229,7 @@ function progPulls(nights: TrendNight[]): { wipes: Pull[]; kill: Pull | null; ki
  * Os wipes antes da 1ª kill do boss (em ordem, de todas as noites): quem teve a melhor e a pior nota
  * neles, e o melhor e o pior parse na kill que fechou a progressão.
  */
-export function progressionOf(nights: TrendNight[]): Progression | null {
+export function progressionOf(nights: TrendNight[], minShare = PROGRESSION_SHARE): Progression | null {
   const { wipes, kill, killedOn } = progPulls(nights);
   if (!wipes.length) return null;
   const acc = new Map<string, { name: string; class: string | null; pulls: number; scores: number[] }>();
@@ -250,7 +250,7 @@ export function progressionOf(nights: TrendNight[]): Progression | null {
     const pl = kill?.players.find((x) => x.name === name);
     return pl ? (killScores!.get(pl.guid)?.perf ?? null) : null;
   };
-  const minPulls = Math.max(PROGRESSION_MIN_PULLS, Math.ceil(wipes.length * PROGRESSION_SHARE));
+  const minPulls = Math.max(PROGRESSION_MIN_PULLS, Math.ceil(wipes.length * minShare));
   const list: ProgressionPlayer[] = [...acc.entries()]
     .filter(([, a]) => a.pulls >= Math.min(minPulls, wipes.length))
     .map(([guid, a]) => ({ guid, name: a.name, class: a.class, pulls: a.pulls, avgScore: mean(a.scores)!, killParse: parseOf(a.name) }));
@@ -341,21 +341,21 @@ const perPull = (n: number, pulls: number) => (pulls ? n / pulls : 0);
  * menos 30% deles. Mortes depois da call de wipe (`ignored`) e de wipe geral ficam de fora; empate
  * fica com quem jogou mais pulls. Um player não aparece como melhor e pior do mesmo critério.
  */
-export function progAwards(nights: TrendNight[]): ProgAwards {
-  return progBoard(nights).awards;
+export function progAwards(nights: TrendNight[], minShare = PROG_AWARD_SHARE): ProgAwards {
+  return progBoard(nights, minShare).awards;
 }
 
 /** Tabela "quem mais / menos morre" da progressão (mesmos candidatos e regras dos destaques). */
-export function progDeathTable(nights: TrendNight[]): DeathTable {
-  return progBoard(nights).deathTable;
+export function progDeathTable(nights: TrendNight[], minShare = PROG_AWARD_SHARE): DeathTable {
+  return progBoard(nights, minShare).deathTable;
 }
 
 const EMPTY_DEATH_TABLE: DeathTable = { most: [], least: [], scale: 0 };
 
-function progBoard(nights: TrendNight[]): { awards: ProgAwards; deathTable: DeathTable } {
+function progBoard(nights: TrendNight[], minShare: number): { awards: ProgAwards; deathTable: DeathTable } {
   const { wipes, kill } = progPulls(nights);
   if (!wipes.length) return { awards: {}, deathTable: EMPTY_DEATH_TABLE };
-  const minPulls = Math.max(1, Math.ceil(wipes.length * PROG_AWARD_SHARE));
+  const minPulls = Math.max(1, Math.ceil(wipes.length * minShare));
   const acc = new Map<string, ProgAcc>();
   let damageTracked = false;
   let errorsTracked = false;
@@ -646,7 +646,11 @@ const killerOf = (d: Pull['deaths'][number]): { key: string; name: string } | nu
   return name ? { key: name, name } : null;
 };
 
-export function buildTrends(input: NightInput[], boss: string): Trends {
+/**
+ * `minShare`: parte dos pulls da prog que um player precisa ter jogado para entrar na progressão e nos
+ * destaques (a Evolução usa 30%; o Resumo do tier, 50%).
+ */
+export function buildTrends(input: NightInput[], boss: string, minShare?: number): Trends {
   const nights: TrendNight[] = input
     .map((n) => ({ n, pulls: n.pulls.filter((p) => bossKey(p) === boss) }))
     .filter((x) => x.pulls.length > 0)
@@ -753,7 +757,7 @@ export function buildTrends(input: NightInput[], boss: string): Trends {
   // a média da nota manda na lista; mortes por pull desempatam
   players.sort((a, b) => b.avgScore - a.avgScore || b.avgDeathsPerPull - a.avgDeathsPerPull || a.name.localeCompare(b.name));
 
-  return { nights, causes, players, ...playerMoves(players), progression: progressionOf(nights), progAwards: progAwards(nights), deathTable: progDeathTable(nights), insights: insights(nights, causes, players) };
+  return { nights, causes, players, ...playerMoves(players), progression: progressionOf(nights, minShare), progAwards: progAwards(nights, minShare), deathTable: progDeathTable(nights, minShare), insights: insights(nights, causes, players) };
 }
 
 function insights(nights: TrendNight[], causes: CauseRow[], players: PlayerTrend[]): string[] {

@@ -30,7 +30,7 @@ dentro do app, sem o usuário abrir outro programa.
 
 ## 3. Que pull simular
 
-Sempre um pull **do mesmo dia** (mesma noite, mesmo boss, mesma dificuldade). Entre eles:
+Sempre um pull **da mesma noite** (até 12 h do pull de referência, mesmo boss, mesma dificuldade). Entre eles:
 
 1. A **kill**. Se o player morreu nela, a janela vai até a morte (e a ficha avisa "com morte").
 2. Sem kill, o pull **mais longo** em que o player **não morreu**. Erro de mecânica não tira o pull
@@ -165,7 +165,7 @@ tempo sem alvo, movimento da luta, vida do boss) e consumíveis/buffs da raide/p
 mudar primeiro" (`fixes`: casts trocados × diferença de dano por cast; procs perdidos × dano de quem
 gasta; usos perdidos de cooldown × dano dele). "Robô para a raide" no resumo do boss simula todos em
 fila (`botRaid.ts`); a aba Jogadores mostra o % de quem tem simulação salva. A Evolução ainda não mostra (o `perNightTitle` de `TrendsView.i18n.ts` já cita o %, mas nenhuma tela o usa). O pull
-simulado é achado pelo começo (até 10s de diferença: o log local e o Warcraft Logs diferem em ms).
+simulado é achado pelo começo (até 20s de diferença, o `SAME_PULL_MS` de `samePull.ts`: o log local e o Warcraft Logs diferem em ms).
 
 **Robô × tops:** nesta seção o robô é o certo. Quando os tops (ou a nossa rotação em YAML) fazem
 diferente, mostramos uma nota ao lado (ex.: "Os top logs também usam X aqui."), e o player decide.

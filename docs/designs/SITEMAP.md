@@ -17,6 +17,7 @@ Quando usar o fluxo: seção "Fluxo de feature" do
 | [replay-unit-exit.md](replay-unit-exit.md) | Implemented | 2026-11-09 | @keter45 | `crates/wipe-core`, `encounters/`, `scripts/replay-check.mjs`, `docs/replay-methods.md` | Saída do replay para unidade sem UNIT_DIED: última linha do log ou aura de quem pegou (ovos do Ula'tek) |
 | [replay-cast-waves.md](replay-cast-waves.md) | Implemented | 2026-11-12 | @keter45 | `crates/wipe-core`, `src/`, `encounters/`, `scripts/replay-check.mjs`, `docs/replay-methods.md` | Ondas do replay disparadas por cast de NPC, na direção dos acertos (caudas do Ula'tek) |
 | [boss-new.md](boss-new.md) | Implemented | 2026-11-20 | @keter45 | `scripts/`, `crates/wipe-core`, `encounters/`, `data/arenas.json`, `.claude/skills/` | Boss novo num comando: coleta do Journal/BigWigs/WCL, rascunho da regra, `wipe-cli probe`, forma medida no `replay:check`, `history` por data |
+| [tier-review.md](tier-review.md) | Implemented | 2026-12-01 | @keter45 | `src/`, `src-tauri/`, `src/web/` | Resumo do tier: tempo do tier pelo WCL, colocação e pulls contra o realm pelo Raider.IO, faixa típica pelo progstats.io, cartão curto por boss com estrela e meme |
 
 Status: Proposed → Approved → Implemented → Superseded by `<design>`.
 
