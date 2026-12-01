@@ -21,7 +21,7 @@ use wipe_core::i18n::pick;
 use crate::{history, rule_tuning, settings, share_gist, simc, talents, wcl_source};
 
 /// Comandos que o visitante pode chamar: todos só leem.
-const READ_ONLY: &[&str] = &["share_prefs_get", "live_status", "history_list", "history_load", "history_trends", "fight_replay", "rules_get", "talent_tree", "simc_saved_get", "fetch_image"];
+const READ_ONLY: &[&str] = &["share_prefs_get", "live_status", "history_list", "history_load", "history_trends", "fight_replay", "rules_get", "talent_tree", "simc_saved_get", "fetch_image", "ext_stats"];
 
 struct Running {
     server: Arc<Server>,
@@ -558,6 +558,7 @@ fn invoke(app: &AppHandle, body: &Value) -> Result<Value, String> {
         "talent_tree" => json(block(talents::talent_tree(app, n("specId")? as u32))),
         "simc_saved_get" => json(simc::simc_saved_get(app, s("key")?)),
         "fetch_image" => json(block(crate::fetch_image(s("url")?))),
+        "ext_stats" => block(crate::extstats::ext_stats(app, s("source")?, args.get("params").cloned().unwrap_or(Value::Null))),
         _ => Err("unknown command".into()),
     }
 }

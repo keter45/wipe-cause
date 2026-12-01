@@ -366,6 +366,14 @@ A unificação de GUIDs ocorre antes de comparar análises locais e WCL. Sem iss
 
 Fontes: [TrendsView](../src/components/TrendsView.tsx), [TrendsPanels](../src/components/TrendsPanels.tsx), [SoloNight](../src/components/SoloNight.tsx), [trends](../src/lib/trends.ts), [guids](../src/lib/guids.ts).
 
+### 3.19b Tier — Guilda
+
+`TierView` mostra a raide inteira ([design](designs/tier-review.md)). Os pulls vêm das análises salvas (`historyTrends`, só a raid da guilda) e, com o login do Warcraft Logs, de todos os reports da guilda na zona da raide (`fetchTierReports`); os dois se juntam sem repetir pull. A colocação, os pulls e as kills das outras guildas do realm vêm do Raider.IO e a faixa típica de cada boss do progstats.io, pelo comando `ext_stats` (hosts fixos, cache de 6 h; no site, direto do navegador). Estrela, nêmesis e prêmios usam a Evolução de cada boss com corte de 50% dos pulls da prog (`TIER_MIN_SHARE`). Fica fora do modo Solo e do link de visualização.
+
+Partes: cabeçalho com colocação; tempo (corrido, noites, em noites, em combate, entre pulls, calendário, dias da semana); linha do tempo da prog contra a mediana do realm; contra as outras guildas (pontos por guilda, ordem da kill, quantas fizeram mais pulls, o melhor boss); cartão por boss com meme por regra (`memeFor`); prêmios e números do tier. Com login, as noites da prog que só estão no WCL (`missingNights`) aparecem num aviso (`TierMissing`) e com contorno no calendário; o botão analisa todas pelo `analyzeAll` do `App.tsx`. Sem login, o tempo usa só as noites salvas, com aviso, e a comparação some.
+
+Fontes: [TierView](../src/components/TierView.tsx), [TierPanels](../src/components/TierPanels.tsx), [tierReview](../src/lib/tierReview.ts), [tierSources](../src/lib/tierSources.ts), [extstats.rs](../src-tauri/src/extstats.rs).
+
 ### 3.20 Perguntar à IA
 
 `AskView` monta um dossiê do pull e contexto dos pulls do mesmo boss na noite. O usuário pode ler o dossiê, escolher uma sugestão ou escrever uma pergunta. Sem provedor, a aba mostra um aviso com o botão Configurar, que abre a seção IA das configurações.

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, ChevronLeft, FileX, PanelLeftOpen, Pin, PinOff, Plus, Radio, RefreshCw, Settings, Trash, TrendingUp } from 'lucide-react';
+import { ChevronDown, ChevronLeft, FileX, PanelLeftOpen, Pin, PinOff, Plus, Radio, RefreshCw, Settings, Trash, TrendingUp, Trophy } from 'lucide-react';
 import type { LogReport, Pull } from '../types';
 import { canEdit, hasBackend, historyLoad, readOnly, readReportFile, sameLog, type HistoryEntry, inDesktop } from '../lib/api';
 import { logTitle, mainEncounterId, pct } from '../lib/format';
@@ -19,8 +19,10 @@ interface Props extends PullListProps {
   busy: boolean;
   onNew: () => void;
   /** página aberta na área principal (destaca o item da navegação) */
-  page: 'home' | 'analysis' | 'browse' | 'trends' | 'settings';
+  page: 'home' | 'analysis' | 'browse' | 'trends' | 'tier' | 'settings';
   onTrends: () => void;
+  /** Resumo do tier (só a raid da guilda, fora do modo solo) */
+  onTier?: () => void;
   /** link de visualização: o início (try da vez e resumo) */
   onHome?: () => void;
   onSettings: () => void;
@@ -140,6 +142,11 @@ export function Sidebar(props: Props) {
         <button className={`side-pill ${props.page === 'trends' ? 'active' : ''}`} onClick={props.onTrends} aria-current={props.page === 'trends' ? 'page' : undefined}>
           {t.trends}
         </button>
+        {props.onTier && (
+          <button className={`side-pill ${props.page === 'tier' ? 'active' : ''}`} onClick={props.onTier} aria-current={props.page === 'tier' ? 'page' : undefined}>
+            {t.tier}
+          </button>
+        )}
         <button className="icon-btn sidebar-collapse" onClick={props.onCollapse} title={t.collapse} aria-label={t.collapse}>
           <ChevronLeft size={16} strokeWidth={1.5} aria-hidden />
         </button>
@@ -396,6 +403,7 @@ interface RailProps {
   page: Props['page'];
   onNew: () => void;
   onTrends: () => void;
+  onTier?: () => void;
   onHome?: () => void;
   onSettings: () => void;
   onOpenEntry: (e: HistoryEntry) => void;
@@ -403,7 +411,7 @@ interface RailProps {
 }
 
 /** Barra lateral recolhida: uma coluna de ícones (40px) com os atalhos e as análises recentes. */
-export function SidebarRail({ history, report, page, onNew, onTrends, onHome, onSettings, onOpenEntry, onExpand }: RailProps) {
+export function SidebarRail({ history, report, page, onNew, onTrends, onTier, onHome, onSettings, onOpenEntry, onExpand }: RailProps) {
   const t = useMessages(sidebarMsg);
   const { status } = useSetup();
   const isOpen = (e: HistoryEntry) => report != null && sameLog(e.logPath, report.file);
@@ -419,6 +427,7 @@ export function SidebarRail({ history, report, page, onNew, onTrends, onHome, on
       {onHome && item(t.home, page === 'home', onHome, <Radio size={16} strokeWidth={1.5} aria-hidden />)}
       {canEdit && item(t.newAnalysis, page === 'browse', onNew, <Plus size={16} strokeWidth={2} aria-hidden />, 'new')}
       {item(t.trends, page === 'trends', onTrends, <TrendingUp size={16} strokeWidth={1.5} aria-hidden />)}
+      {onTier && item(t.tier, page === 'tier', onTier, <Trophy size={16} strokeWidth={1.5} aria-hidden />)}
       <span className="rail-sep" aria-hidden />
       <div className="rail-entries">
         {/* análise aberta que ainda não está no histórico (ex.: relatório JSON) */}

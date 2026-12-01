@@ -18,6 +18,8 @@ export interface GuildFight {
   kill: boolean;
   startTime: number;
   endTime: number;
+  /** vida que sobrou no fim do fight (0–100, pelas fases); só na busca do Resumo do tier */
+  fightPercentage?: number | null;
 }
 
 export interface GuildReport {
@@ -181,7 +183,7 @@ export async function findNightReport(pulls: Pull[], user: WclUser | null): Prom
   return pickNightReport([...seen.values()], pulls);
 }
 
-function toReport(r: any): GuildReport {
+export function toReport(r: any): GuildReport {
   return {
     code: String(r.code),
     title: String(r.title ?? ''),
@@ -197,6 +199,7 @@ function toReport(r: any): GuildReport {
       kill: !!f.kill,
       startTime: Number(f.startTime),
       endTime: Number(f.endTime),
+      ...(f.fightPercentage != null ? { fightPercentage: Number(f.fightPercentage) } : {}),
     })),
   };
 }
