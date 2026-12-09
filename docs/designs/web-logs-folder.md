@@ -40,7 +40,7 @@ Edge (File System Access API); no Firefox e no Safari continua o arrastar/abrir 
 - Rodar com a página fechada ou em segundo plano por horas: o navegador suspende abas paradas. O ao
   vivo do site vale com a aba aberta.
 - Avisos fora da página (bandeja, Discord automático a cada pull, vídeos do Recorder): ficam no app.
-- Publicar para a guilda sozinho a cada pull (fica para depois de [guild-share.md](guild-share.md)
+- Publicar para a guilda sozinho a cada pull (fica para depois de `guild-share.md` (PR #147)
   estar em uso).
 
 ## Open Questions
