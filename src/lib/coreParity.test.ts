@@ -66,7 +66,11 @@ describe('o histórico compacto corta os mesmos campos no app e no site', () => 
     };
     const rs = lists('src-tauri/src/history.rs');
     const ts = lists('src/web/history.ts');
-    expect(rs.length).toBe(4);
+    expect(rs.length).toBe(5);
     expect(ts).toEqual(rs);
+    // da rotação, os mesmos campos ficam
+    const keep = (file: string) => (read(file).match(/ROTATION_KEEP[^=]*=\s*(?:new Set\()?&?\[([^\]]+)\]/)?.[1] ?? '').replace(/["'\s]/g, '');
+    expect(keep('src-tauri/src/history.rs')).toContain('score');
+    expect(keep('src/web/history.ts')).toBe(keep('src-tauri/src/history.rs'));
   });
 });

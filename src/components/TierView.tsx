@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { historyTrends } from '../lib/api';
+import { RefreshCw } from 'lucide-react';
+import { historyKey, loadNights, nightsKey, useCached, useKept, type Loadable } from '../lib/pageCache';
 import { byGroup, tierBoard, type NightInput } from '../lib/trends';
 import { TIER_RAIDS } from '../lib/raids';
 import type { WclGuild } from '../lib/wclApi';
@@ -60,8 +61,7 @@ interface TierViewProps {
   busy?: boolean;
 }
 
-type Loadable<T> = { state: 'loading' | 'ready' | 'error'; data: T | null; error: string | null };
-const loading = <T,>(): Loadable<T> => ({ state: 'loading', data: null, error: null });
+const NO_TYPICAL = new Map<number, TypicalRange>();
 
 function TierViewInner({ guild: ownGuild, history = [], onAnalyzeAll = null, busy = false }: TierViewProps) {
   const t = useMessages(tierMsg);
@@ -70,12 +70,12 @@ function TierViewInner({ guild: ownGuild, history = [], onAnalyzeAll = null, bus
   const shared = useMemo(() => parseTierShared(sharedRaw), [sharedRaw]);
   const guild = readOnly ? (shared?.guild ?? null) : ownGuild;
   const raid = TIER_RAIDS[0];
-  const [nights, setNights] = useState<NightInput[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [reports, setReports] = useState<Loadable<GuildReport[]>>(loading);
-  const [rioRaid, setRioRaid] = useState<RioRaid | null>(null);
-  const [ranks, setRanks] = useState<Loadable<RioRanks>>(loading);
-  const [realm, setRealm] = useState<Loadable<RioGuild[]>>(loading);
+  // tudo o que a tela lê ou baixa fica guardado (src/lib/pageCache.ts): voltar para o Tier não refaz
+  // nada; relê quando o histórico muda ou no Atualizar
+  const [refresh, setRefresh] = useState(0);
+  const loadedNights = useCached<NightInput[]>(nightsKey(history), loadNights, refresh);
+  const nights = loadedNights.data;
+  const error = loadedNights.error;
   // com quem comparar: fica lembrado
   const [group, setGroupState] = useState<CompareGroup>(() => {
     const v = ls.get(KEYS.tierCompare) as CompareGroup | null;
@@ -85,22 +85,14 @@ function TierViewInner({ guild: ownGuild, history = [], onAnalyzeAll = null, bus
     ls.set(KEYS.tierCompare, g);
     setGroupState(g);
   };
-  const [typical, setTypical] = useState<Map<number, TypicalRange>>(new Map());
 
-  useEffect(() => {
-    historyTrends()
-      .then((xs) => setNights(xs.map((x) => ({ id: x.id, title: x.title, raidStartMs: x.raidStartMs, pulls: x.report.pulls }))))
-      .catch((e) => setError(String(e)));
-  }, [historyKey(history)]);
-
-  useEffect(() => {
-    if (readOnly) return setReports({ state: 'ready', data: shared?.reports ?? null, error: null });
-    if (!guild || !hasBackend) return setReports({ state: 'ready', data: null, error: null });
-    setReports(loading());
-    fetchTierReports(guild, raid)
-      .then((data) => setReports({ state: 'ready', data, error: null }))
-      .catch((e) => setReports({ state: 'error', data: null, error: String(e) }));
-  }, [guild, raid, shared]);
+  // reports da guilda na zona (com o login do WCL); no link de visualização, os de quem compartilhou
+  const ownReports = useCached<GuildReport[]>(
+    !readOnly && guild && hasBackend ? `tier-reports:${guild.id}:${raid.zoneId}:${historyKey(history)}` : null,
+    () => fetchTierReports(guild!, raid),
+    refresh,
+  );
+  const reports: Loadable<GuildReport[]> = readOnly ? { state: 'ready', data: shared?.reports ?? null, error: null } : ownReports;
 
   // os reports vão junto para o link de visualização (sharedPrefs), enxutos
   useEffect(() => {
@@ -108,70 +100,52 @@ function TierViewInner({ guild: ownGuild, history = [], onAnalyzeAll = null, bus
     ls.set(KEYS.tierShared, JSON.stringify(tierShared(guild, -new Date().getTimezoneOffset() / 60, reports.data, raid)));
   }, [guild, reports.data, raid]);
 
-  useEffect(() => {
-    fetchRioRaid(raid).then(setRioRaid).catch(() => setRioRaid(null));
-  }, [raid]);
+  const rioRaid = useCached<RioRaid | null>(`rio-raid:${raid.zoneId}`, () => fetchRioRaid(raid), refresh).data ?? null;
 
   // a Evolução é da raid da guilda: noites com gente aleatória ficam de fora
-  const guildNights = useMemo(() => (nights ? byGroup(nights, 'guild').nights : null), [nights]);
+  const guildNights = useKept('tier:guild', [nights], () => (nights ? byGroup(nights, 'guild').nights : null));
   const tz = shared?.tzHours ?? -new Date().getTimezoneOffset() / 60;
-  const pulls = useMemo(() => (guildNights ? mergePulls(pullsFromNights(guildNights), reports.data ? pullsFromReports(reports.data, tz) : []) : null), [guildNights, reports.data, tz]);
+  const pulls = useKept('tier:pulls', [guildNights, reports.data, tz], () => (guildNights ? mergePulls(pullsFromNights(guildNights), reports.data ? pullsFromReports(reports.data, tz) : []) : null));
   const difficulty = useMemo(() => (pulls ? tierDifficulty(pulls, raid) : 0), [pulls, raid]);
 
-  useEffect(() => {
-    if (!guild || !difficulty) return;
-    setRanks(loading());
-    fetchRioRanks(rioGuildOf(guild), raid, difficulty)
-      .then((data) => setRanks({ state: 'ready', data, error: null }))
-      .catch((e) => setRanks({ state: 'error', data: null, error: String(e) }));
-  }, [guild, raid, difficulty]);
+  const rioKey = guild ? JSON.stringify(rioGuildOf(guild)) : '';
+  const ranks = useCached<RioRanks | null>(guild && difficulty ? `rio-ranks:${rioKey}:${raid.zoneId}:${difficulty}` : null, () => fetchRioRanks(rioGuildOf(guild!), raid, difficulty), refresh);
+  const realm = useCached<RioGuild[]>(
+    guild && difficulty && rioRaid ? `rio-group:${group}:${rioKey}:${raid.zoneId}:${difficulty}` : null,
+    () => fetchRioGroup(group, rioGuildOf(guild!), raid, difficulty, rioRaid!.encounters.length),
+    refresh,
+  );
 
-  useEffect(() => {
-    if (!guild || !difficulty || !rioRaid) return;
-    let alive = true;
-    setRealm(loading());
-    fetchRioGroup(group, rioGuildOf(guild), raid, difficulty, rioRaid.encounters.length)
-      .then((data) => alive && setRealm({ state: 'ready', data, error: null }))
-      .catch((e) => alive && setRealm({ state: 'error', data: null, error: String(e) }));
-    return () => {
-      alive = false;
-    };
-  }, [guild, raid, difficulty, rioRaid, group]);
-
-  const times = useMemo(() => (pulls && difficulty ? tierTimes(pulls, raid, difficulty) : null), [pulls, raid, difficulty]);
-  const progs = useMemo(() => (pulls && difficulty ? bossProgs(pulls, raid, difficulty) : []), [pulls, raid, difficulty]);
+  const times = useKept('tier:times', [pulls, raid, difficulty], () => (pulls && difficulty ? tierTimes(pulls, raid, difficulty) : null));
+  const progs = useKept('tier:progs', [pulls, raid, difficulty], () => (pulls && difficulty ? bossProgs(pulls, raid, difficulty) : []));
   const names = useMemo(() => new Map(progs.map((b) => [b.encounterId, b.name])), [progs]);
 
-  useEffect(() => {
-    if (!difficulty || !progs.length) return;
-    let alive = true;
-    // um pedido por vez ao progstats.io (o site é de uma pessoa só)
-    void (async () => {
-      const out = new Map<number, TypicalRange>();
-      for (const b of progs) {
-        const r = await fetchTypical(b.encounterId, difficulty).catch(() => null);
-        if (!alive) return;
-        if (r) out.set(b.encounterId, r);
-      }
-      setTypical(out);
-    })();
-    return () => {
-      alive = false;
-    };
-    // só quando muda a lista de bosses
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [difficulty, progs.map((b) => b.encounterId).join(',')]);
+  // um pedido por vez ao progstats.io (o site é de uma pessoa só); só quando muda a lista de bosses
+  const progIds = progs.map((b) => b.encounterId).join(',');
+  const typical =
+    useCached<Map<number, TypicalRange>>(
+      difficulty && progs.length ? `typical:${difficulty}:${progIds}` : null,
+      async () => {
+        const out = new Map<number, TypicalRange>();
+        for (const b of progs) {
+          const r = await fetchTypical(b.encounterId, difficulty).catch(() => null);
+          if (r) out.set(b.encounterId, r);
+        }
+        return out;
+      },
+      refresh,
+    ).data ?? NO_TYPICAL;
 
-  const boards = useMemo(() => (guildNights && difficulty ? bossBoards(guildNights, raid, difficulty) : []), [guildNights, raid, difficulty]);
+  const boards = useKept('tier:boards', [guildNights, raid, difficulty], () => (guildNights && difficulty ? bossBoards(guildNights, raid, difficulty) : []));
   // região e mundo: só as guildas que fecharam a raide (a mesma conquista); o realm, todas
   const peers = useMemo(() => (realm.data && rioRaid ? (group === 'realm' ? realm.data : realm.data.filter((g) => clearedRaid(g, rioRaid))) : null), [realm.data, rioRaid, group]);
   const versus = useMemo(() => (guild && rioRaid && peers ? versusRealm(peers, { name: guild.name, realm: guild.serverSlug }, progs, rioRaid) : []), [guild, rioRaid, peers, progs]);
   const best = useMemo(() => bestBoss(versus), [versus]);
-  const board = useMemo(() => tierBoardOf(boards), [boards]);
-  const awards = useMemo(() => tierAwards(board), [board]);
+  const board = useKept('tier:board', [boards], () => tierBoardOf(boards));
+  const awards = useKept('tier:awards', [board], () => tierAwards(board));
   // títulos: todo mundo que jogou a prog (placar sem corte), docs/designs/tier-titles.md
-  const titles = useMemo(() => (boards.length ? tierTitles(tierBoard(boards.map((b) => b.trends.nights), 0), board.awards.mostWorsened) : []), [boards, board]);
-  const facts = useMemo(() => (pulls && times ? tierFacts(pulls, progs, boards, times, difficulty) : null), [pulls, times, progs, boards, difficulty]);
+  const titles = useKept('tier:titles', [boards, board], () => (boards.length ? tierTitles(tierBoard(boards.map((b) => b.trends.nights), 0), board.awards.mostWorsened) : []));
+  const facts = useKept('tier:facts', [pulls, times, progs, boards, difficulty], () => (pulls && times ? tierFacts(pulls, progs, boards, times, difficulty) : null));
 
   const raidStartMs = useMemo(() => {
     const iso = guild && rioRaid?.starts[guild.region.toLowerCase()];
@@ -216,6 +190,8 @@ function TierViewInner({ guild: ownGuild, history = [], onAnalyzeAll = null, bus
     ? { raidName: rioRaid?.name ?? raid.name, guild: guildInfo, progress, lastKill, ranks: ranks.data, times, raidStartMs, names, missing: missingSet, progs, versus: versusState === 'ready' ? versus : [], best: versusState === 'ready' ? best : null, typical, group, peers: peers?.length ?? 0, cards, awards, titles, facts }
     : null;
 
+  const busyLoading = loadedNights.state === 'loading' || reports.state === 'loading' || ranks.state === 'loading' || realm.state === 'loading';
+
   return (
     <div className="night tier">
       {error && <div className="error">{error}</div>}
@@ -224,11 +200,12 @@ function TierViewInner({ guild: ownGuild, history = [], onAnalyzeAll = null, bus
       {nights && !times && reports.state === 'loading' && <p className="muted">{t.reading}</p>}
       {times && (
         <>
-          {shareData && (
-            <div className="tier-toolbar">
-              <ShareMenu posts={(detail) => tierPosts(shareData, detail)} wholeImage />
-            </div>
-          )}
+          <div className="tier-toolbar">
+            <button className="icon-btn" onClick={() => setRefresh((n) => n + 1)} disabled={busyLoading} title={t.refreshTitle} aria-label={t.refresh}>
+              <RefreshCw size={16} strokeWidth={1.5} aria-hidden className={busyLoading ? 'spin' : undefined} />
+            </button>
+            {shareData && <ShareMenu posts={(detail) => tierPosts(shareData, detail)} wholeImage />}
+          </div>
           <TierHero
             raidName={rioRaid?.name ?? raid.name}
             guild={guildInfo}
@@ -269,9 +246,6 @@ function TierViewInner({ guild: ownGuild, history = [], onAnalyzeAll = null, bus
     </div>
   );
 }
-
-/** Muda quando uma análise entra ou sai do histórico. */
-const historyKey = (h: HistoryEntry[]) => `${h.length}:${Math.max(0, ...h.map((e) => e.savedAt ?? 0))}`;
 
 /** Os números da frase, formatados (porcentagem, data, inteiros). */
 function memeArgs(m: Meme, date: (night: string) => string): MemeArgs {

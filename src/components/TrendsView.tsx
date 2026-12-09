@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
-import { RotateCw } from 'lucide-react';
-import { historyTrends, inWeb, type HistoryEntry } from '../lib/api';
+import { useMemo, useState } from 'react';
+import { RefreshCw, RotateCw } from 'lucide-react';
+import { inWeb, type HistoryEntry } from '../lib/api';
+import { loadNights, nightsKey, useCached, useKept, useSticky } from '../lib/pageCache';
 import { reanalyzeTargets } from '../lib/reanalyzeTargets';
 import { buildTrends, byGroup, trendBosses, type NightInput } from '../lib/trends';
 import { bossKey } from '../lib/night';
@@ -28,18 +29,14 @@ interface TrendsViewProps {
 
 function TrendsViewInner({ history = [], onReanalyzeAll, busy = false, canReanalyzeAll = false }: TrendsViewProps) {
   const t = useMessages(trendsViewMsg);
-  const [nights, setNights] = useState<NightInput[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [boss, setBoss] = useState<string | null>(null);
+  // as noites ficam guardadas: voltar para a Evolução não relê o histórico (src/lib/pageCache.ts);
+  // relê quando o histórico muda ou no Atualizar
   const [reload, setReload] = useState(0);
+  const loaded = useCached<NightInput[]>(nightsKey(history), loadNights, reload);
+  const nights = loaded.data;
+  const error = loaded.error;
+  const [boss, setBoss] = useSticky<string | null>('trends:boss', null);
   const [confirming, setConfirming] = useState(false);
-
-  useEffect(() => {
-    setError(null);
-    historyTrends()
-      .then((xs) => setNights(xs.map((x) => ({ id: x.id, title: x.title, raidStartMs: x.raidStartMs, pulls: x.report.pulls }))))
-      .catch((e) => setError(String(e)));
-  }, [reload]);
 
   async function reanalyzeAll() {
     setConfirming(false);
@@ -49,12 +46,14 @@ function TrendsViewInner({ history = [], onReanalyzeAll, busy = false, canReanal
   }
 
   // a Evolução é da raid da guilda; noites com outros personagens e gente aleatória ficam à parte
-  const [withPug, setWithPug] = useState(false);
-  const grouped = useMemo(() => (nights ? byGroup(nights, withPug ? 'all' : 'guild') : null), [nights, withPug]);
-  const bosses = useMemo(() => (grouped ? trendBosses(grouped.nights) : []), [grouped]);
+  const [withPug, setWithPug] = useSticky('trends:pug', false);
+  const grouped = useKept('trends:grouped', [nights, withPug], () => (nights ? byGroup(nights, withPug ? 'all' : 'guild') : null));
+  const bosses = useKept('trends:bosses', [grouped], () => (grouped ? trendBosses(grouped.nights) : []));
   // sem escolha: o boss com mais pulls entre os que têm duas noites (a progressão do momento)
   const busiest = [...bosses].sort((a, b) => b.pulls - a.pulls);
-  const selected = boss ?? busiest.find((b) => b.nights >= 2)?.key ?? busiest[0]?.key ?? null;
+  // o boss escolhido fica lembrado; se sumiu do histórico, volta para o padrão
+  const chosen = boss && bosses.some((b) => b.key === boss) ? boss : null;
+  const selected = chosen ?? busiest.find((b) => b.nights >= 2)?.key ?? busiest[0]?.key ?? null;
   const bossName = bosses.find((b) => b.key === selected)?.name ?? selected ?? '';
   // reports do WCL e logs que ainda dá para ler (no site, só os abertos na página); o resto fica de fora.
   // Só entram as noites salvas que têm pulls do boss + dificuldade selecionados
@@ -78,7 +77,7 @@ function TrendsViewInner({ history = [], onReanalyzeAll, busy = false, canReanal
     }
     return out;
   }, [bosses]);
-  const trends = useMemo(() => (grouped && selected ? buildTrends(grouped.nights, selected) : null), [grouped, selected]);
+  const trends = useKept('trends:build', [grouped, selected], () => (grouped && selected ? buildTrends(grouped.nights, selected) : null));
 
   return (
     <div className="night trends">
@@ -96,6 +95,9 @@ function TrendsViewInner({ history = [], onReanalyzeAll, busy = false, canReanal
             <RotateCw size={14} strokeWidth={1.5} aria-hidden /> {t.reanalyzeBoss}
           </button>
         )}
+        <button className="icon-btn" onClick={() => setReload((n) => n + 1)} disabled={loaded.state === 'loading'} title={t.refreshTitle} aria-label={t.refresh}>
+          <RefreshCw size={16} strokeWidth={1.5} aria-hidden className={loaded.state === 'loading' && nights ? 'spin' : undefined} />
+        </button>
         {trends && trends.nights.length > 0 && <ShareMenu posts={(detail) => evolutionPosts(trends, selected ?? bossName, detail)} />}
         {grouped && grouped.pugPulls > 0 && (
           <label className="trends-pug small" title={t.withPugTitle}>

@@ -494,7 +494,26 @@ async function historyTrendsRaw(): Promise<{ id: string; title: string; raidStar
     const reports = await Promise.all([1, 2, 3].map((i) => fetch(`/samples/trends/n${i}.json`).then((r) => r.json() as Promise<LogReport>)));
     return reports.map((r, i) => ({ id: `n${i}`, title: logTitle(r.pulls), raidStartMs: r.pulls[0]?.startMs ?? null, report: r }));
   }
+  if (inDesktop) return desktopTrends();
   return hasBackend ? invoke('history_trends') : [];
+}
+
+/** No app, uma noite por vez (todas juntas, 500 MB, passavam do maior texto que a página lê). */
+async function desktopTrends(): Promise<{ id: string; title: string; raidStartMs: number | null; report: LogReport }[]> {
+  const list = (await invoke<HistoryEntry[]>('history_list')).sort((a, b) => (a.raidStartMs ?? a.savedAt) - (b.raidStartMs ?? b.savedAt));
+  const out: ({ id: string; title: string; raidStartMs: number | null; report: LogReport } | null)[] = new Array(list.length).fill(null);
+  const decoder = new TextDecoder();
+  let next = 0;
+  const worker = async () => {
+    while (next < list.length) {
+      const i = next++;
+      const e = list[i];
+      const bytes = await invoke<ArrayBuffer>('history_trends_night', { id: e.id }).catch(() => null);
+      if (bytes) out[i] = { id: e.id, title: e.title, raidStartMs: e.raidStartMs, report: JSON.parse(decoder.decode(bytes)) as LogReport };
+    }
+  };
+  await Promise.all([0, 1, 2, 3].map(worker));
+  return out.filter((x): x is NonNullable<typeof x> => x != null);
 }
 
 export const historyList = () => (hasBackend ? invoke<HistoryEntry[]>('history_list') : Promise.resolve(demoHistory()));

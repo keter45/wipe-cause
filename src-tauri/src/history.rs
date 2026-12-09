@@ -191,6 +191,7 @@ fn set_pinned_in(dir: &Path, id: &str, pinned: bool) -> Result<(), String> {
 fn remove(dir: &Path, index: &mut Vec<HistoryEntry>, id: &str) {
     let _ = std::fs::remove_file(dir.join(format!("{id}.json.gz")));
     let _ = std::fs::remove_file(compact_path(dir, id));
+    let _ = std::fs::remove_file(old_compact_path(dir, id));
     index.retain(|e| e.id != id);
 }
 
@@ -234,9 +235,18 @@ pub struct TrendNight {
     pub report: serde_json::Value,
 }
 
+/// O corte atual. Mudou o que `compact` tira? Troque o nome: o arquivo antigo vira o novo sem abrir o .gz.
 fn compact_path(dir: &Path, id: &str) -> PathBuf {
+    dir.join(format!("{id}.trends.json"))
+}
+
+/// Cortes anteriores (com as posições do replay e a rotação inteira: 500 MB em 65 noites).
+fn old_compact_path(dir: &Path, id: &str) -> PathBuf {
     dir.join(format!("{id}.compact.json"))
 }
+
+/// Da rotação, só o que a Evolução e o Solo usam (nota, achados, CDs, tempo parado).
+const ROTATION_KEEP: &[&str] = &["specName", "patch", "tree", "score", "findings", "downtimeMs", "activeMs", "cooldowns"];
 
 /// Tira do relatório o que só serve para ver um pull em detalhe.
 pub fn compact(mut report: serde_json::Value) -> serde_json::Value {
@@ -249,7 +259,7 @@ pub fn compact(mut report: serde_json::Value) -> serde_json::Value {
     };
     if let Some(pulls) = report.get_mut("pulls").and_then(|p| p.as_array_mut()) {
         for p in pulls {
-            strip(p, &["raidSeries", "enemyHits"]);
+            strip(p, &["raidSeries", "enemyHits", "tracks"]);
             for d in p.get_mut("deaths").and_then(|x| x.as_array_mut()).into_iter().flatten() {
                 strip(d, &["recap", "debuffs", "mechanicDamage", "positions"]);
             }
@@ -258,6 +268,12 @@ pub fn compact(mut report: serde_json::Value) -> serde_json::Value {
             }
             for pl in p.get_mut("players").and_then(|x| x.as_array_mut()).into_iter().flatten() {
                 strip(pl, &["takenByAbility", "interruptLog", "casts", "damageBySpell", "healingBySpell", "setup", "cdHeals", "damageByTarget"]);
+                if let Some(r) = pl.get_mut("rotation").and_then(|r| r.as_object_mut()) {
+                    r.retain(|k, _| ROTATION_KEEP.contains(&k.as_str()));
+                    for f in r.get_mut("findings").and_then(|x| x.as_array_mut()).into_iter().flatten() {
+                        strip(f, &["tip", "detail"]);
+                    }
+                }
             }
         }
     }
@@ -282,16 +298,9 @@ pub fn trends_json(app: &AppHandle) -> Result<String, String> {
 }
 
 fn trends_json_in(dir: &Path) -> String {
-    let dir = dir.to_path_buf();
-    let mut index = load_index(&dir);
-    index.sort_by_key(|e| e.raid_start_ms.unwrap_or(e.saved_at));
-    // garante os compactos em dia (o mesmo que a Evolução do app faz)
-    if index.iter().any(|e| !compact_fresh(&dir, &e.id)) {
-        trends_in(&dir);
-    }
     let mut out = String::from("[");
-    for e in &index {
-        let Ok(report) = std::fs::read_to_string(compact_path(&dir, &e.id)) else { continue };
+    for e in sorted_index(dir) {
+        let Some(report) = compact_json(dir, &e.id) else { continue };
         if out.len() > 1 {
             out.push(',');
         }
@@ -306,24 +315,53 @@ fn trends_json_in(dir: &Path) -> String {
     out
 }
 
-fn compact_fresh(dir: &Path, id: &str) -> bool {
-    matches!((modified(&compact_path(dir, id)), modified(&dir.join(format!("{id}.json.gz")))), (Some(c), Some(g)) if c >= g)
+/// Uma noite enxuta, em bytes de JSON (o app pede uma por vez: tudo junto passava do maior texto
+/// que a página consegue ler).
+#[tauri::command]
+pub async fn history_trends_night(app: AppHandle, id: String) -> Result<tauri::ipc::Response, String> {
+    let dir = history_dir(&app)?;
+    tauri::async_runtime::spawn_blocking(move || compact_json(&dir, &id).map(|s| tauri::ipc::Response::new(s.into_bytes())).ok_or_else(|| wipe_core::i18n::pick(format!("noite {id} não encontrada"), format!("night {id} not found"))))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
-fn trends_in(dir: &Path) -> Vec<TrendNight> {
+fn sorted_index(dir: &Path) -> Vec<HistoryEntry> {
     let mut index = load_index(dir);
     index.sort_by_key(|e| e.raid_start_ms.unwrap_or(e.saved_at));
     index
+}
+
+/// Em dia com a análise completa (o .gz)?
+fn fresher_than_report(dir: &Path, path: &Path, id: &str) -> bool {
+    matches!((modified(path), modified(&dir.join(format!("{id}.json.gz")))), (Some(c), Some(g)) if c >= g)
+}
+
+/// A versão enxuta da noite, em JSON: lida do disco, ou refeita (do corte antigo, se em dia, senão
+/// da análise completa) e gravada.
+fn compact_json(dir: &Path, id: &str) -> Option<String> {
+    let cp = compact_path(dir, id);
+    if fresher_than_report(dir, &cp, id) {
+        if let Ok(s) = std::fs::read_to_string(&cp) {
+            return Some(s);
+        }
+    }
+    let old = old_compact_path(dir, id);
+    let from_old = fresher_than_report(dir, &old, id).then(|| std::fs::read_to_string(&old).ok().and_then(|s| serde_json::from_str(&s).ok())).flatten();
+    let source = match from_old {
+        Some(v) => v,
+        None => load_in(dir, id).ok()?,
+    };
+    let s = serde_json::to_string(&compact(source)).ok()?;
+    let _ = std::fs::write(&cp, &s);
+    let _ = std::fs::remove_file(&old);
+    Some(s)
+}
+
+fn trends_in(dir: &Path) -> Vec<TrendNight> {
+    sorted_index(dir)
         .into_iter()
         .filter_map(|e| {
-            let cp = compact_path(dir, &e.id);
-            let report = if compact_fresh(dir, &e.id) {
-                std::fs::read_to_string(&cp).ok().and_then(|s| serde_json::from_str(&s).ok())?
-            } else {
-                let r = compact(load_in(dir, &e.id).ok()?);
-                let _ = std::fs::write(&cp, serde_json::to_string(&r).unwrap_or_default());
-                r
-            };
+            let report = serde_json::from_str(&compact_json(dir, &e.id)?).ok()?;
             Some(TrendNight { id: e.id, title: e.title, raid_start_ms: e.raid_start_ms, report })
         })
         .collect()
@@ -347,6 +385,35 @@ mod tests {
     }
 
     #[test]
+    fn compact_drops_replay_positions_and_rotation_detail() {
+        let r = compact(serde_json::json!({ "pulls": [{ "tracks": { "players": [] }, "players": [{ "rotation": {
+            "score": 80, "findings": [{ "id": "x", "count": 2, "tip": "t", "detail": "d" }], "cooldowns": [], "downtimeMs": 0,
+            "buffs": [{ "id": 1 }], "uptimes": [], "keyPoints": [], "prioritySt": [], "opener": null } }] }] }));
+        let p = &r["pulls"][0];
+        assert!(p.get("tracks").is_none());
+        let rot = p["players"][0]["rotation"].as_object().unwrap();
+        let mut keys: Vec<&str> = rot.keys().map(|k| k.as_str()).collect();
+        keys.sort();
+        assert_eq!(keys, ["cooldowns", "downtimeMs", "findings", "score"]);
+        assert_eq!(rot["findings"][0], serde_json::json!({ "id": "x", "count": 2 }));
+    }
+
+    #[test]
+    fn old_compact_copies_become_the_new_cut_without_the_full_report() {
+        let dir = std::env::temp_dir().join(format!("wipe-history-cut-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        save_in(&dir, &fixture_report(), r"C:logsb.txt").unwrap();
+        let id = list_in(&dir)[0].id.clone();
+        // corte antigo com uma marca que a análise completa não tem: o novo sai dele, não do .gz
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::fs::write(old_compact_path(&dir, &id), r#"{"pulls":[{"tracks":{},"mark":1}]}"#).unwrap();
+        let s = compact_json(&dir, &id).unwrap();
+        assert_eq!(serde_json::from_str::<serde_json::Value>(&s).unwrap(), serde_json::json!({ "pulls": [{ "mark": 1 }] }));
+        assert!(compact_path(&dir, &id).exists() && !old_compact_path(&dir, &id).exists());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
     fn saves_lists_pins_and_deletes() {
         let dir = std::env::temp_dir().join(format!("wipe-history-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -357,7 +424,8 @@ mod tests {
         let list = list_in(&dir);
         assert_eq!(list.len(), 2);
         let a = list.iter().find(|e| e.log_path.ends_with("a.txt")).unwrap();
-        assert_eq!(a.title, "28/09 · The Twin Fangs Heroic");
+        // dia/mês em português, mês/dia em inglês (o padrão do núcleo)
+        assert_eq!(a.title, wipe_core::i18n::pick("28/09 · The Twin Fangs Heroic", "09/28 · The Twin Fangs Heroic"));
         assert_eq!((a.pulls, a.kills), (3, 1));
         assert!(!a.log_exists, "o log de teste não existe no disco");
 

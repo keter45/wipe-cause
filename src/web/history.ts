@@ -18,7 +18,12 @@ export interface Summary {
 
 const INDEX = 'history:index';
 const reportKey = (id: string) => `history:report:${id}`;
-const compactKey = (id: string) => `history:compact:${id}`;
+/** O corte atual (como `compact_path` no app): mudou o que `compact` tira, troque a chave. */
+const compactKey = (id: string) => `history:trends:${id}`;
+/** Cortes anteriores, com as posições do replay e a rotação inteira. */
+const oldCompactKey = (id: string) => `history:compact:${id}`;
+/** Da rotação, só o que a Evolução e o Solo usam (nota, achados, CDs, tempo parado). */
+const ROTATION_KEEP = new Set(['specName', 'patch', 'tree', 'score', 'findings', 'downtimeMs', 'activeMs', 'cooldowns']);
 
 const loadIndex = async () => (await idbGet<HistoryEntry[]>(INDEX)) ?? [];
 const saveIndex = (index: HistoryEntry[]) => idbSet(INDEX, index);
@@ -36,6 +41,7 @@ export function entryId(logPath: string): string {
 async function remove(index: HistoryEntry[], id: string) {
   await idbDel(reportKey(id));
   await idbDel(compactKey(id));
+  await idbDel(oldCompactKey(id));
   const path = index.find((e) => e.id === id)?.logPath;
   if (path && !path.startsWith('wcl:')) await forgetFile(path);
   return index.filter((e) => e.id !== id);
@@ -51,6 +57,7 @@ export async function saveAnalysis(report: LogReport, summary: Summary, logPath:
   }
   await idbSet(reportKey(id), report);
   await idbDel(compactKey(id));
+  await idbDel(oldCompactKey(id));
   const pinned = index.find((e) => e.id === id)?.pinned ?? false;
   index = index.filter((e) => e.id !== id);
   index.push({
@@ -111,10 +118,16 @@ export function compact(report: LogReport): LogReport {
   };
   const r = structuredClone(report);
   for (const p of r.pulls) {
-    strip(p, ['raidSeries', 'enemyHits']);
+    strip(p, ['raidSeries', 'enemyHits', 'tracks']);
     for (const d of p.deaths ?? []) strip(d, ['recap', 'debuffs', 'mechanicDamage', 'positions']);
     for (const m of p.mechanics ?? []) strip(m, ['events', 'snapshots']);
-    for (const pl of p.players ?? []) strip(pl, ['takenByAbility', 'interruptLog', 'casts', 'damageBySpell', 'healingBySpell', 'setup', 'cdHeals', 'damageByTarget']);
+    for (const pl of p.players ?? []) {
+      strip(pl, ['takenByAbility', 'interruptLog', 'casts', 'damageBySpell', 'healingBySpell', 'setup', 'cdHeals', 'damageByTarget']);
+      const rot = pl.rotation as unknown as Record<string, unknown> | undefined;
+      if (!rot) continue;
+      strip(rot, Object.keys(rot).filter((k) => !ROTATION_KEEP.has(k)));
+      for (const f of pl.rotation?.findings ?? []) strip(f, ['tip', 'detail']);
+    }
   }
   return r;
 }
@@ -129,6 +142,7 @@ export async function historyTrends() {
       if (!full) continue;
       report = compact(full);
       await idbSet(compactKey(e.id), report);
+      await idbDel(oldCompactKey(e.id));
     }
     out.push({ id: e.id, title: e.title, raidStartMs: e.raidStartMs, report });
   }
