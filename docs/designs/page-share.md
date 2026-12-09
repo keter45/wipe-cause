@@ -1,7 +1,7 @@
 # Compartilhar o resumo como a página: cartões marcados e "81× · 14/14"
 
 * **Author:** @keter45
-* **Status:** Approved
+* **Status:** Implemented
 * **Date:** 2026-12-09 (pedido do desenvolvedor depois da v0.63.0: os hits de "Quem errou" contam só
   os pulls em que a pessoa tomou, "isso causa confusão"; "todos os tipos de compartilhamento de imagem
   deveriam ser ou uma parte do resumo da noite, contando com as características que o usuário clicou lá
