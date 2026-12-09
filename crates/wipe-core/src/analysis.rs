@@ -2091,7 +2091,7 @@ impl PullBuilder {
                 hp_pct_at_cutoff: self.hp_at_cutoff.get(guid).copied(),
             })
             .collect();
-        bosses.sort_by(|a, b| b.max_hp.cmp(&a.max_hp).then(a.name.cmp(&b.name)));
+        bosses.sort_by(|a, b| b.max_hp.cmp(&a.max_hp).then(a.name.cmp(&b.name)).then(a.guid.cmp(&b.guid)));
         bosses.truncate(5);
         let phase_hp_pct = if success { self.phase_hp(duration_ms).map(|_| 0.0) } else { self.phase_hp(duration_ms) };
         let phase_hp_pct_at_cutoff = self.phase_hp_at_cutoff;
@@ -2442,7 +2442,7 @@ impl PullBuilder {
                 }
             })
             .collect();
-        enemy_spells.sort_by(|a, b| b.damage_to_players.cmp(&a.damage_to_players).then(b.casts.cmp(&a.casts)));
+        enemy_spells.sort_by(|a, b| b.damage_to_players.cmp(&a.damage_to_players).then(b.casts.cmp(&a.casts)).then(a.spell_id.cmp(&b.spell_id)));
 
         FinishedPull {
             pull: Pull {

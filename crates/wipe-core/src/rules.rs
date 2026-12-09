@@ -2029,7 +2029,8 @@ impl RuleTracker {
         }
         for (mi, (m, mut st)) in self.mechs.into_iter().zip(state).enumerate() {
             if m.kind == MechanicType::Dispel {
-                let open: Vec<usize> = st.open_dispels.drain().map(|(_, i)| i).collect();
+                let mut open: Vec<usize> = st.open_dispels.drain().map(|(_, i)| i).collect();
+                open.sort_unstable(); // ordem de aplicação, não a do HashMap
                 for i in open {
                     judge_dispel(&m, &mut st, i);
                 }
