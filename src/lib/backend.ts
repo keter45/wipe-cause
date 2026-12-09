@@ -21,12 +21,16 @@ export const inDesktop = !inWeb && typeof window !== 'undefined' && '__TAURI_INT
  * - pelo site (link fixo, `?v=<id do Gist>`): o Gist diz o endereço atual do túnel.
  */
 export const viewerGist = inWeb && typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('v') : null;
+/** Noites da guilda (`?g=<guilda>`, src/lib/guildView.ts): o mesmo modo "Só para ver", com os dados do site. */
+export const viewerGuild = inWeb && typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('g') : null;
 export const inViewer =
   !!viewerGist ||
+  !!viewerGuild ||
   (!inWeb && !inDesktop && typeof window !== 'undefined' && (!import.meta.env.DEV || new URLSearchParams(window.location.search).has('viewer')));
 
 export function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
-  // antes do site: no link fixo os dados vêm do PC de quem compartilhou, não do WASM
+  // antes do site: na guilda os dados vêm da API do site; no link fixo, do PC de quem compartilhou
+  if (viewerGuild) return import('./guildView').then((m) => m.guildViewInvoke<T>(cmd, args ?? {}));
   if (inViewer) return import('./viewer').then((m) => m.viewerInvoke<T>(cmd, args ?? {}));
   if (import.meta.env.VITE_TARGET === 'web') return import('../web/commands').then((m) => m.webInvoke<T>(cmd, args ?? {}));
   return tauriInvoke<T>(cmd, args);

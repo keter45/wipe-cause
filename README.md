@@ -109,6 +109,8 @@ In **Live** mode, see the analysis between pulls and automatically send the wipe
 
 The desktop app adds live monitoring, Warcraft Recorder videos, automatic Discord posts and automatic updates. **The browser runs the same analysis locally**, with no install.
 
+**For the guild to see it without the log:** with a night open, the **Guild** button at the top publishes the analysis and replays to the site (Warcraft Logs login). Guild members open it from the guild link, in *Settings → Guild*, with no install and no login.
+
 To link straight to a pull, add the Warcraft Logs report and fight: `https://keter45.github.io/wipe-cause/?report=<code>&fight=<id>` (Warcraft Logs has to be connected; without `fight` it opens the night summary).
 
 <details>

@@ -10760,3 +10760,75 @@ button.vh-stat:hover {
   white-space: nowrap;
   border: 0;
 }
+
+/* Análises da guilda (GuildPublish.tsx) */
+.guild-pick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 8px;
+}
+.guild-progress {
+  position: relative;
+  height: 28px;
+  margin: 8px 0;
+  border-radius: var(--radius-pill);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+.guild-progress-bar {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--accent) 25%, transparent);
+  transform-origin: left;
+  transition: transform 200ms var(--ease-out);
+}
+.guild-progress span {
+  position: relative;
+  line-height: 26px;
+  padding: 0 12px;
+}
+.guild-badge strong {
+  color: var(--text);
+  font-weight: 600;
+}
+.guild-nights {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.guild-nights li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 8px;
+}
+.guild-nights li:hover {
+  background: var(--panel-2);
+}
+.guild-nights .grow {
+  flex: 1;
+  min-width: 0;
+}
+.guild-link {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.guild-link .text-input {
+  flex: 1;
+}
+.guild-form {
+  display: grid;
+  gap: 8px;
+}
+.guild-form h4 {
+  margin: 8px 0 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}

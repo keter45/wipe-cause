@@ -1,0 +1,259 @@
+// Análises da guilda no site (docs/designs/guild-share.md): a sessão do site (aberta com o login do
+// Warcraft Logs), a publicação de uma noite com os replays e o que a tela de Configurações → Guilda
+// pede. No site e no app é o mesmo código; no app, só a abertura da sessão passa pelo Rust, que
+// guarda o token do WCL (`guild_session`).
+
+import { messagesOf } from '../i18n';
+import { guildMsg } from './guild.i18n';
+import { inDesktop, invoke } from './backend';
+import { historyLoad, loadFight, type HistoryEntry } from './api';
+import { collectSharedPrefs } from './sharedPrefs';
+import { realLocalStorage } from './viewerStorage';
+import { KEYS } from './storage';
+import { compact, entryId } from '../web/history';
+import type { LogReport } from '../types';
+
+/** O site com a API das guildas. `VITE_GUILD_SITE` troca (deploy de teste, `wrangler pages dev`). */
+export const GUILD_SITE: string = (import.meta.env.VITE_GUILD_SITE as string | undefined) ?? 'https://wipe-cause.pages.dev';
+
+/** Onde fica a API: no site publicado, o próprio endereço; no app e no desenvolvimento, o site. */
+export function apiBase(): string {
+  if (import.meta.env.VITE_GUILD_SITE) return GUILD_SITE.replace(/\/$/, '');
+  // site no Cloudflare: a API está no mesmo endereço; no GitHub Pages (antes da mudança), no site novo
+  if (import.meta.env.VITE_TARGET === 'web' && !import.meta.env.DEV && !window.location.hostname.endsWith('github.io')) return '';
+  return GUILD_SITE.replace(/\/$/, '');
+}
+
+export type Rank = 'NonMember' | 'Applicant' | 'Recruit' | 'Member' | 'Officer' | 'GuildMaster';
+export interface GuildInfo {
+  id: number;
+  name: string;
+  serverSlug: string;
+  serverName: string;
+  region: string;
+  rank: Rank;
+  admin: boolean;
+}
+export interface GuildSession {
+  session: string;
+  expires: number;
+  user: { id: number; name: string };
+  guilds: GuildInfo[];
+}
+
+/** Erro da API, com o código que a tela traduz. */
+export class GuildError extends Error {
+  constructor(
+    public code: string,
+    message: string,
+    public detail: Record<string, unknown> = {},
+  ) {
+    super(message);
+  }
+  toString() {
+    return this.message;
+  }
+}
+
+const m = () => messagesOf(guildMsg);
+
+function errorText(code: string, detail: Record<string, unknown>): string {
+  const t = m();
+  switch (code) {
+    case 'key':
+      return t.keyChanged;
+    case 'member':
+      return t.notMember;
+    case 'wcl':
+    case 'token':
+      return t.needLogin;
+    case 'quota':
+      return t.quota(Number(detail.used) || 0, Number(detail.quota) || 0);
+    case 'no_replay':
+      return t.noReplay;
+    case 'empty':
+      return t.noNights;
+    case 'limit':
+      return t.dailyLimit;
+    case 'offline':
+      return t.offline;
+    default:
+      return t.server;
+  }
+}
+
+/** Chamada à API; erro vira `GuildError` com o texto traduzido. */
+export async function api<T>(path: string, init: { method?: string; body?: unknown; raw?: ArrayBuffer; headers?: Record<string, string> } = {}): Promise<T> {
+  let r: Response;
+  try {
+    r = await fetch(`${apiBase()}${path}`, {
+      method: init.method ?? 'POST',
+      headers: { ...(init.raw ? {} : { 'content-type': 'application/json' }), ...init.headers },
+      body: init.raw ?? (init.body === undefined ? undefined : JSON.stringify(init.body)),
+    });
+  } catch {
+    throw new GuildError('offline', errorText('offline', {}));
+  }
+  if (r.ok) return (await r.json()) as T;
+  const b = (await r.json().catch(() => null)) as ({ error?: string } & Record<string, unknown>) | null;
+  // limite grátis do Cloudflare (erro 1027) chega como 429 ou 503 sem o nosso JSON
+  const code = b?.error ?? (r.status === 429 || r.status === 503 ? 'limit' : 'server');
+  throw new GuildError(code, errorText(code, b ?? {}), b ?? {});
+}
+
+// ---------------------------------------------------------------- sessão
+
+/** A sessão fica no localStorage de verdade (no modo "Só para ver" o normal é trocado por um em memória). */
+const store = () => realLocalStorage ?? (typeof localStorage !== 'undefined' ? localStorage : null);
+
+export function savedSession(): GuildSession | null {
+  try {
+    const s = JSON.parse(store()?.getItem(KEYS.guildSession) ?? 'null') as GuildSession | null;
+    return s && s.expires > Date.now() + 60_000 ? s : null;
+  } catch {
+    return null;
+  }
+}
+
+export function forgetSession() {
+  store()?.removeItem(KEYS.guildSession);
+}
+
+/** Abre a sessão do site com o login do Warcraft Logs (no app, pelo Rust; no site, pelo token do navegador). */
+export async function openSession(): Promise<GuildSession> {
+  let s: GuildSession;
+  if (inDesktop) {
+    s = await invoke<GuildSession>('guild_session', { site: apiBase() });
+  } else {
+    const token = await import('../web/wcl').then((w) => w.wclUserToken());
+    if (!token) throw new GuildError('wcl', m().needLogin);
+    s = await api<GuildSession>('/api/session', { body: { token } });
+  }
+  store()?.setItem(KEYS.guildSession, JSON.stringify(s));
+  return s;
+}
+
+export const ensureSession = async () => savedSession() ?? openSession();
+export const authHeader = (s: GuildSession) => ({ authorization: `Bearer ${s.session}` });
+
+/** O link que vai para a guilda. */
+export function guildLink(guild: number, key: string): string {
+  const base = apiBase() || `${window.location.origin}${import.meta.env.BASE_URL}`.replace(/\/$/, '');
+  return `${base}/?g=${guild}#k=${key}`;
+}
+
+// ---------------------------------------------------------------- publicar
+
+/** Caminho do log no PC de quem publica só com o nome do arquivo: não vai a pasta (nem o nome do usuário do Windows). */
+export const publicPath = (p: string) => (p.startsWith('wcl:') ? p : (p.split(/[\\/]/).pop() ?? p));
+
+/** O nome do replay de um pull no site: o mesmo id do histórico para o arquivo, mais o offset. */
+export const pullName = (logFile: string, offset: number) => `${entryId(publicPath(logFile))}-${offset}`;
+
+/** A noite como vai para o site: os caminhos do PC viram só o nome do arquivo. */
+export function publicReport(r: LogReport): LogReport {
+  const out = structuredClone(r);
+  out.file = publicPath(out.file);
+  if (out.localLogs) out.localLogs = out.localLogs.map(publicPath);
+  for (const p of out.pulls) if (p.logFile) p.logFile = publicPath(p.logFile);
+  return out;
+}
+
+async function gzip(text: string): Promise<ArrayBuffer> {
+  const stream = new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'));
+  return new Response(stream).arrayBuffer();
+}
+
+export type PublishStep = { stage: 'replays'; done: number; total: number } | { stage: 'upload'; sent: number; total: number };
+
+export interface PublishResult {
+  key: string;
+  failedReplays: number;
+}
+
+/** Publica a noite do histórico: análise, versão da Evolução e o replay completo de cada pull. */
+export async function publishNight(entry: HistoryEntry, guild: GuildInfo, onStep: (s: PublishStep) => void): Promise<PublishResult> {
+  const session = await ensureSession();
+  const full = await historyLoad(entry.id);
+  const report = publicReport(full);
+
+  // o replay completo é relido do log (ou do WCL) no PC de quem publica: o visitante não tem o log
+  const pulls = full.pulls.filter((p) => p.logFile && p.logOffset != null);
+  const replays: { name: string; bytes: ArrayBuffer }[] = [];
+  const failed: string[] = [];
+  onStep({ stage: 'replays', done: 0, total: pulls.length });
+  for (const [i, p] of pulls.entries()) {
+    try {
+      const fight = await loadFight(p);
+      replays.push({ name: pullName(p.logFile!, p.logOffset!), bytes: await gzip(JSON.stringify(fight)) });
+    } catch {
+      // sem o log (ou sem o WCL) neste PC: a versão já publicada deste replay continua
+      failed.push(pullName(p.logFile!, p.logOffset!));
+    }
+    onStep({ stage: 'replays', done: i + 1, total: pulls.length });
+  }
+
+  const files: { part: string; bytes: ArrayBuffer }[] = [
+    { part: 'report', bytes: await gzip(JSON.stringify(report)) },
+    { part: 'trend', bytes: await gzip(JSON.stringify(compact(report))) },
+    ...replays.map((r) => ({ part: `p/${r.name}`, bytes: r.bytes })),
+  ];
+  const total = files.reduce((s, f) => s + f.bytes.byteLength, 0);
+  const h = authHeader(session);
+  const base = `/api/g/${guild.id}`;
+  await api(`${base}/begin`, { body: { night: entry.id, size: total }, headers: h });
+
+  let sent = 0;
+  onStep({ stage: 'upload', sent, total });
+  const queue = [...files];
+  const worker = async () => {
+    for (let f = queue.shift(); f; f = queue.shift()) {
+      await api(`${base}/blob?night=${entry.id}&part=${encodeURIComponent(f.part)}`, { method: 'PUT', raw: f.bytes, headers: h });
+      sent += f.bytes.byteLength;
+      onStep({ stage: 'upload', sent, total });
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+
+  const { logPath, ...rest } = entry;
+  const res = await api<{ key: string }>(`${base}/commit`, {
+    body: {
+      night: entry.id,
+      entry: { ...rest, logPath: publicPath(logPath) },
+      pulls: replays.map((r) => r.name),
+      keep: failed,
+      size: total,
+      prefs: store() ? collectSharedPrefs(store()!) : null,
+      guild: { name: guild.name, serverName: guild.serverName, region: guild.region },
+    },
+    headers: h,
+  });
+  return { key: res.key, failedReplays: failed.length };
+}
+
+// ---------------------------------------------------------------- Configurações → Guilda
+
+export interface PublishedNight extends HistoryEntry {
+  publishedBy: string;
+  publishedAt: number;
+  publisherId: number;
+}
+export interface GuildStatus {
+  guild: { id: number; name: string; serverName: string; region: string } | null;
+  key: string | null;
+  admin: boolean;
+  user: number;
+  used: number;
+  quota: number;
+  nights: PublishedNight[];
+}
+
+export const guildStatus = async (guild: number) => api<GuildStatus>(`/api/g/${guild}/status`, { headers: authHeader(await ensureSession()) });
+export const guildDeleteNight = async (guild: number, night: string) => api(`/api/g/${guild}/n/${night}`, { method: 'DELETE', headers: authHeader(await ensureSession()) });
+export const guildNewKey = async (guild: number) => (await api<{ key: string }>(`/api/g/${guild}/key`, { headers: authHeader(await ensureSession()) })).key;
+
+/** A guilda padrão de quem publica: a escolhida no WCL (`wcl-guild`), senão a primeira. */
+export function defaultGuild(s: GuildSession): GuildInfo | null {
+  const wanted = Number(store()?.getItem(KEYS.wclGuild)) || null;
+  return s.guilds.find((g) => g.id === wanted) ?? s.guilds[0] ?? null;
+}

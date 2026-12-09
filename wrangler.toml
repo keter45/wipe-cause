@@ -1,0 +1,17 @@
+# Site e API das análises da guilda no Cloudflare Pages (docs/designs/guild-share.md).
+# Passo a passo da primeira vez: CONTRIBUTING, bloco "Site no Cloudflare".
+name = "wipe-cause"
+pages_build_output_dir = "dist-web"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "wipe-cause"
+# trocar pelo id que o `npx wrangler d1 create wipe-cause` mostra
+database_id = "00000000-0000-0000-0000-000000000000"
+
+# Arquivos: R2. Sem o R2 (pede cartão cadastrado), troque este bloco por um KV com o binding
+# FILES_KV (`npx wrangler kv namespace create wipe-cause`); a API usa o que estiver ligado.
+[[r2_buckets]]
+binding = "FILES"
+bucket_name = "wipe-cause"

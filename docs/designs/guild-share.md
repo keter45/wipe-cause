@@ -1,7 +1,7 @@
 # Análises da guilda no site (publicar uma vez, todo mundo vê)
 
 * **Author:** @keter45
-* **Status:** Approved
+* **Status:** Implemented
 * **Date:** 2026-12-09. Veio do pedido do desenvolvedor: "seria de suma importância se uma pessoa
   conseguisse fazer a análise e essa análise ficar disponível para as pessoas conseguirem acessar pela
   página", mostrando "somente para as pessoas da guilda", sem banco de dados e, se for o caso, saindo
@@ -128,6 +128,8 @@ replay) e mais 3,5 MB da versão da Evolução.
 
 ### CUJ 4: membro sem o link
 
+(Na implementação, não há o botão na página inicial: o membro logado acha o link da guilda em Configurações → Guilda, e o Entrar com Warcraft Logs da tela vazia do link leva a `?settings=guild`.)
+
 1. Abre o site e clica em **Ver noites da guilda**, ao lado do login do Warcraft Logs.
 2. Depois do login, escolhe a guilda (se tiver mais de uma) e cai no CUJ 1, passo 2.
 
@@ -165,8 +167,8 @@ Limites do plano grátis, conferidos nas páginas oficiais em 2026-12-09:
 | KV | 1 GB, 100.000 leituras e 1.000 gravações por dia, valor de até 25 MiB |
 
 O GitHub Pages fica com uma página só, que redireciona para o endereço novo guardando a busca e o
-hash. Assim o link fixo pelo Gist (`?v=`) e os links antigos continuam abrindo. O app passa a gravar
-o endereço novo no Gist (`share_gist.rs`, linha 25).
+hash. Assim o link fixo pelo Gist (`?v=`) e os links antigos continuam abrindo. O Gist continua
+apontando para o GitHub Pages (`share_gist.rs`), que redireciona.
 
 O endereço de retorno do login do WCL (`oauth.html`, [web/wcl.ts:30](../../src/web/wcl.ts)) muda
 de domínio. O desenvolvedor precisa cadastrar o endereço novo no cliente do Warcraft Logs, mantendo o
@@ -179,8 +181,7 @@ antigo durante a transição.
 ```
 g/<guildId>/n/<nightId>/report.json.gz     o que o history_load devolve
 g/<guildId>/n/<nightId>/trend.json.gz      a versão compact da Evolução
-g/<guildId>/n/<nightId>/pull/<n>.json.gz   o replay completo do pull n (fight_replay)
-g/<guildId>/prefs.json                     escolhas da tela de quem publicou (SHARED_KEYS)
+g/<guildId>/n/<nightId>/p/<nome>.json.gz   o replay completo de um pull (fight_replay)
 ```
 
 Os arquivos sobem já em gzip e saem com `Content-Encoding: gzip`, sem a Function abrir o JSON. Isso
@@ -190,7 +191,13 @@ mantém cada requisição bem abaixo dos 10 ms de CPU.
 
 - `nights`: guild_id, night_id, a entrada do histórico (`HistoryEntry` em JSON), quem publicou
   (id e nome do WCL), data, tamanho e a lista de pulls com replay.
-- `guilds`: id, nome, realm, região, o hash da chave do link e a data da chave.
+- `guilds`: id, nome, realm, região, o sal da chave do link e as escolhas da tela de quem publicou
+  por último (`SHARED_KEYS`, em JSON; ficaram aqui em vez de um `prefs.json` no R2).
+
+**Na implementação:** o nome do replay é `<fnv(nome do arquivo do log)>-<offset do pull>`, o mesmo
+para quem publica (que tem o caminho do PC) e para quem vê (que recebe só o nome do arquivo). A chave
+do link não é guardada: é `HMAC(segredo, guilda + sal)`, então qualquer membro logado recupera o link
+atual em Configurações → Guilda, e **Gerar link novo** troca o sal.
 
 O `nightId` é o mesmo id estável do histórico (`entryId`, FNV-1a do caminho do log), então
 republicar substitui. Duas pessoas que publicam a mesma noite, cada uma com o seu log, geram duas
@@ -208,7 +215,7 @@ entradas: a lista mostra as duas, com quem publicou. Juntar as duas fica para de
 
 A chave vai no hash do link (`#k=`), que o navegador não manda ao servidor nem a outros sites. O site
 lê a chave e a manda no cabeçalho, como o link de visualização faz com o `?k=`, que sai no cabeçalho
-`x-wipe-key` ([viewer.ts](../../src/lib/viewer.ts), `viewerKey` e `viewerInvoke`). O D1 guarda só o hash da chave.
+`x-wipe-key` ([viewer.ts](../../src/lib/viewer.ts), `viewerKey` e `viewerInvoke`). Na implementação, o D1 guarda o sal, e a chave sai do HMAC (ver Dados).
 
 ### Interface
 
@@ -221,9 +228,10 @@ lê a chave e a manda no cabeçalho, como o link de visualização faz com o `?k
   no modo guilda, `rules_get` e `ext_stats` vão para o `webInvoke` do site
   ([web/commands.ts](../../src/web/commands.ts)), e os talentos usam o `browserTree` que o site já
   usa ([talents.ts](../../src/lib/talents.ts)), porque o `webInvoke` não tem `talent_tree`.
-- O `fight_replay` do visitante pede `pull/<n>` da noite. Pull sem replay publicado (noite enviada
-  antes de existir o replay, ou geração que falhou) mostra o replay do momento, como hoje, com o aviso
-  "Replay completo não publicado".
+- O `fight_replay` do visitante pede `p/<nome>` da noite. Pull sem replay publicado mostra no card
+  do replay "O replay completo deste pull não foi publicado." (na implementação, sem cair no replay
+  do momento). Ao republicar, o replay que não pôde ser gerado (sem o log neste PC) fica com a versão
+  já publicada (`keep` no commit).
 - `history_trends` monta a Evolução baixando os `trend.json.gz` das noites só quando a pessoa abre a
   Evolução, com cache no IndexedDB pelo id e data da noite.
 - Faixa fina no topo: ícone de guilda, **nome da guilda** em peso forte, realm em peso normal e o selo
@@ -231,11 +239,12 @@ lê a chave e a manda no cabeçalho, como o link de visualização faz com o `?k
 
 **Quem publica:**
 
-- Botão **Publicar para a guilda** (ícone de envio) no cabeçalho da noite ([Header.tsx](../../src/components/Header.tsx)),
-  ao lado da reanálise. Depois de publicar, vira o selo "Publicada" com o ícone de confirmação.
+- Botão de publicar (ícone de envio) no cabeçalho da noite ([Header.tsx](../../src/components/Header.tsx)),
+  ao lado da reanálise (na implementação, ao lado do botão do Warcraft Logs, com o rótulo **Guilda**
+  e um ponto verde quando a noite está publicada). Depois de publicar, vira o selo "Publicada" com o ícone de confirmação.
 - Painel do botão: guilda (seletor só se houver mais de uma), tamanho, barra de progresso com a etapa
   ("Gerando replays 12 de 29", "Enviando 6,1 MB de 8,4 MB") e, no fim, **Copiar link da guilda**.
-- Configurações → **Guilda**: link atual com Copiar, **Gerar link novo** (só para administrador, com
+- Configurações → **Guilda** (no grupo Integrações, depois do Warcraft Logs): link atual com Copiar, **Gerar link novo** (só para administrador, com
   confirmação), e a lista de noites publicadas com data, boss com ícone, quem publicou na cor da
   classe, tamanho e Apagar.
 
@@ -251,16 +260,26 @@ lê a chave e a manda no cabeçalho, como o link de visualização faz com o `?k
 
 ### App (Rust)
 
+**Na implementação:** a publicação no app usa o mesmo código TypeScript do site
+([guild.ts](../../src/lib/guild.ts), `publishNight`), com a CSP da janela liberando
+`https://wipe-cause.pages.dev`. Só a abertura da sessão passa pelo Rust, porque o token do WCL fica
+no cofre: o comando `guild_session(site)` ([guild.rs](../../src-tauri/src/guild.rs)) só manda o token
+para o site das guildas (ou para o `WIPE_GUILD_SITE` no build de debug). Os caminhos dos logs da
+noite publicada viram só o nome do arquivo (`publicReport`), para não levar a pasta do PC. O link fixo
+do Gist continua no GitHub Pages, que redireciona com o `?v=` depois da mudança. O plano original
+abaixo ficou como registro.
+
 O app fala com o WCL pelo Rust (o token fica no cofre, [wcl_auth.rs](../../src-tauri/src/wcl_auth.rs)),
 e a CSP da janela não deixa a interface chamar outros domínios. Por isso a publicação no app é um
-comando novo, `guild_publish(id, guild)`, num módulo `src-tauri/src/guild.rs`:
+comando novo (não implementado, ver o bloco acima), `guild_publish(id, guild)`, num módulo `src-tauri/src/guild.rs`:
 
 1. Abre a sessão (`/api/session`) com o token do WCL.
 2. Carrega a noite do histórico e gera o replay de cada pull com a mesma função do `fight_replay`,
    emitindo o progresso por evento.
 3. Envia os arquivos em gzip e grava o commit.
 
-Mais os comandos `guild_status` (noites publicadas desta guilda), `guild_delete` e `guild_new_key`.
+Mais os comandos `guild_status` (noites publicadas desta guilda), `guild_delete` e `guild_new_key`
+(também não implementados: ficaram em `src/lib/guild.ts`, `guildStatus`, `guildDeleteNight` e `guildNewKey`).
 No site, os mesmos comandos ficam em `src/web/guild.ts`, chamando `fetch` direto.
 
 ## Alternatives Considered
@@ -296,17 +315,22 @@ No site, os mesmos comandos ficam em `src/web/guild.ts`, chamando `fetch` direto
 1. **Cloudflare (desenvolvedor):** criar a conta e o projeto Pages, o banco D1 e o bucket R2 (ou o
    KV), o segredo da sessão e um token de API para o GitHub Actions. O desenvolvedor faz essa parte;
    a sessão de código não cria contas.
-2. **Deploy:** `wrangler.toml`, `.github/workflows/pages.yml` passa a publicar no Cloudflare, e o
-   GitHub Pages vira só o redirecionamento. Cadastrar o `oauth.html` novo no cliente do WCL.
-3. **API:** `functions/api/` com as rotas da tabela, o esquema do D1 em `functions/schema.sql` e
-   testes com o Miniflare (vitest).
-4. **Visitante:** modo `?g=` em `backend.ts` e `viewer.ts`, a faixa da guilda, os estados de erro e o
-   `history_trends` sob demanda.
-5. **Publicar no site:** `src/web/guild.ts` e o painel no Header.
-6. **Publicar no app:** `src-tauri/src/guild.rs`, os comandos registrados em `lib.rs`, e o endereço
-   novo em `share_gist.rs`.
-7. **Configurações → Guilda:** link, chave nova e noites publicadas.
-8. **Docs:** APP-MAP (tela 3.24 e uma seção nova), CONTRIBUTING (deploy e variáveis), README nas duas
+2. **Deploy:** `wrangler.toml`, `.github/workflows/pages.yml` passa a publicar no Cloudflare quando a
+   variável `CLOUDFLARE_PAGES_PROJECT` existe, e o GitHub Pages vira só o redirecionamento
+   (`scripts/pages-redirect.mjs`). Cadastrar o `oauth.html` novo no cliente do WCL.
+3. **API:** `functions/api/[[route]].ts` chama `functions/lib/api.ts` com as rotas da tabela, os
+   armazenamentos em `functions/lib/stores.ts` (D1, R2 ou KV), o esquema do D1 em
+   `functions/schema.sql` e testes no vitest com o D1 e o R2 em memória (`functions/lib/api.test.ts`).
+4. **Visitante:** modo `?g=` em `backend.ts` (`viewerGuild`) e `src/lib/guildView.ts`, o selo da
+   guilda (`GuildBadge`), os estados de erro e o `history_trends` sob demanda.
+5. **Publicar no site e no app:** `src/lib/guild.ts` (`publishNight`) e o painel no Header
+   (`src/components/GuildPublish.tsx`).
+6. **Sessão no app:** `src-tauri/src/guild.rs` com o comando `guild_session`, registrado em `lib.rs`,
+   e o site na CSP do `tauri.conf.json`. O `share_gist.rs` continua com o GitHub Pages, que
+   redireciona.
+7. **Configurações → Guilda:** link, chave nova e noites publicadas
+   (`src/components/settings/GuildForm.tsx`).
+8. **Docs:** APP-MAP (seção nova 3.25), CONTRIBUTING (deploy e variáveis), README nas duas
    línguas.
 
 ### Verification Plan

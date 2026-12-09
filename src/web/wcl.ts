@@ -63,6 +63,9 @@ function saveSession(json: Record<string, unknown>, oldRefresh: string | null = 
 let refreshing: Promise<string | null> | null = null;
 
 /** Token do usuário logado, renovado quando está para vencer. */
+export async function wclUserToken(): Promise<string | null> {
+  return userToken();
+}
 async function userToken(): Promise<string | null> {
   const s = lsGet<Session>('wcl-session');
   if (!s) return null;

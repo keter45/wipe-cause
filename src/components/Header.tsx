@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ChevronDown, CircleAlert, Crosshair, Eye, ExternalLink, Link2, MessageSquare, MessageSquareOff, RotateCw, Unlink, User, Users, Video } from 'lucide-react';
+import { GuildBadge, GuildPublishButton } from './GuildPublish';
+import { viewerGuild } from '../lib/backend';
 import type { LogReport, Pull } from '../types';
 import { discordSetConfig, hasBackend, migrateWcrDir, openExternal, sameLog, savedWclAuto, savedWclLink, saveWclAuto, saveWclLink, sourceName, wcrCloudVideos, wcrVideos, type HistoryEntry, type LiveStatus, type WcrScan, type WcrVideo, inDesktop, readOnly } from '../lib/api';
 import { viewerMsg } from '../lib/viewer.i18n';
@@ -68,7 +70,7 @@ export function Header(props: Props) {
         </div>
       )}
       <ModeSwitch />
-      {readOnly && <ViewOnlyBadge />}
+      {readOnly && (viewerGuild ? <GuildBadge /> : <ViewOnlyBadge />)}
 
       <LogGroup {...props} />
 
@@ -97,6 +99,7 @@ export function Header(props: Props) {
         {props.showLive && <LiveButton status={props.live} error={props.liveError} onStart={props.onLiveStart} onStop={props.onLiveStop} />}
         {inDesktop && <DiscordAutoButton />}
         {report && !readOnly && <WclButton logFile={report.file} pulls={report.pulls} onWcl={props.onWcl} />}
+        {report && !readOnly && hasBackend && <GuildPublishButton report={report} history={props.history ?? []} />}
         {report && inDesktop && <VideosButton pulls={report.pulls} onVideos={props.onVideos} />}
       </div>
     </header>
