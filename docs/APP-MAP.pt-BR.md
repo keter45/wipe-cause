@@ -3,7 +3,7 @@
 Documentação funcional e técnica das telas, componentes e conexões entre funcionalidades.
 
 **Referência:** navegação na versão `0.37.0` em **21/10/2026**, com as alterações locais da
-árvore de trabalho daquela data; texto conferido contra o código da versão `0.66.0` em
+árvore de trabalho daquela data; texto conferido contra o código da versão `0.67.0` em
 **09/12/2026**, só pelo código, sem abrir as telas (a tela Tier foi aberta no navegador de desenvolvimento,
 seção 8).
 
@@ -599,7 +599,7 @@ O corte por N mortes é aplicado a wipes; kills preservam a luta completa. O rep
 | Pasta de logs do site | Pasta configurada ou detectada | Chrome/Edge: o acesso à pasta (`FileSystemDirectoryHandle`) no IndexedDB, em `log-folder`; Firefox: a pasta arrastada só na memória da aba. Os bosses de cada log em `log-peek:<nome>` (tamanho, data e peek) |
 | Dados só do site | Não se aplica | localStorage com o prefixo `wipe-cause:web:` (configurações dos módulos web e `wcl-events-used`, a última vez que cada report do WCL foi usado, para apagar os eventos dos mais antigos) |
 
-O desktop tem armazenamento próprio de credenciais para integrações, separado de diversas preferências de UI. No site, integrações como IA e Discord guardam configurações/chaves em localStorage; não se deve atribuir a elas as garantias do cofre do sistema. O Discord do site começa com os envios de wipe, kill, resumo da noite e clipe ligados, mas, sem ao vivo no navegador, só o envio manual pelo Compartilhar acontece. Detalhes de cada integração estão nos respectivos módulos, não numa política única de armazenamento.
+O desktop tem armazenamento próprio de credenciais para integrações, separado de diversas preferências de UI. No site, integrações como IA e Discord guardam configurações/chaves em localStorage; não se deve atribuir a elas as garantias do cofre do sistema. O Discord do site começa com os envios de wipe, kill, resumo da noite e clipe ligados, mas o ao vivo do site só atualiza a tela e não manda nada sozinho: só o envio manual pelo Compartilhar acontece. Detalhes de cada integração estão nos respectivos módulos, não numa política única de armazenamento.
 
 Fontes: [history.rs](../src-tauri/src/history.rs), [settings.rs](../src-tauri/src/settings.rs), [web/store](../src/web/store.ts), [web/history](../src/web/history.ts), [web/integrations](../src/web/integrations.ts), [notes](../src/lib/notes.ts), [marks](../src/lib/marks.ts).
 
@@ -628,7 +628,7 @@ A análise de um arquivo local usa o núcleo local. Integrações opcionais acre
 | --- | --- |
 | Aplicação e páginas | [App](../src/App.tsx), [main](../src/main.tsx), [styles](../src/styles.css) |
 | Navegação | [Header](../src/components/Header.tsx), [Sidebar](../src/components/Sidebar.tsx), [PullList](../src/components/PullList.tsx) |
-| Importação e fontes | [LogBrowser](../src/components/LogBrowser.tsx), [api](../src/lib/api.ts), [logs.rs](../src-tauri/src/logs.rs) (pasta de logs do WoW), [wcl_source.rs](../src-tauri/src/wcl_source.rs) (noite pelo WCL), [wcl.rs](../src-tauri/src/wcl.rs) (API do WCL), [wcl_auth.rs](../src-tauri/src/wcl_auth.rs) (login do WCL), [guildNights](../src/lib/guildNights.ts) (noites da guilda no WCL), [core/wcl.rs](../crates/wipe-core/src/wcl.rs), [core/peek.rs](../crates/wipe-core/src/peek.rs); na web, [web/commands](../src/web/commands.ts) (despacho dos comandos), [web/engine](../src/web/engine.ts) e [web/worker](../src/web/worker.ts) (núcleo em WASM), [web/events](../src/web/events.ts), [web/files](../src/web/files.ts) (logs abertos e o acesso guardado), [web/wcl](../src/web/wcl.ts) |
+| Importação e fontes | [LogBrowser](../src/components/LogBrowser.tsx), [web/folder](../src/web/folder.ts) (pasta de logs do site), [web/live](../src/web/live.ts) (ao vivo do site), [api](../src/lib/api.ts), [logs.rs](../src-tauri/src/logs.rs) (pasta de logs do WoW), [wcl_source.rs](../src-tauri/src/wcl_source.rs) (noite pelo WCL), [wcl.rs](../src-tauri/src/wcl.rs) (API do WCL), [wcl_auth.rs](../src-tauri/src/wcl_auth.rs) (login do WCL), [guildNights](../src/lib/guildNights.ts) (noites da guilda no WCL), [core/wcl.rs](../crates/wipe-core/src/wcl.rs), [core/peek.rs](../crates/wipe-core/src/peek.rs); na web, [web/commands](../src/web/commands.ts) (despacho dos comandos), [web/engine](../src/web/engine.ts) e [web/worker](../src/web/worker.ts) (núcleo em WASM), [web/events](../src/web/events.ts), [web/files](../src/web/files.ts) (logs abertos e o acesso guardado), [web/wcl](../src/web/wcl.ts) |
 | Núcleo e contrato | [core/lib.rs](../crates/wipe-core/src/lib.rs), [tokenizer.rs](../crates/wipe-core/src/tokenizer.rs), [timestamp.rs](../crates/wipe-core/src/timestamp.rs), [analysis.rs](../crates/wipe-core/src/analysis.rs), [setup.rs](../crates/wipe-core/src/setup.rs) (talentos, itens e status), [data.rs](../crates/wipe-core/src/data.rs), [wipecall.rs](../crates/wipe-core/src/wipecall.rs) (call de wipe), [summary.rs](../crates/wipe-core/src/summary.rs) (resumo para o histórico), [report.rs](../crates/wipe-core/src/report.rs), [types](../src/types.ts) |
 | Diagnóstico e nota | [verdict](../src/lib/verdict.ts), [score](../src/lib/score.ts), [blame](../src/lib/blame.ts), [wipeCall](../src/lib/wipeCall.ts) |
 | Resumos e evolução | [NightSummary](../src/components/NightSummary.tsx), [night](../src/lib/night.ts), [TrendsView](../src/components/TrendsView.tsx), [trends](../src/lib/trends.ts) |
@@ -683,7 +683,7 @@ Esses pontos são registros da inspeção; o item 1 foi corrigido depois, no [PR
 
 ### Conferência contra o código (v0.42.0)
 
-Em **27/10/2026**, as seções 1 a 8 foram conferidas contra o código da versão `0.42.0` por agentes de auditoria isolados (`egm:egm-codebase-details`, um para as seções 1–3 e outro para as 4–8), sem abrir as telas, pela receita de [egm-adoption](designs/egm-adoption.md#auditoria-prompt-literal-de-cada-agente). Foram atualizados o estado de navegação, os primeiros passos, os filtros e a ação Baixar da Nova análise, a lateral, o robô em execute por fase, o que entrou no replay da v0.38.0 à v0.42.0, as opções do Warcraft Logs e do Discord, os cartões que o site esconde, a persistência, os arquivos novos e os parâmetros de desenvolvimento. A segunda passada achou no código a causa da falha da Evolução Solo (item 1 acima), corrigida em seguida. A navegação acima não foi refeita: os itens observados ali continuam sendo da `0.37.0`. O texto foi conferido de novo contra o código da `0.45.0` em **03/11/2026** e da `0.50.0` em **09/11/2026**, da `0.56.0` em **12/11/2026**, da `0.57.0` em **13/11/2026**, da `0.58.0` em **19/11/2026**, da `0.59.0` em **20/11/2026**, da `0.60.0`, da `0.61.0`, da `0.62.0` e da `0.63.0` em **01/12/2026** e da `0.64.0` em **08/12/2026** e da `0.65.0` em **09/12/2026** (agentes comuns, sem o EGM).
+Em **27/10/2026**, as seções 1 a 8 foram conferidas contra o código da versão `0.42.0` por agentes de auditoria isolados (`egm:egm-codebase-details`, um para as seções 1–3 e outro para as 4–8), sem abrir as telas, pela receita de [egm-adoption](designs/egm-adoption.md#auditoria-prompt-literal-de-cada-agente). Foram atualizados o estado de navegação, os primeiros passos, os filtros e a ação Baixar da Nova análise, a lateral, o robô em execute por fase, o que entrou no replay da v0.38.0 à v0.42.0, as opções do Warcraft Logs e do Discord, os cartões que o site esconde, a persistência, os arquivos novos e os parâmetros de desenvolvimento. A segunda passada achou no código a causa da falha da Evolução Solo (item 1 acima), corrigida em seguida. A navegação acima não foi refeita: os itens observados ali continuam sendo da `0.37.0`. O texto foi conferido de novo contra o código da `0.45.0` em **03/11/2026** e da `0.50.0` em **09/11/2026**, da `0.56.0` em **12/11/2026**, da `0.57.0` em **13/11/2026**, da `0.58.0` em **19/11/2026**, da `0.59.0` em **20/11/2026**, da `0.60.0`, da `0.61.0`, da `0.62.0` e da `0.63.0` em **01/12/2026** e da `0.64.0` em **08/12/2026** e da `0.65.0`, da `0.66.0` e da `0.67.0` em **09/12/2026** (agentes comuns, sem o EGM).
 
 ### Como reproduzir a navegação local
 
@@ -696,7 +696,7 @@ npm run wasm
 npm run dev:web -- --host 127.0.0.1
 ```
 
-Na porta do Vite (1420 no `dev`, 1430 no `dev:web`, fixas), os seguintes parâmetros são suportados pelo código de desenvolvimento. Os marcados com “sem backend” valem só no `npm run dev` fora do Tauri; os outros também no `dev:web`. Todos só têm efeito no servidor de desenvolvimento (não no build):
+Na porta do Vite (1420 no `dev`, 1430 no `dev:web`, fixas), os seguintes parâmetros são suportados pelo código de desenvolvimento. Os marcados com “sem backend” valem só no `npm run dev` fora do Tauri; os outros também no `dev:web`. Todos só têm efeito no servidor de desenvolvimento (não no build), menos as duas entradas diretas da tabela seguinte, que valem também no site e no app:
 
 | URL relativa | Finalidade |
 | --- | --- |
@@ -714,5 +714,10 @@ Na porta do Vite (1420 no `dev`, 1430 no `dev:web`, fixas), os seguintes parâme
 | `/?demoUpdate=1` | Apresentação visual de atualização disponível |
 | `/?viewer=1` | Só no `dev`: a interface no modo do link de visualização, lendo de `/api/invoke` da mesma origem |
 | `/?v=dev&tunnel=<endereço>&k=<chave>` | Só no servidor de desenvolvimento (pensado para o `dev:web`): o link fixo direto num túnel (ou num servidor de teste), sem ler o Gist |
+
+| URL relativa (também no build) | Finalidade |
+| --- | --- |
+| `/?report=<código ou link do WCL>&fight=<n>` | Com backend (site e app): analisa o report do Warcraft Logs e abre nesse fight; sem `fight`, no resumo da noite (links do Discord e da página da guilda) |
+| `/?settings=guild` | Abre as Configurações; com `guild`, direto na seção Guilda (vem do "Entrar com Warcraft Logs" das noites da guilda) |
 
 Os relatórios de `samples/` são dados locais, normalmente fora do Git; um clone novo pode não conter esses arquivos. Nesse caso, os exemplos exigem gerar relatórios com `wipe-cli` ou disponibilizar amostras compatíveis. Para gerar dados, siga o [guia de contribuição](CONTRIBUTING.pt-BR.md); não versione combat logs brutos ou credenciais junto da documentação.

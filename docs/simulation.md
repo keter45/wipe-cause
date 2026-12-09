@@ -74,7 +74,7 @@ guarda o que falta em `PlayerStats` (`setup.items[].bonusIds`, `setup.faction`, 
   (`bossHpTimeline`: a vida da fase pela regra do boss, P1 = Zul'jan, P2 = Malacrass, P3 = os dois;
   sem `phases` na regra, o boss vivo mais baixo). O fim da reta é o que deixa o robô abaixo de 20% e
   de 35% o mesmo tempo que a luta deixou (somando as fases); entre os que empatam, o mais perto da
-  vida real no fim. Análises antigas: reta até a vida do boss principal no corte.
+  vida real no fim. Análises antigas: reta até a vida do boss de vida mais baixa no corte, proporcional à janela.
 - **Alvos:** quantos inimigos havia para acertar a cada 2s = quantil 75% dos DPS do pull (a mediana
   some com os packs de adds, porque metade da raid fica no boss), suavizado em 6s. Trechos de 6s ou
   mais com 2+ alvos viram `adds`; sem alvo, `invulnerable`.
@@ -188,7 +188,8 @@ binário sem como conferir:
   commit usado na tela da simulação.
 
 - Roda sem janela, com prioridade abaixo do normal e deixando um núcleo livre; uma simulação por vez.
-  Medido em 2026-10-20: 1000 iterações de 5 min de luta em ~1 s; o log de ações de uma iteração
+  Medido em 2026-10-20: só o SimC, 1000 iterações de 5 min de luta em ~1 s (por player, com as 20
+  sementes da sequência, uns 20 s, como diz a tela); o log de ações de uma iteração
   tem ~1,5 MB.
 - Fora do teste, `WIPE_SIMC_EXE` também faz o app em desenvolvimento usar esse simc.exe, sem baixar. Para testar com um simc local: `WIPE_SIMC_EXE=… WIPE_SIMC_PROFILE=… cargo test -p wipe-cause-app
   simc -- --ignored`.
