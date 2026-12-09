@@ -96,8 +96,43 @@ function folderChanged() {
   if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') window.dispatchEvent(new Event(FOLDER_EVENT));
 }
 
-/** Pasta arrastada nesta aba (some ao recarregar). Vale antes da guardada. */
+/** Pasta arrastada ou escolhida pelo botão nesta aba (some ao recarregar). Vale antes da guardada. */
 let dropped: DirEntry | null = null;
+/** A pasta da aba veio do botão (<input webkitdirectory>): cópia do momento, não serve para o ao vivo. */
+let snapshot = false;
+
+/**
+ * Pasta escolhida pelo botão no Firefox (<input webkitdirectory>): os arquivos como estavam na
+ * escolha, com `webkitRelativePath` = `Logs/arquivo` ou `Logs/subpasta/arquivo`. Dá a lista e a
+ * análise das noites; o ao vivo pede a pasta arrastada. Devolve o nome da pasta.
+ */
+export function setPickedFolder(files: File[]): string | null {
+  const parts = (f: File) => ((f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name).split('/');
+  const root = files.length ? parts(files[0])[0] : null;
+  if (!root) return null;
+  const top: FileEntry[] = [];
+  const subs = new Map<string, FileEntry[]>();
+  for (const f of files) {
+    const p = parts(f);
+    const entry: FileEntry = { kind: 'file', name: f.name, getFile: async () => f };
+    if (p.length === 2) top.push(entry);
+    else if (p.length === 3) subs.set(p[1], [...(subs.get(p[1]) ?? []), entry]);
+  }
+  const dir = (name: string, list: (FileEntry | DirEntry)[]): DirEntry => ({
+    kind: 'directory',
+    name,
+    async *values() {
+      yield* list;
+    },
+  });
+  dropped = dir(root, [...top, ...[...subs].map(([name, list]) => dir(name, list))]);
+  snapshot = true;
+  folderChanged();
+  return root;
+}
+
+/** A pasta desta aba é a cópia do botão (o ao vivo precisa da arrastada). */
+export const folderIsSnapshot = () => snapshot;
 
 /** O navegador entrega pastas arrastadas? (Firefox, Chrome, Edge, Safari) */
 export const folderDropSupported = () => typeof DataTransferItem !== 'undefined' && 'webkitGetAsEntry' in DataTransferItem.prototype;
@@ -105,6 +140,7 @@ export const folderDropSupported = () => typeof DataTransferItem !== 'undefined'
 /** Usa a pasta arrastada para a página. Devolve o nome dela. */
 export function setDroppedFolder(entry: DropDirEntry | DirEntry): string {
   dropped = 'kind' in entry ? entry : droppedDir(entry);
+  snapshot = false;
   folderChanged();
   return dropped.name;
 }
@@ -112,6 +148,7 @@ export function setDroppedFolder(entry: DropDirEntry | DirEntry): string {
 /** Só para os testes: esquece a pasta arrastada. */
 export function forgetDroppedFolder() {
   dropped = null;
+  snapshot = false;
 }
 
 const savedFolder = async () => dropped ?? (await idbGet<DirEntry>(FOLDER).catch(() => undefined));
@@ -140,6 +177,7 @@ export async function chooseFolder(): Promise<string | null> {
   }
   await idbSet(FOLDER, dir);
   dropped = null;
+  snapshot = false;
   folderChanged();
   return dir.name;
 }
@@ -210,7 +248,7 @@ export async function folderScan(): Promise<LogsScan> {
     }),
   );
   const warning = !files.length ? m.noLogs : dir.name.toLowerCase() !== 'logs' ? m.notLogsFolder(dir.name) : null;
-  return { dir: dir.name, source: 'settings', files, warning };
+  return { dir: dir.name, source: 'settings', files, warning, ...(snapshot ? { snapshot: true as const } : {}) };
 }
 
 /** O log `name` da pasta, lido agora (um `File` novo: o de antes não vê o que o WoW escreveu depois). */

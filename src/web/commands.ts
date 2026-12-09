@@ -12,7 +12,7 @@ import { webMsg } from './web.i18n';
 import { call, setEngineEnglish } from './engine';
 import { emit } from './events';
 import { reopenFile } from './files';
-import { folderName, folderScan, peekLog } from './folder';
+import { folderIsSnapshot, folderName, folderScan, peekLog } from './folder';
 import { liveStart, liveStatus, liveStop } from './live';
 import { historyDelete, historyDeleteUnpinned, historyList, historyLoad, historySetPinned, historyTrends, saveAnalysis, type Summary } from './history';
 import { aiChat, aiGetConfig, aiListModels, aiSetConfig, discordGetConfig, discordPost, discordPostFiles, discordSetConfig } from './integrations';
@@ -153,7 +153,7 @@ const commands: Record<string, (a: Args) => unknown> = {
   logs_set_dir: appOnly,
   logs_peek: (a) => peekLog(a.path),
   live_status: () => liveStatus(),
-  live_start: (a) => liveStart(a.path ?? null, a.deathCutoff ?? 0, (path, cutoff) => analyzeLog(path, cutoff, 0)),
+  live_start: (a) => (folderIsSnapshot() ? Promise.reject(messagesOf(webMsg).liveNeedsDrag) : liveStart(a.path ?? null, a.deathCutoff ?? 0, (path, cutoff) => analyzeLog(path, cutoff, 0))),
   live_stop: () => liveStop(),
   // só no app: dependem de programas do PC
   startup_get: () => false,

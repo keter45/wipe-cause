@@ -9,7 +9,7 @@ vi.mock('./store', () => ({
   idbKeys: async (p: string) => [...db.keys()].filter((k) => k.startsWith(p)),
 }));
 
-const { chooseFolder, allowFolder, folderScan, folderFile, newestLiveLog, isCombatLog, setDroppedFolder, forgetDroppedFolder } = await import('./folder');
+const { chooseFolder, allowFolder, folderScan, folderFile, newestLiveLog, isCombatLog, setDroppedFolder, setPickedFolder, folderIsSnapshot, forgetDroppedFolder } = await import('./folder');
 type DropDir = Parameters<typeof setDroppedFolder>[0];
 const { reopenFile } = await import('./files');
 
@@ -161,5 +161,28 @@ describe('pasta de logs no site', () => {
     picked = folder('Logs2', []);
     await chooseFolder();
     expect((await folderScan()).dir).toBe('Logs2');
+  });
+
+  it('Firefox: a pasta do botão (webkitdirectory) lista a pasta e a subpasta, marcada como cópia', async () => {
+    const at = (path: string, text: string, modified: number) => Object.assign(new File([text], path.split('/').pop()!, { lastModified: modified }), { webkitRelativePath: path });
+    expect(
+      setPickedFolder([
+        at('Logs/WoWCombatLog-120926_203000.txt', 'abc', 300),
+        at('Logs/Config.wtf', 'x', 400),
+        at('Logs/warcraftlogsarchive/Archive-WoWCombatLog-120226_203000.txt', 'a', 100),
+      ]),
+    ).toBe('Logs');
+    expect(folderIsSnapshot()).toBe(true);
+    const scan = await folderScan();
+    expect(scan.snapshot).toBe(true);
+    expect(scan.files.map((f) => [f.path, f.folder])).toEqual([
+      ['WoWCombatLog-120926_203000.txt', null],
+      ['Archive-WoWCombatLog-120226_203000.txt', 'warcraftlogsarchive'],
+    ]);
+    expect((await folderFile('WoWCombatLog-120926_203000.txt'))?.size).toBe(3);
+    // arrastar depois troca para a pasta que serve ao ao vivo
+    setDroppedFolder(folder('Logs', []));
+    expect(folderIsSnapshot()).toBe(false);
+    expect((await folderScan()).snapshot).toBeUndefined();
   });
 });

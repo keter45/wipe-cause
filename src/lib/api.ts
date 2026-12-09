@@ -243,6 +243,8 @@ export interface LogsScan {
   warning: string | null;
   /** site: a pasta está guardada, mas o navegador quer um clique para liberar a leitura de novo */
   access?: 'prompt';
+  /** site (Firefox): pasta escolhida pelo botão, cópia do momento; o ao vivo pede a pasta arrastada */
+  snapshot?: true;
 }
 
 /** Site no Chrome/Edge: o seletor de pasta do navegador (File System Access API), guardado entre visitas. */
@@ -268,10 +270,26 @@ export function rememberDroppedFolder(e: DragEvent): Promise<string> | null {
   return import('../web/folder').then((m) => m.setDroppedFolder(entry as unknown as Parameters<typeof m.setDroppedFolder>[0]));
 }
 
-/** Site: o seletor de pasta do navegador. Devolve o nome da pasta; null = cancelou. */
+/**
+ * Site: o seletor de pasta do navegador. Devolve o nome da pasta; null = cancelou. Sem a API de
+ * pastas (Firefox), o <input webkitdirectory>: aberto aqui, ainda dentro do clique.
+ */
 export async function chooseLogFolder(): Promise<string | null> {
   if (import.meta.env.VITE_TARGET !== 'web') return null;
+  if (!logFolderPick) return pickFolderFiles();
   return (await import('../web/folder')).chooseFolder();
+}
+
+function pickFolderFiles(): Promise<string | null> {
+  const input = document.createElement('input');
+  input.type = 'file';
+  (input as HTMLInputElement & { webkitdirectory: boolean }).webkitdirectory = true;
+  const picked = new Promise<File[] | null>((done) => {
+    input.addEventListener('change', () => done(input.files?.length ? [...input.files] : null));
+    input.addEventListener('cancel', () => done(null));
+  });
+  input.click();
+  return picked.then(async (files) => (files ? (await import('../web/folder')).setPickedFolder(files) : null));
 }
 
 /** Site: pede de novo a leitura da pasta guardada (precisa de um clique). */

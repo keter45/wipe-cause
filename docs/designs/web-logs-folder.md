@@ -125,9 +125,12 @@ uma linha a cada 5 s:
 | Arquivo arrastado sozinho | Tamanho congelado no momento do arrasto |
 | `<input webkitdirectory>` (Procurar) | Tamanho congelado; não vê arquivos novos |
 
-- No Firefox, Nova análise e o cartão das Configurações trocam o botão de escolher por "Arraste a
-  pasta Logs para esta página". Soltar uma pasta em qualquer lugar do site a usa; soltar um log
-  continua abrindo o log.
+- No Firefox, Nova análise e o cartão das Configurações mostram o botão **Escolher a pasta Logs** e
+  o alvo "Solte a pasta Logs em qualquer lugar da página". Soltar uma pasta em qualquer lugar do site
+  a usa; soltar um log continua abrindo o log.
+- O botão (pedido do desenvolvedor: "deveria ter o botão onde o usuario escolhe a pasta tambem") usa
+  o `<input webkitdirectory>`: dá a lista e a análise das noites, mas é a cópia do momento. Com a
+  pasta do botão, o ao vivo não liga e a tela pede a pasta arrastada (`snapshot` no `LogsScan`).
 - `folder.ts` ganha uma segunda origem: a pasta arrastada, só na memória da aba, adaptada à mesma
   interface do handle (`values()`, `getFile()`), relendo as entradas a cada chamada. Lista, peek,
   reabrir e ao vivo não mudam.
