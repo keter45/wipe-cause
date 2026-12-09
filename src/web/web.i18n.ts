@@ -4,6 +4,7 @@ export const webMsg = defineMessages(
   {
     appOnly: 'Isso só funciona no app instalado.',
     reopenFile: (name: string) => `Abra o ${name} de novo (Nova análise → Abrir combat log, ou arraste o arquivo para a página) para reanalisar ou ver o replay: o navegador não guarda o acesso ao log depois que a página fecha.`,
+    allowAccess: (name: string) => `Para ler o ${name} de novo, o navegador pede a sua permissão: clique em Tentar de novo e permita o acesso.`,
     engineFailed: (e: string) => `O motor de análise não carregou no navegador: ${e}`,
     notInHistory: 'Análise não encontrada no histórico.',
     // Warcraft Logs
@@ -39,11 +40,13 @@ export const webMsg = defineMessages(
     aiLimit: 'Limite do plano gratuito atingido. Espere um pouco ou troque de modelo/provedor.',
     aiStatus: (code: number, body: string) => `O provedor respondeu ${code}: ${body}`,
     aiOffline: (e: string) => `Sem conexão com o provedor (ou ele não aceita chamadas do navegador): ${e}`,
+    aiOfflineOllama: (origin: string) => `Sem conexão com o Ollama. Confira se ele está aberto e se OLLAMA_ORIGINS inclui ${origin} (no Windows: setx OLLAMA_ORIGINS ${origin}, depois feche e abra o Ollama).`,
     aiEmpty: (j: string) => `Resposta vazia do provedor: ${j}`,
   },
   {
     appOnly: 'This only works in the installed app.',
     reopenFile: (name: string) => `Open ${name} again (New analysis → Open combat log, or drag the file onto the page) to re-analyze or watch the replay: the browser doesn't keep access to the log after the page closes.`,
+    allowAccess: (name: string) => `To read ${name} again, the browser needs your permission: click Try again and allow access.`,
     engineFailed: (e: string) => `The analysis engine didn't load in the browser: ${e}`,
     notInHistory: 'Analysis not found in the history.',
     signIn: 'Sign in with your Warcraft Logs account (Settings → Warcraft Logs).',
@@ -76,6 +79,7 @@ export const webMsg = defineMessages(
     aiLimit: 'Free plan limit reached. Wait a bit or switch model/provider.',
     aiStatus: (code: number, body: string) => `The provider answered ${code}: ${body}`,
     aiOffline: (e: string) => `No connection to the provider (or it doesn't accept calls from the browser): ${e}`,
+    aiOfflineOllama: (origin: string) => `No connection to Ollama. Check that it's running and that OLLAMA_ORIGINS includes ${origin} (on Windows: setx OLLAMA_ORIGINS ${origin}, then quit and reopen Ollama).`,
     aiEmpty: (j: string) => `Empty answer from the provider: ${j}`,
   },
 );

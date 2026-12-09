@@ -4,7 +4,7 @@ import type { HistoryEntry } from '../lib/api';
 import type { LogReport } from '../types';
 import { messagesOf } from '../i18n';
 import { webMsg } from './web.i18n';
-import { openedFile } from './files';
+import { forgetFile, reopenableLogs } from './files';
 import { idbDel, idbGet, idbSet } from './store';
 
 /** O que o núcleo devolve junto com cada análise (`wipe_core::summary`). */
@@ -36,6 +36,8 @@ export function entryId(logPath: string): string {
 async function remove(index: HistoryEntry[], id: string) {
   await idbDel(reportKey(id));
   await idbDel(compactKey(id));
+  const path = index.find((e) => e.id === id)?.logPath;
+  if (path && !path.startsWith('wcl:')) await forgetFile(path);
   return index.filter((e) => e.id !== id);
 }
 
@@ -73,9 +75,10 @@ export async function saveAnalysis(report: LogReport, summary: Summary, logPath:
 /** Fixadas primeiro, depois as mais recentes pela data da raid. */
 export async function historyList(): Promise<HistoryEntry[]> {
   const index = await loadIndex();
+  // o log local só dá para reler aberto nesta página ou com o acesso guardado (Chrome/Edge)
+  const logs = await reopenableLogs();
   return index
-    // o log local só dá para reler enquanto o arquivo está aberto nesta página
-    .map((e) => ({ ...e, logExists: e.logPath.startsWith('wcl:') || openedFile(e.logPath) != null }))
+    .map((e) => ({ ...e, logExists: e.logPath.startsWith('wcl:') || logs.has(e.logPath) }))
     .sort((a, b) => Number(b.pinned) - Number(a.pinned) || (b.raidStartMs ?? b.savedAt) - (a.raidStartMs ?? a.savedAt));
 }
 

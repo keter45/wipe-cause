@@ -18,8 +18,8 @@ export const canEdit = hasBackend && !readOnly;
 export async function pickLogFile(): Promise<string | null> {
   if (import.meta.env.VITE_TARGET === 'web') {
     const { chooseFile, rememberFile } = await import('../web/files');
-    const file = await chooseFile();
-    return file ? rememberFile(file) : null;
+    const picked = await chooseFile();
+    return picked ? rememberFile(picked.file, picked.handle) : null;
   }
   const picked = await open({
     multiple: false,
@@ -30,11 +30,20 @@ export async function pickLogFile(): Promise<string | null> {
   return typeof picked === 'string' ? picked : null;
 }
 
-/** Site: um log arrastado para a página vira um "caminho" para analisar. */
-export async function rememberDroppedFile(file: File): Promise<string | null> {
+/**
+ * Site: um log arrastado para a página vira um "caminho" para analisar. Chamar dentro do evento
+ * `drop` (com ele): no Chrome/Edge o acesso ao arquivo, guardado para depois de recarregar, só
+ * sai ali, antes de qualquer `await`.
+ */
+export async function rememberDroppedFile(file: File, e?: DragEvent): Promise<string | null> {
   if (import.meta.env.VITE_TARGET !== 'web') return null;
+  const item = [...(e?.dataTransfer?.items ?? [])].find((i) => i.kind === 'file') as
+    | (DataTransferItem & { getAsFileSystemHandle?: () => Promise<FileSystemHandle | null> })
+    | undefined;
+  const handle = item?.getAsFileSystemHandle?.().catch(() => null) ?? Promise.resolve(null);
   const { rememberFile } = await import('../web/files');
-  return rememberFile(file);
+  const h = await handle;
+  return rememberFile(file, h?.kind === 'file' ? (h as FileSystemFileHandle) : null);
 }
 
 /**

@@ -222,7 +222,7 @@ export function SettingsView({ focus, report, appVersion, updateState, onCheckUp
           'discord',
           MessageSquare,
           'Discord',
-          t.discord.desc,
+          inWeb ? t.discord.descWeb : t.discord.desc,
           status?.discord?.webhook ? 'ok' : 'off',
           status?.discord?.webhook ? t.on : t.off,
           hasBackend ? <DiscordForm current={status?.discord ?? null} onSaved={reload} /> : <OnlyInApp />,
