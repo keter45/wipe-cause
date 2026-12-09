@@ -22,7 +22,7 @@ Quando usar o fluxo: seção "Fluxo de feature" do
 | [tier-titles.md](tier-titles.md) | Implemented | 2026-12-01 | @keter45 | `src/` | Títulos do tier: um título para cada jogador da prog, escolhido pelo número em que mais se destaca, sem repetir |
 | [web-clip-arena.md](web-clip-arena.md) | Implemented | 2026-12-08 | @keter45 | `public/arenas/`, `data/arenas.json`, `scripts/`, `src/`, `src-tauri/` | Imagens das arenas no projeto, gravadas pelo `arena-fit --write` do fluxo do boss: arena no clipe da web, replay sem depender do raidplan e crédito ao RaidPlan.io |
 | [guild-share.md](guild-share.md) | Implemented | 2026-12-09 | @keter45 | `functions/`, `src/`, `src/web/`, `src-tauri/`, `.github/workflows/` | Análises da guilda no site: publicar a noite com os replays no Cloudflare (Pages, R2, D1), link da guilda com chave para o casual e login do WCL para membro e para publicar |
-| [guild-live-publish.md](guild-live-publish.md) | Approved | 2026-12-10 | @keter45 | `functions/`, `src/` | Publicar para a guilda sozinho no ao vivo, um pull por vez; botão Guilda só nas noites passadas e no conflito de duas pessoas na mesma noite |
+| [guild-live-publish.md](guild-live-publish.md) | Implemented | 2026-12-10 | @keter45 | `functions/`, `src/` | Publicar para a guilda sozinho no ao vivo, um pull por vez; botão Guilda só nas noites passadas e no conflito de duas pessoas na mesma noite |
 
 Status: Proposed → Approved → Implemented → Superseded by `<design>`.
 

@@ -1,7 +1,7 @@
 # Publicar para a guilda sozinho no ao vivo
 
 * **Author:** @keter45
-* **Status:** Approved
+* **Status:** Implemented
 * **Date:** 2026-12-10. Veio do pedido do desenvolvedor: "o processo do push to guild quando
   estiver no live [deve ser] automático. O push to guild deve existir apenas para análises passadas,
   ou quando houver conflito, 2 pessoas subindo o mesmo dia para a guilda".
