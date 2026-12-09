@@ -1,21 +1,23 @@
-# Primeira visita no site: o essencial em 2 passos
+# Primeira visita no site: o essencial em 3 passos
 
 * **Author:** @keter45
-* **Status:** Proposed
+* **Status:** Approved
 * **Date:** 2026-12-09. Veio do pedido do desenvolvedor: "um usuario novo precisa de um pouco mais
   de instruções de como configurar e o que é escencial para utilizar nosso app. utilize os
   conceitos de design para reduzir a quantidade de texto e deixar mais fluido a primeira
-  experiencia do usuario".
+  experiencia do usuario". Na aprovação: "vamos colocar o login do warcraft logs como escencial
+  tambem. aprovado".
 
 Convenção: títulos do template em inglês; o resto, em português.
 
 ## Overview
 
 Na primeira visita, a Nova análise do site troca o parágrafo de entrada e o cartão "Abra o combat
-log" por um cartão **Comece em 2 passos**, marcado como **Essencial**: (1) ligar o combat log no
-jogo, mostrado como o caminho de teclas, e (2) trazer a pasta Logs, com um botão só. As integrações
-viram uma linha **Opcional** embaixo. Feita a pasta, o cartão vira uma linha de status com os dois
-passos prontos, e a lista de noites aparece. Menos texto, o mesmo caminho do app.
+log" por um cartão **Comece em 3 passos**, marcado como **Essencial**: (1) ligar o combat log no
+jogo, mostrado como o caminho de teclas, (2) trazer a pasta Logs e (3) entrar com o Warcraft Logs,
+cada um com um botão só. Discord e IA viram uma linha **Opcional** embaixo. Feita a pasta, a lista
+de noites aparece; com os três prontos, o cartão vira uma linha de status. Menos texto, o mesmo
+caminho do app.
 
 Mockup para aprovar a direção: <https://first-run-mockup.wipe-cause.pages.dev> (A = primeira visita,
 B = depois da pasta).
@@ -35,11 +37,11 @@ Telas de hoje (site, 09/12, prints do desenvolvedor):
 
 ## Goals
 
-- Na primeira visita, o essencial à vista em 2 passos numerados, com o resto marcado como opcional.
+- Na primeira visita, o essencial à vista em 3 passos numerados, com o resto marcado como opcional.
 - Texto curto: cada passo é um título e um elemento visual (caminho de teclas, caminho da pasta,
   botão), sem parágrafo.
-- Status real em cada passo: a pasta com o número de logs, e o Advanced Combat Logging lido do log
-  mais novo da pasta.
+- Status real em cada passo: a pasta com o número de logs, o Advanced Combat Logging lido do log
+  mais novo da pasta e o nome da conta do Warcraft Logs.
 - Depois de pronto, o passo a passo sai do caminho: vira uma linha de status em cima da lista.
 
 ## Non-Goals
@@ -51,19 +53,23 @@ Telas de hoje (site, 09/12, prints do desenvolvedor):
 
 ## Open Questions
 
-- Mostrar o passo a passo também para quem já tem histórico, mas não tem pasta (abriu logs à mão)?
-  Proposta: sim, recolhido numa linha "Pasta Logs: escolher" com o botão, sem o passo 1.
+Nenhuma. Quem já tem histórico mas não tem pasta (abriu logs à mão) vê o mesmo cartão; os passos
+prontos aparecem recolhidos, com ✓.
 
 ## Critical User Journeys
 
 ### CUJ 1: primeira visita no Chrome
 
 1. Abre o site. Vê o título, uma linha do que o app faz e o selo "O log não sai do seu PC".
-2. Logo abaixo, **Comece em 2 passos** (Essencial): passo 1 com `Esc › Opções › Rede › ☑ Advanced
+2. Logo abaixo, **Comece em 3 passos** (Essencial): passo 1 com `Esc › Opções › Rede › ☑ Advanced
    Combat Logging` e `/combatlog`; passo 2 com `World of Warcraft › _retail_ › Logs` e o botão
-   **Escolher a pasta Logs** (o único botão primário da tela).
-3. Escolhe a pasta. O cartão vira a linha "✓ Pasta Logs · 64 logs · ✓ Combat log ligado", e as
-   noites aparecem embaixo.
+   **Escolher a pasta Logs**; passo 3 com o que o Warcraft Logs traz (noites da guilda, tops da
+   spec, parse de cada um) e o botão **Entrar com o Warcraft Logs**. Só o botão do primeiro passo
+   pendente é primário.
+3. Escolhe a pasta: o passo 2 recolhe com ✓ e "64 logs", as noites aparecem embaixo, e o botão do
+   passo 3 vira o primário.
+4. Entra com o Warcraft Logs: o cartão vira a linha "✓ Pasta Logs · 64 logs · ✓ Combat log ligado ·
+   ✓ Warcraft Logs: Nome".
 
 ### CUJ 2: primeira visita no Firefox
 
@@ -84,12 +90,12 @@ a pessoa corrige antes da raid, e não depois de uma análise pela metade.
 | [NN/g, empty states](https://www.nngroup.com/articles/empty-state-interface-design/) | O vazio ensina o que aparece ali e dá o caminho direto para a primeira tarefa; nada de "sem registros" enquanto carrega | O cartão fica onde a lista vai aparecer, com um botão; nada aparece até a lista responder |
 | [NN/g, onboarding tutorials](https://www.nngroup.com/articles/onboarding-tutorials/) | Tutorial empurrado na entrada é pulado e esquecido; ajuda no contexto, ao lado de cada passo, funciona | Sem tour: os passos ficam na própria tela, cada um com o seu elemento visual |
 | [NN/g, progressive disclosure](https://www.nngroup.com/articles/progressive-disclosure/) | Primeiro o pouco que importa; o resto sob demanda; no máximo dois níveis | Essencial à vista; integrações numa linha recolhida "Opcional"; o passo a passo some quando pronto |
-| [Baymard, campos obrigatórios e opcionais](https://baymard.com/blog/required-optional-form-fields) | Marcar os dois, obrigatório e opcional; deixar à suposição causa hesitação | Selos **Essencial** e **Opcional** |
+| [Baymard, campos obrigatórios e opcionais](https://baymard.com/blog/required-optional-form-fields) | Marcar os dois, obrigatório e opcional; deixar à suposição causa hesitação | Selos **Essencial** e **Opcional**; o Warcraft Logs, essencial por decisão do desenvolvedor, sai da linha Opcional e das Configurações → Integrações no site |
 | [Warcraft Logs, Getting Started](https://warcraftlogs.com/help/start) e [Archon, uploader](https://www.archon.gg/wow/articles/help/uploader) | O primeiro passo de qualquer ferramenta de log é o Advanced Combat Logging, em Rede, e o `/combatlog` | Passo 1 com o mesmo caminho, como teclas |
 
 Conferência com a skill `zero-draft` (só hierarquia, estados, acessibilidade e tipografia):
 
-- Um primário só (Escolher a pasta Logs); "Abrir um log" é fantasma.
+- Um primário só: o botão do primeiro passo pendente; os outros e "Abrir um log" são fantasmas.
 - O passo pronto troca o número por ✓ e diz "Pronto" no texto: não depende só da cor.
 - O caminho de teclas usa `<kbd>`, com cara de tecla e raio 6px, diferente dos botões em cápsula,
   para não parecer clicável.
@@ -102,9 +108,10 @@ Conferência com a skill `zero-draft` (só hierarquia, estados, acessibilidade e
 
 ### Componente (`src/components/FirstRun.tsx`, novo)
 
-- Props: o `scan` da pasta (do `LogBrowser`), o status do Advanced Combat Logging e as ações
-  (escolher, continuar, abrir log).
-- Dois modos: **passos** (sem pasta) e **linha de status** (com pasta).
+- Props: o `scan` da pasta (do `LogBrowser`), o status do Advanced Combat Logging, a conta do
+  Warcraft Logs (do `useSetup`) e as ações (escolher, continuar, abrir log, entrar).
+- Dois modos: **passos** (falta algum essencial; os prontos recolhidos com ✓) e **linha de status**
+  (os três prontos).
 - Textos em `FirstRun.i18n.tsx`, pt-BR e inglês.
 
 ### Status do Advanced Combat Logging
@@ -121,7 +128,10 @@ Conferência com a skill `zero-draft` (só hierarquia, estados, acessibilidade e
 - `Intro` ([App.tsx](../../src/App.tsx)): no site, o parágrafo e a nota viram uma linha e selos;
   o botão "N de M integrações" só aparece depois da pasta (antes, as integrações estão na linha
   Opcional).
-- `missingRequired` no site: falta o essencial enquanto não há pasta nem histórico.
+- `missingRequired` no site: falta o essencial enquanto não há pasta ou não há conta do Warcraft
+  Logs. `optionalDone` no site conta só Discord e IA.
+- Configurações no site: o cartão Warcraft Logs passa para o grupo do essencial, junto da pasta.
+  No app nada muda.
 
 ## Alternatives Considered
 
@@ -129,7 +139,7 @@ Conferência com a skill `zero-draft` (só hierarquia, estados, acessibilidade e
 | :--- | :--- |
 | Abrir o site nas Configurações na primeira vez, como o app | Leva a pessoa para longe da tarefa, e as Configurações têm tudo, inclusive o opcional |
 | Tour com coach marks | NN/g: tutorial empurrado é pulado e esquecido |
-| Assistente em telas (wizard) | São dois passos, e o passo 1 acontece no jogo; um cartão basta |
+| Assistente em telas (wizard) | São três passos curtos, e o passo 1 acontece no jogo; um cartão basta |
 
 ## Non-Functional Requirements
 
@@ -142,12 +152,13 @@ Conferência com a skill `zero-draft` (só hierarquia, estados, acessibilidade e
 
 1. `logs_acl` no site (`src/web/folder.ts` e `commands.ts`) e em `api.ts`, com teste.
 2. `FirstRun.tsx` e `FirstRun.i18n.tsx`, nos dois modos.
-3. `LogBrowser` e `Intro` usando o `FirstRun`; `missingRequired` no site.
+3. `LogBrowser` e `Intro` usando o `FirstRun`; `missingRequired` e `optionalDone` no site; o cartão
+   Warcraft Logs no grupo do essencial nas Configurações do site.
 4. Docs: APP-MAP (Nova análise do site), USAGE nas duas línguas.
 
 ### Verification Plan
 
 - Teste do `logs_acl` (log com e sem `ADVANCED_LOG_ENABLED,1`, pasta sem log).
-- No preview, Chrome e Firefox: primeira visita (sem IndexedDB), escolher/arrastar a pasta, ver a
-  linha de status; log sem o Advanced mostra o aviso.
+- No preview, Chrome e Firefox: primeira visita (sem IndexedDB), escolher/arrastar a pasta, entrar
+  com o Warcraft Logs, ver a linha de status; log sem o Advanced mostra o aviso.
 - Captura de tela dos dois modos para a descrição do PR.
