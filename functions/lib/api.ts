@@ -376,7 +376,11 @@ async function guildRoute(req: Request, env: Env, guild: number, rest: string[])
     const stale = prev.filter((p) => !b.pulls.includes(p) && !kept.includes(p));
     let keptSize = 0;
     for (const p of kept) keptSize += (await env.FILES.head(blobKey(guild, b.night, `p/${p}`))) ?? 0;
-    if (stale.length) await env.FILES.delete(stale.map((p) => blobKey(guild, b.night, `p/${p}`)));
+    const gone = stale.map((p) => blobKey(guild, b.night, `p/${p}`));
+    // a versão da Evolução não é mais enviada (o site a calcula da análise): sai a de antes
+    const trend = blobKey(guild, b.night, 'trend');
+    if ((await env.FILES.head(trend)) != null) gone.push(trend);
+    if (gone.length) await env.FILES.delete(gone);
     await env.DB.putNight({
       guild_id: guild,
       night_id: b.night,

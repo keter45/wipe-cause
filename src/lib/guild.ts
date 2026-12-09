@@ -10,8 +10,8 @@ import { historyLoad, loadFight, type HistoryEntry } from './api';
 import { collectSharedPrefs } from './sharedPrefs';
 import { realLocalStorage } from './viewerStorage';
 import { KEYS } from './storage';
-import { compact, entryId } from '../web/history';
-import type { LogReport } from '../types';
+import { entryId } from '../web/history';
+import type { LogReport, Pull } from '../types';
 
 /** O site com a API das guildas. `VITE_GUILD_SITE` troca (deploy de teste, `wrangler pages dev`). */
 export const GUILD_SITE: string = (import.meta.env.VITE_GUILD_SITE as string | undefined) ?? 'https://wipe-cause.pages.dev';
@@ -161,6 +161,26 @@ export function publicReport(r: LogReport): LogReport {
   return out;
 }
 
+/**
+ * Números com casas demais: 2 casas (abaixo de 1, 3 algarismos). Contas como `21.902677536010742`
+ * são dezenas de milhares numa noite; arredondar deixa a análise ~7% menor no site.
+ */
+export const roundNumbers = (_key: string, v: unknown) =>
+  typeof v === 'number' && Number.isFinite(v) && !Number.isInteger(v) ? (Math.abs(v) >= 1 ? Math.round(v * 100) / 100 : Number(v.toPrecision(3))) : v;
+
+/** O que o replay repete da análise da noite (mesmos campos e itens, só relidos sozinhos): não vai ao site. */
+const IN_REPORT = ['players', 'deaths', 'mechanics', 'enemySpells', 'enemyHits'] as const;
+
+/** O replay como vai para o site: só o que a análise da noite não tem (`fight`, as posições completas…). */
+export function replayPart(fight: Pull): Partial<Pull> {
+  const out: Partial<Pull> = { ...fight };
+  for (const k of IN_REPORT) delete out[k];
+  return out;
+}
+
+/** O replay de volta, no site: o pull da análise com a parte do replay por cima (as publicações antigas vêm inteiras). */
+export const withReplay = (pull: Pull, part: Partial<Pull>): Pull => ({ ...pull, ...part });
+
 async function gzip(text: string): Promise<ArrayBuffer> {
   const stream = new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'));
   return new Response(stream).arrayBuffer();
@@ -237,7 +257,7 @@ export async function publishNight(entry: HistoryEntry, guild: GuildInfo, onStep
   for (const [i, p] of pulls.entries()) {
     try {
       const fight = await loadFight(p);
-      replays.push({ name: pullName(p.logFile!, p.logOffset!), bytes: await gzip(JSON.stringify(fight)) });
+      replays.push({ name: pullName(p.logFile!, p.logOffset!), bytes: await gzip(JSON.stringify(replayPart(fight), roundNumbers)) });
     } catch {
       // sem o log (ou sem o WCL) neste PC: a versão já publicada deste replay continua
       failed.push(pullName(p.logFile!, p.logOffset!));
@@ -246,8 +266,8 @@ export async function publishNight(entry: HistoryEntry, guild: GuildInfo, onStep
   }
 
   const files: { part: string; bytes: ArrayBuffer }[] = [
-    { part: 'report', bytes: await gzip(JSON.stringify(report)) },
-    { part: 'trend', bytes: await gzip(JSON.stringify(compact(report))) },
+    // a versão da Evolução não vai mais: o site a calcula da análise (docs/designs/guild-share.md)
+    { part: 'report', bytes: await gzip(JSON.stringify(report, roundNumbers)) },
     ...replays.map((r) => ({ part: `p/${r.name}`, bytes: r.bytes })),
   ];
   const total = files.reduce((s, f) => s + f.bytes.byteLength, 0);

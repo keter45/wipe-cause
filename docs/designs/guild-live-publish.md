@@ -110,6 +110,8 @@ noite, o envio sozinho para e o botão volta, com a escolha entre deixar a vers�
   com os já publicados, que o servidor mantém (o mesmo `keep` de hoje). Cerca de 3 gravações por
   pull, contra 2 + N por publicação inteira; uma noite de 25 pulls fica em ~80 gravações, dentro das
   1.000 por dia do KV.
+  (Depois, em 2026-12-10, a versão da Evolução deixou de ser enviada, ver
+  [guild-share.md](guild-share.md), Dados: o envio por pull fica em ~2 gravações.)
 - Falha (rede, sessão): tenta de novo no próximo pull; o indicador mostra o erro com **Tentar de
   novo**.
 - Conflito: guarda `conflict` para a noite e para de enviar até a decisão.

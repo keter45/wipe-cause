@@ -279,3 +279,18 @@ describe('a mesma noite de duas pessoas', () => {
     expect((await begin(gm, 'aaa1', { bosses: ['x'] })).status).toBe(400);
   });
 });
+
+describe('versão da Evolução', () => {
+  it('republicar sem ela apaga a que estava no site', async () => {
+    const gm = (await login('tokGm')).session;
+    await publish(gm);
+    // uma noite publicada antes, com a versão da Evolução
+    await env.FILES.put(`g/${G}/n/abc123/trend.json.gz`, bytes('trend antiga'));
+    const h = auth(gm);
+    for (const part of ['report', 'p/f00d-12']) await call('PUT', `/api/g/${G}/blob?night=abc123&part=${encodeURIComponent(part)}`, { raw: bytes(part), headers: h });
+    const r = await call('POST', `/api/g/${G}/commit`, { body: { night: 'abc123', entry: { title: 'x' }, pulls: ['f00d-12'], size: 10, guild: { name: 'Dynamic', serverName: 'Azralon', region: 'US' } }, headers: h });
+    expect(r.status).toBe(200);
+    expect(await env.FILES.head(`g/${G}/n/abc123/trend.json.gz`)).toBeNull();
+    expect(await env.FILES.head(`g/${G}/n/abc123/report.json.gz`)).not.toBeNull();
+  });
+});

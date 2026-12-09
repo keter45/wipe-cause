@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { pendingNights, publicPath, publicReport, pullName, type PublishedNight } from './guild';
+import { pendingNights, publicPath, publicReport, pullName, replayPart, roundNumbers, withReplay, type PublishedNight } from './guild';
 import type { HistoryEntry } from './api';
-import type { LogReport } from '../types';
+import type { LogReport, Pull } from '../types';
 
 const WIN = String.raw`C:\Users\Fulano\Games\World of Warcraft\_retail_\Logs\WoWCombatLog-120726_205613.txt`;
 const LOG1 = String.raw`C:\Users\Fulano\Logs\WoWCombatLog-1.txt`;
@@ -48,5 +48,23 @@ describe('noites do histórico que faltam no site', () => {
       ['b', true],
       ['c', false],
     ]);
+  });
+});
+
+describe('o que vai para o site fica menor', () => {
+  it('números com casas demais: 2 casas, e 3 algarismos abaixo de 1; inteiros ficam', () => {
+    const out = JSON.parse(JSON.stringify({ pct: 21.902677536010742, scale: 0.0012345678, t: 48194, hp: 100, neg: -3.14159 }, roundNumbers));
+    expect(out).toEqual({ pct: 21.9, scale: 0.00123, t: 48194, hp: 100, neg: -3.14 });
+  });
+
+  it('o replay não leva o que a análise já tem, e volta inteiro por cima do pull dela', () => {
+    const fight = { id: 1, players: [{ guid: 'a' }], deaths: [{ t: 1 }], mechanics: [], enemySpells: [], enemyHits: [], casts: [{ t: 2 }], fight: { events: [] }, tracks: { stepMs: 250 } } as unknown as Pull;
+    const part = replayPart(fight);
+    expect(Object.keys(part).sort()).toEqual(['casts', 'fight', 'id', 'tracks']);
+    const fromReport = { id: 1, players: [{ guid: 'a', name: 'X' }], deaths: [{ t: 1 }], casts: [{ t: 9 }], tracks: { stepMs: 500 } } as unknown as Pull;
+    const back = withReplay(fromReport, part);
+    expect(back.players).toBe(fromReport.players);
+    expect(back.casts).toBe(part.casts);
+    expect(back.tracks).toBe(part.tracks);
   });
 });

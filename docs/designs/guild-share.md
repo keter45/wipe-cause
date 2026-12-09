@@ -190,6 +190,18 @@ g/<guildId>/n/<nightId>/p/<nome>.json.gz   o replay completo de um pull (fight_r
 Os arquivos sobem já em gzip e saem com `Content-Encoding: gzip`, sem a Function abrir o JSON. Isso
 mantém cada requisição bem abaixo dos 10 ms de CPU.
 
+**Na implementação (2026-12-10, a pedido do desenvolvedor, para caber mais noites no KV):** medido na
+noite de 26/11 (13 pulls), a noite tinha ~15 MB em gzip: 9,4 MB de replays, 3,95 MB de análise e
+1,9 MB da versão da Evolução. Três cortes:
+- o replay não leva o que a análise da noite já tem (`players`, `deaths`, `mechanics`,
+  `enemySpells`, `enemyHits`; `replayPart`), e o visitante o junta ao pull da análise
+  (`withReplay`): ~32% a menos por replay;
+- números com casas demais vão com 2 casas (abaixo de 1, 3 algarismos; `roundNumbers`): ~7% a menos
+  na análise;
+- o `trend.json.gz` não é mais enviado: o visitante enxuga a análise no navegador (`compact`) e
+  guarda; republicar apaga o que estava no site. As noites publicadas antes continuam com ele.
+A noite fica em ~10 MB.
+
 **D1, duas tabelas:**
 
 - `nights`: guild_id, night_id, a entrada do histórico (`HistoryEntry` em JSON), quem publicou
@@ -236,7 +248,8 @@ lê a chave e a manda no cabeçalho, como o link de visualização faz com o `?k
   do momento). Ao republicar, o replay que não pôde ser gerado (sem o log neste PC) fica com a versão
   já publicada (`keep` no commit).
 - `history_trends` monta a Evolução baixando os `trend.json.gz` das noites só quando a pessoa abre a
-  Evolução, com cache no IndexedDB pelo id e data da noite.
+  Evolução, com cache no IndexedDB pelo id e data da noite. (Na implementação, sem o `trend`, baixa a
+  análise e enxuga no navegador, três noites por vez.)
 - Faixa fina no topo: ícone de guilda, **nome da guilda** em peso forte, realm em peso normal e o selo
   "Só para ver". Sem borda colorida na lateral (regra 5).
 
