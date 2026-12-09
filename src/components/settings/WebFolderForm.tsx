@@ -1,7 +1,6 @@
 // Site: a pasta de logs do WoW nas Configurações, a mesma escolha da Nova análise
-// (docs/designs/web-logs-folder.md). Chrome/Edge guardam o acesso entre visitas; no Firefox a pasta
-// vale até recarregar, escolhida pelo botão (só a lista) ou arrastada (a lista e o ao vivo).
-// Nada sai do PC.
+// (docs/designs/web-logs-folder.md). Chrome/Edge: o seletor de pasta, guardado entre visitas.
+// Firefox: a pasta arrastada para a página, que vale até recarregar. Nada sai do PC.
 
 import { useCallback, useEffect, useState } from 'react';
 import { FolderOpen } from 'lucide-react';
@@ -25,7 +24,7 @@ export function useWebFolder() {
   }, [reload]);
   const t = useMessages(settingsMsg).logs;
   const tone = !scan ? ('info' as const) : scan.access === 'prompt' ? ('todo' as const) : scan.dir ? ('ok' as const) : ('off' as const);
-  const label = !scan ? '…' : scan.access === 'prompt' ? t.webNeedsClick : scan.dir ? t.webCount(scan.files.length) : t.webOptional;
+  const label = !scan ? '…' : scan.access === 'prompt' ? t.webNeedsClick : scan.dir ? t.webCount(scan.files.length) : logFolderPick ? t.webOptional : t.webDragIt;
   return { scan, reload, tone, label };
 }
 
@@ -54,22 +53,24 @@ export function WebFolderForm({ folder }: { folder: ReturnType<typeof useWebFold
         </div>
       )}
       {scan?.warning && <p className="logs-warning small">{scan.warning}</p>}
-      {/* Firefox: arrastar a pasta é o jeito que serve para o ao vivo */}
+      {/* Firefox: sem seletor de pasta; a pasta arrastada vê o log crescer (o botão do navegador, não) */}
       {!logFolderPick && (
         <div className="logs-drop-folder" aria-hidden>
           <FolderOpen size={20} strokeWidth={1.5} /> {t.webDropTarget}
         </div>
       )}
-      <div className="logs-setup-actions">
-        {scan?.access === 'prompt' && (
-          <button className="btn primary sm" onClick={allow}>
-            <FolderOpen size={14} strokeWidth={1.5} aria-hidden /> {t.webContinue}
+      {logFolderPick && (
+        <div className="logs-setup-actions">
+          {scan?.access === 'prompt' && (
+            <button className="btn primary sm" onClick={allow}>
+              <FolderOpen size={14} strokeWidth={1.5} aria-hidden /> {t.webContinue}
+            </button>
+          )}
+          <button className={`btn sm ${scan?.dir ? 'ghost' : 'primary'}`} onClick={choose}>
+            <FolderOpen size={14} strokeWidth={1.5} aria-hidden /> {scan?.dir ? t.webChange : t.webChoose}
           </button>
-        )}
-        <button className={`btn sm ${scan?.dir ? 'ghost' : 'primary'}`} onClick={choose}>
-          <FolderOpen size={14} strokeWidth={1.5} aria-hidden /> {scan?.dir ? t.webChange : t.webChoose}
-        </button>
-      </div>
+        </div>
+      )}
       {error && <p className="error small">{error}</p>}
       <p className="muted small">{logFolderPick ? t.webHint : t.webDropHint}</p>
     </>

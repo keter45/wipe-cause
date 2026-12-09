@@ -184,12 +184,12 @@ export function LogBrowser({ history, busy, onAnalyze, onAnalyzeAll, onOpenFile,
               <FolderSearch size={14} strokeWidth={1.5} aria-hidden /> {t.detect}
             </button>
           )}
-          {live && !live.active && files.length > 0 && !scan?.snapshot && (
+          {live && !live.active && files.length > 0 && (
             <button className="btn sm" onClick={live.onStart} title={t.followRaidTitle}>
               <Radio size={14} strokeWidth={1.5} aria-hidden /> {t.followRaid}
             </button>
           )}
-          {(!inWeb || (logFolderSupported && scan?.dir)) && (
+          {(!inWeb || (logFolderPick && scan?.dir)) && (
             <button className="btn ghost sm" onClick={chooseFolder}>
               <FolderOpen size={14} strokeWidth={1.5} aria-hidden /> {scan?.dir ? t.changeFolder : t.chooseFolder}
             </button>
@@ -208,9 +208,8 @@ export function LogBrowser({ history, busy, onAnalyze, onAnalyzeAll, onOpenFile,
       {error && <div className="error">{t.error(error)}</div>}
       {guild.error && <div className="error">Warcraft Logs: {guild.error}</div>}
       {scan?.warning && <p className="logs-warning small">{scan.warning}</p>}
-      {live && scan?.snapshot && files.length > 0 && <p className="muted small">{t.followNeedsDrag}</p>}
       {scan?.access === 'prompt' && <ContinueFolder name={scan.dir ?? ''} onContinue={continueFolder} />}
-      {scan && !scan.dir && (inWeb ? <WebOpenFile onOpen={onOpenFile} onChooseFolder={logFolderSupported ? chooseFolder : undefined} dropFolder={!logFolderPick && logFolderSupported} /> : <NoFolder onChoose={chooseFolder} />)}
+      {scan && !scan.dir && (inWeb ? <WebOpenFile onOpen={onOpenFile} onChooseFolder={logFolderPick ? chooseFolder : undefined} dropFolder={!logFolderPick && logFolderSupported} /> : <NoFolder onChoose={chooseFolder} />)}
 
       {groups.pug > 0 && (
         <div className="logs-filter-row">
@@ -380,7 +379,7 @@ function NoFolder({ onChoose }: { onChoose: () => void }) {
 function WebOpenFile({ onOpen, onChooseFolder, dropFolder }: { onOpen: () => void; onChooseFolder?: () => void; dropFolder?: boolean }) {
   const t = useMessages(logsMsg);
   // Firefox: sem seletor de pasta; a pasta Logs arrastada para a página vale enquanto a aba fica aberta
-  if (dropFolder && onChooseFolder) {
+  if (dropFolder) {
     return (
       <div className="panel logs-setup">
         <p>{t.webDropFolderText()}</p>
@@ -388,9 +387,6 @@ function WebOpenFile({ onOpen, onChooseFolder, dropFolder }: { onOpen: () => voi
           <FolderOpen size={20} strokeWidth={1.5} /> {t.webDropFolderTarget}
         </div>
         <div className="logs-setup-actions">
-          <button className="btn primary" onClick={onChooseFolder}>
-            <FolderOpen size={16} strokeWidth={2} aria-hidden /> {t.webChooseFolder}
-          </button>
           <button className="btn ghost" onClick={onOpen}>
             <FileText size={16} strokeWidth={2} aria-hidden /> {t.webOpenButton}
           </button>

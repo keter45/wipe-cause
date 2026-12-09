@@ -62,13 +62,12 @@ export const logsMsg = defineMessages(
     webChooseFolder: 'Escolher a pasta Logs',
     webDropFolderText: () => (
       <>
-        Escolha ou arraste para esta página a pasta <code>World of Warcraft\_retail_\Logs</code>: os logs aparecem aqui com os bosses de cada noite, e o site
+        Arraste a pasta <code>World of Warcraft\_retail_\Logs</code> do Explorer para esta página: os logs aparecem aqui com os bosses de cada noite, e o site
         acompanha a raid enquanto a aba estiver aberta.
       </>
     ),
     webDropFolderTarget: 'Solte a pasta Logs em qualquer lugar da página',
-    webDropFolderNote: 'Neste navegador a pasta vale até recarregar a página. Para acompanhar a raid ao vivo, arraste a pasta: a escolhida pelo botão não vê o log crescer. O site só lê a pasta; nenhum log sai do seu PC.',
-    followNeedsDrag: 'Para acompanhar a raid ao vivo neste navegador, arraste a pasta Logs para a página (a escolhida pelo botão não vê o log crescer).',
+    webDropFolderNote: 'Neste navegador a pasta vale até recarregar a página; depois, arraste de novo. O site só lê a pasta; nenhum log sai do seu PC.',
     webFolderPrivacy: 'O site só lê a pasta; nenhum log sai do seu PC.',
     webFolderUnsupported: 'No Chrome e no Edge dá para escolher a pasta Logs uma vez e acompanhar a raid ao vivo. Este navegador não permite escolher pastas (no Brave, ligue em brave://flags a opção File System Access API).',
     continueText: (name: string) => `O navegador pede um clique para ler a pasta ${name} de novo.`,
@@ -168,13 +167,12 @@ export const logsMsg = defineMessages(
     webChooseFolder: 'Choose the Logs folder',
     webDropFolderText: () => (
       <>
-        Choose the <code>World of Warcraft\_retail_\Logs</code> folder, or drag it onto this page: the logs show up here with each night's bosses, and the site
+        Drag the <code>World of Warcraft\_retail_\Logs</code> folder from Explorer onto this page: the logs show up here with each night's bosses, and the site
         follows the raid while the tab is open.
       </>
     ),
     webDropFolderTarget: 'Drop the Logs folder anywhere on the page',
-    webDropFolderNote: "In this browser the folder lasts until the page reloads. To follow the raid live, drag the folder: the one chosen with the button doesn't see the log grow. The site only reads the folder; no log leaves your PC.",
-    followNeedsDrag: "To follow the raid live in this browser, drag the Logs folder onto the page (the one chosen with the button doesn't see the log grow).",
+    webDropFolderNote: 'In this browser the folder lasts until the page reloads; then drag it again. The site only reads the folder; no log leaves your PC.',
     webFolderPrivacy: 'The site only reads the folder; no log leaves your PC.',
     webFolderUnsupported: "In Chrome and Edge you can choose the Logs folder once and follow the raid live. This browser doesn't allow picking folders (in Brave, turn on File System Access API in brave://flags).",
     continueText: (name: string) => `The browser needs a click to read the ${name} folder again.`,

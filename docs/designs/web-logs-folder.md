@@ -125,12 +125,12 @@ uma linha a cada 5 s:
 | Arquivo arrastado sozinho | Tamanho congelado no momento do arrasto |
 | `<input webkitdirectory>` (Procurar) | Tamanho congelado; não vê arquivos novos |
 
-- No Firefox, Nova análise e o cartão das Configurações mostram o botão **Escolher a pasta Logs** e
-  o alvo "Solte a pasta Logs em qualquer lugar da página". Soltar uma pasta em qualquer lugar do site
-  a usa; soltar um log continua abrindo o log.
-- O botão (pedido do desenvolvedor: "deveria ter o botão onde o usuario escolhe a pasta tambem") usa
-  o `<input webkitdirectory>`: dá a lista e a análise das noites, mas é a cópia do momento. Com a
-  pasta do botão, o ao vivo não liga e a tela pede a pasta arrastada (`snapshot` no `LogsScan`).
+- No Firefox, Nova análise e o cartão das Configurações trocam o botão de escolher por "Arraste a
+  pasta Logs para esta página". Soltar uma pasta em qualquer lugar do site a usa; soltar um log
+  continua abrindo o log.
+- Sem botão de escolher no Firefox: o `<input webkitdirectory>` foi feito e tirado. Ele dá a lista,
+  mas não o ao vivo, e dois jeitos com resultados diferentes confundem. Decisão do desenvolvedor:
+  "vamos deixar apenas o arrastar mesmo".
 - `folder.ts` ganha uma segunda origem: a pasta arrastada, só na memória da aba, adaptada à mesma
   interface do handle (`values()`, `getFile()`), relendo as entradas a cada chamada. Lista, peek,
   reabrir e ao vivo não mudam.
@@ -178,3 +178,15 @@ uma linha a cada 5 s:
   `scripts/simulate-live.mjs` escrevendo pulls num log novo, ver cada pull analisado no site.
 - Firefox: arrastar a pasta Logs real, ver a lista e, com o `simulate-live.mjs`, cada pull analisado;
   soltar um log sozinho continua abrindo o log.
+
+## Na implementação
+
+- O ao vivo começa com a análise inicial do log em segundo plano: o primeiro status é `analyzing`,
+  depois `watching`.
+- No site o ao vivo só atualiza a tela: `onLiveReport` do `App` não chama o Discord, o resumo da noite
+  nem a publicação para a guilda fora do app.
+- As Configurações do site também têm o cartão Pasta de logs do WoW (o desenvolvedor procurou a
+  escolha ali): o mesmo seletor da Nova análise no Chrome/Edge e o alvo do arrasto no Firefox.
+- No Brave a API de pastas vem desligada (`brave://flags`): ele cai no arrasto, como o Firefox.
+- O código do site entra no app só por `import()` atrás de `VITE_TARGET === 'web'`: o build do app
+  não leva o WASM.
