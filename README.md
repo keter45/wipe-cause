@@ -104,10 +104,10 @@ In **Live** mode, see the analysis between pulls and automatically send the wipe
 **[Download for Windows](https://github.com/keter45/wipe-cause/releases/latest/download/WipeCause_x64-setup.exe)** or **[open in your browser](https://keter45.github.io/wipe-cause/)**.
 
 1. In WoW, enable **Advanced Combat Logging** under *Options → Network* and type `/combatlog` before raiding.
-2. Open your log in Wipe Cause. The desktop app usually finds the WoW logs folder automatically; in the browser, drop `WoWCombatLog.txt` onto the page.
+2. Open your log in Wipe Cause. The desktop app usually finds the WoW logs folder automatically; in the browser, choose the `Logs` folder (in Firefox, drag the folder onto the page) or drop `WoWCombatLog.txt`.
 3. Pick a night, a boss and a pull. Connect Warcraft Logs to bring in your guild's reports.
 
-The desktop app adds live monitoring, Warcraft Recorder videos, automatic Discord posts and automatic updates. **The browser runs the same analysis locally**, with no install.
+The desktop app adds Warcraft Recorder videos, automatic Discord posts, live monitoring with the window closed and automatic updates. **The browser runs the same analysis locally**, with no install, and follows the raid while the tab is open.
 
 **For the guild to see it without the log:** with a night open, the **Guild** button at the top publishes the analysis and replays to the site (Warcraft Logs login). Guild members open it from the guild link, in *Settings → Guild*, with no install and no login. With live mode on, each pull goes to the site on its own.
 

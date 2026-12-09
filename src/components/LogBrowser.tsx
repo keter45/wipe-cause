@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CloudDownload, FileText, FolderOpen, FolderSearch, HardDrive, LoaderCircle, Play, RefreshCw, Users, X } from 'lucide-react';
-import { hasBackend, inWeb, logsDetectDir, logsList, logsPeek, logsSetDir, pickFolder, sameLog, type HistoryEntry, type LogPeek, type LogsScan } from '../lib/api';
+import { CloudDownload, FileText, FolderOpen, FolderSearch, HardDrive, LoaderCircle, Play, Radio, RefreshCw, Users, X } from 'lucide-react';
+import { allowLogFolder, chooseLogFolder, hasBackend, inWeb, LOG_FOLDER_EVENT, logFolderPick, logFolderSupported, logsDetectDir, logsList, logsPeek, logsSetDir, pickFolder, sameLog, type HistoryEntry, type LogPeek, type LogsScan } from '../lib/api';
 import { useSetup } from '../lib/setup';
 import { fetchGuildReports, groupNights, saveGuildId, savedGuildId, type GuildNight } from '../lib/guildNights';
 import { buildNights, completePath, downloadMinutes, pendingLogs, type Night } from '../lib/nights';
@@ -18,6 +18,8 @@ interface Props {
   onAnalyzeAll: (paths: string[]) => void;
   /** escolher um arquivo avulso, fora da pasta */
   onOpenFile: () => void;
+  /** site com a pasta de logs: ligar o ao vivo daqui ("Acompanhar a raid") */
+  live?: { active: boolean; onStart: () => void };
 }
 
 const DIFF_SHORT: Record<number, string> = { 14: 'N', 15: 'H', 16: 'M', 17: 'LFR', 1: 'N', 2: 'H', 23: 'M', 8: 'M+' };
@@ -28,7 +30,7 @@ const DIFF_NAME: Record<number, string> = { 14: 'Normal', 15: 'Heroic', 16: 'Myt
  * por noite. O log do PC é o padrão (rápido e de graça); o que só existe no Warcraft Logs fica
  * marcado e baixar é escolha do usuário.
  */
-export function LogBrowser({ history, busy, onAnalyze, onAnalyzeAll, onOpenFile }: Props) {
+export function LogBrowser({ history, busy, onAnalyze, onAnalyzeAll, onOpenFile, live }: Props) {
   const t = useMessages(logsMsg);
   const [scan, setScan] = useState<LogsScan | null>(null);
   const [peeks, setPeeks] = useState<Map<string, LogPeek | 'error'>>(new Map());
@@ -49,6 +51,15 @@ export function LogBrowser({ history, busy, onAnalyze, onAnalyzeAll, onOpenFile 
     logsList()
       .then(setScan)
       .catch((e) => setError(String(e)));
+  }, []);
+  // site: pasta escolhida ou arrastada em outra tela (Configurações, qualquer lugar da página)
+  useEffect(() => {
+    const changed = () => {
+      setPeeks(new Map());
+      refresh();
+    };
+    window.addEventListener(LOG_FOLDER_EVENT, changed);
+    return () => window.removeEventListener(LOG_FOLDER_EVENT, changed);
   }, []);
 
   // lê os encontros dos logs que ainda não estão no índice, um de cada vez (do mais novo)
@@ -92,12 +103,23 @@ export function LogBrowser({ history, busy, onAnalyze, onAnalyzeAll, onOpenFile 
 
   async function chooseFolder() {
     if (!hasBackend) return setError(t.browserNoFolders);
-    const dir = await pickFolder(t.pickTitle);
-    if (!dir) return;
-    await logsSetDir(dir);
+    if (inWeb) {
+      // site (Chrome/Edge): o seletor de pasta do navegador; o acesso fica guardado
+      const name = await chooseLogFolder().catch((e) => setError(String(e)));
+      if (!name) return;
+    } else {
+      const dir = await pickFolder(t.pickTitle);
+      if (!dir) return;
+      await logsSetDir(dir);
+    }
     setPeeks(new Map());
     refresh();
     setup.reload();
+  }
+
+  /** Site: o navegador quer um clique para liberar a pasta guardada de novo. */
+  async function continueFolder() {
+    if (await allowLogFolder().catch(() => false)) refresh();
   }
 
   async function useDetected() {
@@ -162,7 +184,12 @@ export function LogBrowser({ history, busy, onAnalyze, onAnalyzeAll, onOpenFile 
               <FolderSearch size={14} strokeWidth={1.5} aria-hidden /> {t.detect}
             </button>
           )}
-          {!inWeb && (
+          {live && !live.active && files.length > 0 && (
+            <button className="btn sm" onClick={live.onStart} title={t.followRaidTitle}>
+              <Radio size={14} strokeWidth={1.5} aria-hidden /> {t.followRaid}
+            </button>
+          )}
+          {(!inWeb || (logFolderPick && scan?.dir)) && (
             <button className="btn ghost sm" onClick={chooseFolder}>
               <FolderOpen size={14} strokeWidth={1.5} aria-hidden /> {scan?.dir ? t.changeFolder : t.chooseFolder}
             </button>
@@ -181,7 +208,8 @@ export function LogBrowser({ history, busy, onAnalyze, onAnalyzeAll, onOpenFile 
       {error && <div className="error">{t.error(error)}</div>}
       {guild.error && <div className="error">Warcraft Logs: {guild.error}</div>}
       {scan?.warning && <p className="logs-warning small">{scan.warning}</p>}
-      {scan && !scan.dir && (inWeb ? <WebOpenFile onOpen={onOpenFile} /> : <NoFolder onChoose={chooseFolder} />)}
+      {scan?.access === 'prompt' && <ContinueFolder name={scan.dir ?? ''} onContinue={continueFolder} />}
+      {scan && !scan.dir && (inWeb ? <WebOpenFile onOpen={onOpenFile} onChooseFolder={logFolderPick ? chooseFolder : undefined} dropFolder={!logFolderPick && logFolderSupported} /> : <NoFolder onChoose={chooseFolder} />)}
 
       {groups.pug > 0 && (
         <div className="logs-filter-row">
@@ -348,8 +376,42 @@ function NoFolder({ onChoose }: { onChoose: () => void }) {
 }
 
 /** Site: sem pasta, o log é escolhido (ou arrastado) a cada análise. */
-function WebOpenFile({ onOpen }: { onOpen: () => void }) {
+function WebOpenFile({ onOpen, onChooseFolder, dropFolder }: { onOpen: () => void; onChooseFolder?: () => void; dropFolder?: boolean }) {
   const t = useMessages(logsMsg);
+  // Firefox: sem seletor de pasta; a pasta Logs arrastada para a página vale enquanto a aba fica aberta
+  if (dropFolder) {
+    return (
+      <div className="panel logs-setup">
+        <p>{t.webDropFolderText()}</p>
+        <div className="logs-drop-folder" aria-hidden>
+          <FolderOpen size={20} strokeWidth={1.5} /> {t.webDropFolderTarget}
+        </div>
+        <div className="logs-setup-actions">
+          <button className="btn ghost" onClick={onOpen}>
+            <FileText size={16} strokeWidth={2} aria-hidden /> {t.webOpenButton}
+          </button>
+        </div>
+        <p className="muted small">{t.webDropFolderNote}</p>
+      </div>
+    );
+  }
+  // Chrome/Edge: a pasta Logs uma vez (a lista volta sozinha); o arquivo avulso fica como alternativa
+  if (onChooseFolder) {
+    return (
+      <div className="panel logs-setup">
+        <p>{t.webFolderText()}</p>
+        <div className="logs-setup-actions">
+          <button className="btn primary" onClick={onChooseFolder}>
+            <FolderOpen size={16} strokeWidth={2} aria-hidden /> {t.webChooseFolder}
+          </button>
+          <button className="btn ghost" onClick={onOpen}>
+            <FileText size={16} strokeWidth={2} aria-hidden /> {t.webOpenButton}
+          </button>
+        </div>
+        <p className="muted small">{t.webFolderPrivacy}</p>
+      </div>
+    );
+  }
   return (
     <div className="panel logs-setup">
       <p>{t.webOpenText()}</p>
@@ -357,6 +419,20 @@ function WebOpenFile({ onOpen }: { onOpen: () => void }) {
         <FileText size={16} strokeWidth={2} aria-hidden /> {t.webOpenButton}
       </button>
       <p className="muted small">{t.webDrop}</p>
+      <p className="muted small">{t.webFolderUnsupported}</p>
+    </div>
+  );
+}
+
+/** Site: a pasta guardada precisa de um clique para o navegador liberar a leitura de novo. */
+function ContinueFolder({ name, onContinue }: { name: string; onContinue: () => void }) {
+  const t = useMessages(logsMsg);
+  return (
+    <div className="panel logs-setup">
+      <p>{t.continueText(name)}</p>
+      <button className="btn primary" onClick={onContinue}>
+        <FolderOpen size={16} strokeWidth={2} aria-hidden /> {t.continueFolder}
+      </button>
     </div>
   );
 }

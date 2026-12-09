@@ -1,13 +1,14 @@
 // Modo ao vivo na UI: liga/desliga o acompanhamento e avisa quais pulls são novos.
 //
-// Duas fontes: o log do WoW neste PC (o backend acompanha o arquivo; é o mais rápido) ou,
+// Duas fontes: o log do WoW neste PC (o backend acompanha o arquivo; é o mais rápido; no site, o
+// da pasta de logs escolhida no Chrome/Edge, src/web/live.ts) ou,
 // sem log recente aqui e com a conta do Warcraft Logs, o report ao vivo da guilda: a cada
 // minuto o app procura a noite ao vivo da guilda e reanalisa quando entra um pull novo (os
 // pulls já baixados ficam em cache, só o novo é baixado).
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LogReport, Pull } from '../types';
-import { analyzeLog, liveStart, liveStatus, liveStop, logsList, onLiveReport, onLiveStatus, type LiveStatus, inDesktop } from './api';
+import { analyzeLog, liveStart, liveStatus, liveStop, logsList, onLiveReport, onLiveStatus, type LiveStatus, inDesktop, inWeb, canEdit } from './api';
 import { fetchGuildReports, groupNights, uniquePulls, LIVE_MS } from './guildNights';
 import type { WclGuild } from './wclApi';
 import { messagesOf } from '../i18n';
@@ -41,7 +42,7 @@ export function useLive(onReport: (r: LogReport, newPulls: Pull[]) => void, guil
   }, []);
 
   useEffect(() => {
-    if (!inDesktop) return;
+    if (!inDesktop && !(inWeb && canEdit)) return;
     liveStatus().then(setStatus).catch(() => {});
     const offStatus = onLiveStatus((s) => {
       if (!wcl.current) setStatus(s);

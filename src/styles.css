@@ -2089,6 +2089,24 @@ ul.plain {
   margin: 0;
   line-height: 1.5;
 }
+.logs-setup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+/* Firefox: a pasta Logs entra arrastada; o alvo mostra onde soltar (a página inteira aceita) */
+.logs-drop-folder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 20px;
+  margin: 4px 0 12px;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  color: var(--muted);
+  font-weight: 600;
+}
 .log-list {
   display: flex;
   flex-direction: column;

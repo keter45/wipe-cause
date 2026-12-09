@@ -100,6 +100,15 @@ pub fn analyze_file(name: &str, size: f64, read: Function, progress: Function, d
     with_summary(&report)
 }
 
+/// Os encontros de um log (bosses, pulls, kills, players), sem analisar: a lista da Nova análise
+/// com a pasta de logs do site. O mesmo `peek` do índice de logs do app.
+#[wasm_bindgen(js_name = peekFile)]
+pub fn peek_file(size: f64, read: Function) -> Result<String, JsError> {
+    let file = JsFile { read, size: size as u64, pos: 0 };
+    let peek = wipe_core::peek::peek_reader(BufReader::with_capacity(1 << 20, file)).map_err(err)?;
+    serde_json::to_string(&peek).map_err(err)
+}
+
 /// Replay completo de um pull (relê só ele, a partir de `offset`).
 #[wasm_bindgen(js_name = fightReplay)]
 pub fn fight_replay(name: &str, size: f64, read: Function, offset: f64, tunings: &str) -> Result<String, JsError> {

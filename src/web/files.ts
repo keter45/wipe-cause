@@ -10,6 +10,7 @@
 import { messagesOf } from '../i18n';
 import { webMsg } from './web.i18n';
 import { idbDel, idbGet, idbKeys, idbSet } from './store';
+import { folderFile, folderLogNames } from './folder';
 
 /** O que o Chrome/Edge têm e o lib.dom do TypeScript ainda não descreve. */
 interface PermissionedHandle extends FileSystemFileHandle {
@@ -41,18 +42,23 @@ export const openedFile = (path: string) => opened.get(path) ?? null;
 /** Logs que dá para reler: abertos nesta página ou com o acesso guardado. */
 export async function reopenableLogs(): Promise<Set<string>> {
   const saved = await idbKeys(HANDLE).catch(() => [] as string[]);
-  return new Set([...opened.keys(), ...saved.map((k) => k.slice(HANDLE.length))]);
+  const folder = await folderLogNames().catch(() => [] as string[]);
+  return new Set([...opened.keys(), ...saved.map((k) => k.slice(HANDLE.length)), ...folder]);
 }
 
 /** Esquece o acesso guardado a um log (a análise dele saiu do histórico). */
 export const forgetFile = (path: string) => idbDel(handleKey(path)).catch(() => {});
 
 /**
- * O log para reler: o aberto nesta página ou, pelo acesso guardado, o arquivo do PC. `null` =
+ * O log para reler: o da pasta de logs escolhida, o aberto nesta página ou, pelo acesso guardado,
+ * o arquivo do PC. `null` =
  * não há como (Firefox/Safari, arquivo apagado ou trocado, permissão negada): abrir de novo.
  * Sem um clique recente na página o navegador não pede a permissão: aí avisa para clicar.
  */
 export async function reopenFile(path: string): Promise<File | null> {
+  // na pasta de logs escolhida: lido agora (o log da raid em andamento cresce a cada pull)
+  const inFolder = await folderFile(path).catch(() => null);
+  if (inFolder) return inFolder;
   const mem = opened.get(path);
   if (mem) return mem;
   const saved = await idbGet<Saved>(handleKey(path)).catch(() => undefined);

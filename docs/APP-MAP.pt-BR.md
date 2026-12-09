@@ -121,11 +121,11 @@ Acima da lista, o bloco `Intro` traz o título, o texto de entrada (no site, uma
 | Abrir arquivo | Escolhe um combat log fora da lista | Inicia o mesmo fluxo de análise |
 | Colar report externo | Recebe um link/código WCL, inclusive fora da guilda | Analisa conforme a disponibilidade da conexão |
 
-No site, o usuário escolhe ou arrasta um `.txt`; não há varredura automática da pasta do WoW. A integração WCL acrescenta as noites remotas. Durante a análise, `App` mostra progresso, inclusive a posição no lote; falhas aparecem como mensagem e não transformam automaticamente o resultado em sucesso.
+No site, a pasta `Logs` do WoW entra de dois jeitos ([design](designs/web-logs-folder.md), [folder.ts](../src/web/folder.ts)): no Chrome e no Edge, o botão **Escolher a pasta Logs** (File System Access API), com o acesso guardado no IndexedDB para as próximas visitas (sem a permissão permanente do navegador, o painel **Continuar com a pasta** pede um clique); no Firefox, a pasta arrastada para qualquer lugar da página, que vale até recarregar. Com a pasta, a lista é a mesma do app: os bosses de cada log vêm de `peekFile` (o `peek.rs` no WASM) e ficam guardados até o arquivo mudar. Sem a pasta, o cartão abre ou recebe um `.txt` arrastado, como antes. A integração WCL acrescenta as noites remotas. Durante a análise, `App` mostra progresso, inclusive a posição no lote; falhas aparecem como mensagem e não transformam automaticamente o resultado em sucesso.
 
 **Conexão principal:** a normalização de noites e fontes evita que “log local” e “report remoto” precisem ser dois caminhos de navegação independentes.
 
-Fontes: [LogBrowser](../src/components/LogBrowser.tsx), [guildNights](../src/lib/guildNights.ts), [nights](../src/lib/nights.ts), [web/files](../src/web/files.ts).
+Fontes: [LogBrowser](../src/components/LogBrowser.tsx), [guildNights](../src/lib/guildNights.ts), [nights](../src/lib/nights.ts), [web/files](../src/web/files.ts), [web/folder](../src/web/folder.ts).
 
 ### 3.3 Noites salvas e barra lateral
 
@@ -408,6 +408,8 @@ Fontes: [ShareMenu](../src/components/share/ShareMenu.tsx), [sharePosts](../src/
 
 No desktop, o ao vivo pode seguir o arquivo local ou o report ao vivo da guilda. O log local recente tem preferência; sem ele e com guilda conectada, o app consulta o WCL e reanalisa quando aparecem pulls novos. A primeira leitura estabelece a base: os pulls antigos não são tratados como novos.
 
+No site, com a pasta de logs (Chrome, Edge ou Firefox com a pasta arrastada), o ao vivo segue o `WoWCombatLog` mais novo da pasta enquanto a aba fica aberta ([web/live](../src/web/live.ts)): a cada 3 s lê só o trecho novo, e no `ENCOUNTER_END` espera 2 s e reanalisa o log inteiro, como o `live.rs`. No site o ao vivo só atualiza a tela: o envio ao Discord, o resumo da noite e a publicação para a guilda a cada pull ficam no app.
+
 ```mermaid
 sequenceDiagram
     participant Fonte as Log local / Warcraft Logs
@@ -451,7 +453,7 @@ A tela tem quatro grupos (mais Experimentais, no desktop, depois de destravado):
 | Sobre | Versão, atualizações e diretório de regras quando disponível; 7 toques na versão destravam os recursos experimentais | Manutenção desktop, regras do usuário e grupo Experimentais |
 | Experimentais → Link de visualização | Só no desktop e só depois de destravar (opção `experimental` do `settings.json`): liga e desliga o link, mostra o endereço para copiar e desliga os recursos experimentais | Link de visualização (3.24) |
 
-No site não aparecem o cartão Pasta de logs do WoW, a linha Ao vivo quando o WoW abrir e o cartão Vídeos do Warcraft Recorder. No desenvolvimento sem backend, a linha Ao vivo quando o WoW abrir e os cartões Warcraft Logs, Guilda, Discord e IA mostram que só existem no app instalado.
+No site, o cartão Pasta de logs do WoW escolhe a pasta pelo seletor (Chrome, Edge) ou mostra onde soltar a pasta arrastada (Firefox), a mesma da Nova análise; não aparecem a linha Ao vivo quando o WoW abrir e o cartão Vídeos do Warcraft Recorder. No desenvolvimento sem backend, a linha Ao vivo quando o WoW abrir e os cartões Warcraft Logs, Guilda, Discord e IA mostram que só existem no app instalado.
 
 O idioma pode seguir o sistema ou ser escolhido entre português e inglês. A troca remonta as telas para atualizar textos construídos em memória, preservando o relatório aberto; o backend também recebe a escolha.
 
@@ -594,6 +596,7 @@ O corte por N mortes é aplicado a wipes; kills preservam a luta completa. O rep
 | Conversas com IA | Memória da sessão por pull | Memória da sessão por pull |
 | Noites publicadas para a guilda | D1 (`guilds`, `nights`) e R2/KV do site no Cloudflare; a sessão da API no localStorage `wipe-cause:guild-session` e o envio sozinho no ao vivo em `wipe-cause:guild-auto-live` (`0` = desligado) | O mesmo; no visitante, a chave do link no sessionStorage `wipe-cause:guild-key` e as compactas no IndexedDB, em `guild-trend:<guilda>:<noite>:<publishedAt>` |
 | Arquivo aberto para reanálise/replay | Caminho do arquivo original | Objeto `File` em memória enquanto a página está aberta; no Chrome e no Edge, também o acesso ao arquivo (`FileSystemFileHandle`) no IndexedDB, em `log-handle:<nome>`, para o replay e o Reanalisar depois de recarregar |
+| Pasta de logs do site | Pasta configurada ou detectada | Chrome/Edge: o acesso à pasta (`FileSystemDirectoryHandle`) no IndexedDB, em `log-folder`; Firefox: a pasta arrastada só na memória da aba. Os bosses de cada log em `log-peek:<nome>` (tamanho, data e peek) |
 | Dados só do site | Não se aplica | localStorage com o prefixo `wipe-cause:web:` (configurações dos módulos web e `wcl-events-used`, a última vez que cada report do WCL foi usado, para apagar os eventos dos mais antigos) |
 
 O desktop tem armazenamento próprio de credenciais para integrações, separado de diversas preferências de UI. No site, integrações como IA e Discord guardam configurações/chaves em localStorage; não se deve atribuir a elas as garantias do cofre do sistema. O Discord do site começa com os envios de wipe, kill, resumo da noite e clipe ligados, mas, sem ao vivo no navegador, só o envio manual pelo Compartilhar acontece. Detalhes de cada integração estão nos respectivos módulos, não numa política única de armazenamento.
@@ -673,7 +676,7 @@ Não foram concluídos login externo, envio ao Discord, chamadas a provedor real
 
 1. **Evolução Solo com histórico de amostra:** ao abrir `?demoTrends=history` no desenvolvimento, aguardar a evolução Guilda e trocar para Solo com um personagem previamente escolhido, apareceu o ErrorBoundary “Algo deu errado na sua evolução” com `Cannot read properties of undefined (reading 'filter')`. O stack aponta para `myMechanicFailures`, em [solo.ts](../src/lib/solo.ts), ao filtrar os eventos de uma mecânica, chamado por `losses → soloPull → soloEvolution`. O restante do app continuou acessível. Na conferência da `0.42.0`, a origem apareceu no código: a versão compacta do histórico, que alimenta a Evolução, tira `events` das mecânicas ([history.rs](../src-tauri/src/history.rs) e [web/history](../src/web/history.ts)), e `myMechanicFailures` lê `m.events` sem proteção. A amostra usa o mesmo formato compacto, então um histórico real em que o personagem falhou numa mecânica pessoal avaliada tinha a mesma falha, no desktop e no site. **Corrigido:** `myMechanicFailures` aceita a mecânica sem `events` e usa o primeiro instante do player (teste em [solo.test.ts](../src/lib/solo.test.ts)).
 2. **Replay sem origem:** o relatório WCL de amostra sem `fight`/origem suficiente exibiu a orientação de reabrir o log para obter replay completo. O replay curto da morte funcionou. A amostra específica não determina a capacidade atual do backend WCL, que implementa carregamento por report/fight.
-3. **Discord no site:** o formulário compartilhado exibe opções de envio automático, mas o backend web não implementa ao vivo. O envio manual e a configuração existem; os checkboxes não habilitam monitoramento automático no navegador.
+3. **Discord no site:** o formulário compartilhado exibe opções de envio automático. O site tem ao vivo com a pasta de logs, mas ele só atualiza a tela: os checkboxes não enviam nada sozinhos no navegador. O envio manual e a configuração existem.
 4. **Indicadores no desenvolvimento:** sem backend, pasta detectada e IA “demo” são por padrão os dados de exemplo de `setup.ts` (com `?demoAiSetup=1`, o exemplo fica sem provedor de IA); não comprovam configuração real do usuário.
 
 Esses pontos são registros da inspeção; o item 1 foi corrigido depois, no [PR #73](https://github.com/keter45/wipe-cause/pull/73) (commit `d3636c6`).

@@ -241,6 +241,43 @@ export interface LogsScan {
   source: 'settings' | 'detected' | 'none';
   files: LogFile[];
   warning: string | null;
+  /** site: a pasta está guardada, mas o navegador quer um clique para liberar a leitura de novo */
+  access?: 'prompt';
+}
+
+/** Site no Chrome/Edge: o seletor de pasta do navegador (File System Access API), guardado entre visitas. */
+export const logFolderPick = inWeb && typeof window !== 'undefined' && 'showDirectoryPicker' in window;
+
+/** Site: a pasta de logs funciona, pelo seletor ou arrastada para a página (Firefox). */
+export const logFolderSupported = logFolderPick || (inWeb && typeof DataTransferItem !== 'undefined' && 'webkitGetAsEntry' in DataTransferItem.prototype);
+
+/** Evento da janela quando a pasta de logs do site muda: as telas recarregam a lista. */
+export const LOG_FOLDER_EVENT = 'wipe-log-folder';
+
+/**
+ * Site: a pasta arrastada para a página, se o que veio é uma pasta. Chamar dentro do evento `drop`,
+ * antes de qualquer `await` (depois o navegador esvazia o `dataTransfer`). Devolve o nome; null =
+ * não é pasta.
+ */
+export function rememberDroppedFolder(e: DragEvent): Promise<string> | null {
+  if (import.meta.env.VITE_TARGET !== 'web') return null;
+  const entry = [...(e.dataTransfer?.items ?? [])]
+    .map((i) => (i.kind === 'file' ? (i.webkitGetAsEntry?.() ?? null) : null))
+    .find((x) => x?.isDirectory);
+  if (!entry) return null;
+  return import('../web/folder').then((m) => m.setDroppedFolder(entry as unknown as Parameters<typeof m.setDroppedFolder>[0]));
+}
+
+/** Site: o seletor de pasta do navegador. Devolve o nome da pasta; null = cancelou. */
+export async function chooseLogFolder(): Promise<string | null> {
+  if (import.meta.env.VITE_TARGET !== 'web') return null;
+  return (await import('../web/folder')).chooseFolder();
+}
+
+/** Site: pede de novo a leitura da pasta guardada (precisa de um clique). */
+export async function allowLogFolder(): Promise<boolean> {
+  if (import.meta.env.VITE_TARGET !== 'web') return false;
+  return (await import('../web/folder')).allowFolder();
 }
 
 /** Dev no navegador: `?demoLogs=1` mostra uma pasta de exemplo (só visual). */

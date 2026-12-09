@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Bot, Check, ChevronDown, Circle, CircleAlert, Eye, FolderOpen, Gamepad2, Languages, MessageSquare, Power, RefreshCw, Skull, Trophy, Users, Video, type LucideIcon } from 'lucide-react';
 import type { LogReport } from '../../types';
-import { experimentalGet, experimentalSet, hasBackend, logsDetectDir, logsGetDir, logsList, logsSetDir, migrateWcrDir, revealInExplorer, rulesDir, wcrDetectDir, wcrGetDir, wcrSetDir, wcrVideos, inDesktop, inWeb } from '../../lib/api';
+import { experimentalGet, experimentalSet, hasBackend, logsDetectDir, logsGetDir, logsList, logsSetDir, migrateWcrDir, revealInExplorer, rulesDir, wcrDetectDir, wcrGetDir, wcrSetDir, wcrVideos, inDesktop, inWeb, logFolderSupported } from '../../lib/api';
+import { useWebFolder, WebFolderForm } from './WebFolderForm';
 import { PRESETS } from '../../lib/ai';
 import { savedDeathCutoff, saveDeathCutoff } from '../../lib/cutoff';
 import { missingRequired, optionalDone, useSetup, type SettingsSection } from '../../lib/setup';
@@ -100,6 +101,7 @@ export function SettingsView({ focus, report, appVersion, updateState, onCheckUp
   }, [logsMissing]);
 
   const [cutoff, setCutoff] = useState(savedDeathCutoff);
+  const webFolder = useWebFolder();
   const ts = useMessages(shareFormMsg);
   const tg = useMessages(guildMsg);
   const [guildNights, setGuildNights] = useState<number | null>(null);
@@ -206,6 +208,7 @@ export function SettingsView({ focus, report, appVersion, updateState, onCheckUp
             !status ? '…' : logsMissing ? t.logs.missing : status.logsSource === 'detected' ? t.logs.detected : t.logs.configured,
             <FolderForm api={LOGS_API} pickTitle={t.logs.pickTitle} placeholder="C:\Program Files (x86)\World of Warcraft\_retail_\Logs" detectedLabel={t.logs.detectedLabel} onSaved={reload} />,
           )}
+          {inWeb && logFolderSupported && card('logs', FolderOpen, t.logs.title, t.logs.descWeb, webFolder.tone, webFolder.label, <WebFolderForm folder={webFolder} />)}
           {card(
             'game',
             Gamepad2,
