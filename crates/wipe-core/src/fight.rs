@@ -442,7 +442,7 @@ impl FightCapture {
             .filter(|(guid, e)| top > 0 && e.1 as f64 >= top as f64 * BOSS_MIN_HP_SHARE || crate::analysis::npc_id(guid).is_some_and(|n| add_npcs.contains(&n)))
             .map(|(guid, (name, max_hp, hp))| FightBoss { guid, name, max_hp, hp })
             .partition(|b| top > 0 && b.max_hp as f64 >= top as f64 * BOSS_MIN_HP_SHARE);
-        bosses.sort_by(|a, b| b.max_hp.cmp(&a.max_hp).then(a.name.cmp(&b.name)));
+        bosses.sort_by(|a, b| b.max_hp.cmp(&a.max_hp).then(a.name.cmp(&b.name)).then(a.guid.cmp(&b.guid)));
         bosses.truncate(MAX_BOSSES);
         adds.sort_by_key(|a| a.hp.first().map_or(0, |h| h.0));
         let mut done: Vec<(u32, u16, u16, i64)> = self.done.into_iter().map(|((s, p, t), v)| (s, p, t, v)).collect();

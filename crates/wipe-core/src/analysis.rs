@@ -281,7 +281,7 @@ fn by_target(m: &HashMap<String, Vec<i64>>, analyzed_ms: i64) -> Vec<TargetDamag
             (!per_sec.is_empty()).then(|| TargetDamage { target: target.clone(), per_sec })
         })
         .collect();
-    v.sort_by_key(|t| std::cmp::Reverse(t.per_sec.iter().sum::<i64>()));
+    v.sort_by(|a, b| b.per_sec.iter().sum::<i64>().cmp(&a.per_sec.iter().sum::<i64>()).then(a.target.cmp(&b.target)));
     v
 }
 
@@ -2091,7 +2091,7 @@ impl PullBuilder {
                 hp_pct_at_cutoff: self.hp_at_cutoff.get(guid).copied(),
             })
             .collect();
-        bosses.sort_by(|a, b| b.max_hp.cmp(&a.max_hp).then(a.name.cmp(&b.name)));
+        bosses.sort_by(|a, b| b.max_hp.cmp(&a.max_hp).then(a.name.cmp(&b.name)).then(a.guid.cmp(&b.guid)));
         bosses.truncate(5);
         let phase_hp_pct = if success { self.phase_hp(duration_ms).map(|_| 0.0) } else { self.phase_hp(duration_ms) };
         let phase_hp_pct_at_cutoff = self.phase_hp_at_cutoff;
@@ -2136,7 +2136,7 @@ impl PullBuilder {
                     hits: *hits,
                 })
                 .collect();
-            taken.sort_by_key(|a| std::cmp::Reverse(a.amount));
+            taken.sort_by(|a, b| b.amount.cmp(&a.amount).then(a.spell_id.cmp(&b.spell_id)).then(a.source.cmp(&b.source)));
             taken.truncate(15);
             let mut defensives_used: Vec<SpellUse> =
                 p.defensive_casts.iter().chain(p.externals_received.iter()).filter(|u| before_cut(u.t)).cloned().collect();
@@ -2189,7 +2189,7 @@ impl PullBuilder {
                 },
             });
         }
-        players.sort_by_key(|a| std::cmp::Reverse(a.damage_done));
+        players.sort_by(|a, b| b.damage_done.cmp(&a.damage_done).then(a.guid.cmp(&b.guid)));
 
         let mut pending = self.deaths;
         for d in &mut pending {
@@ -2442,7 +2442,7 @@ impl PullBuilder {
                 }
             })
             .collect();
-        enemy_spells.sort_by(|a, b| b.damage_to_players.cmp(&a.damage_to_players).then(b.casts.cmp(&a.casts)));
+        enemy_spells.sort_by(|a, b| b.damage_to_players.cmp(&a.damage_to_players).then(b.casts.cmp(&a.casts)).then(a.spell_id.cmp(&b.spell_id)));
 
         FinishedPull {
             pull: Pull {
