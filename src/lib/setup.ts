@@ -3,7 +3,7 @@
 // contexto, então salvar numa tela atualiza os indicadores das outras.
 
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { discordGetConfig, hasBackend, inWeb, logsDetectDir, logsGetDir, wcrDetectDir, wcrGetDir, startupGet, wcrCloudGetConfig, type DiscordConfig, type WcrCloudConfig } from './api';
+import { discordGetConfig, hasBackend, inWeb, LOG_FOLDER_EVENT, logsDetectDir, logsGetDir, wcrDetectDir, wcrGetDir, startupGet, wcrCloudGetConfig, type DiscordConfig, type WcrCloudConfig } from './api';
 import { aiGetConfig, type AiConfig } from './ai';
 import { wclGetConfig, type WclConfig } from './wclApi';
 
@@ -69,18 +69,28 @@ export function useSetupStatus() {
   useEffect(() => {
     reload();
   }, [reload]);
+  // site: pasta escolhida ou arrastada muda o essencial
+  useEffect(() => {
+    if (!inWeb) return;
+    const changed = () => void reload();
+    window.addEventListener(LOG_FOLDER_EVENT, changed);
+    return () => window.removeEventListener(LOG_FOLDER_EVENT, changed);
+  }, [reload]);
   return { status, reload };
 }
 
-/** O que falta para o app funcionar (sem isso não há logs para analisar). */
-/** No site não há pasta: o log é escolhido a cada análise. */
-export const missingRequired = (s: SetupStatus | null) => s != null && !inWeb && !s.logsDir;
+/**
+ * O que falta para o app funcionar (sem isso não há logs para analisar). No site o essencial é a
+ * pasta Logs e a conta do Warcraft Logs (docs/designs/web-first-run.md).
+ */
+export const missingRequired = (s: SetupStatus | null) => s != null && (inWeb ? !s.logsDir || !s.wcl?.user : !s.logsDir);
 
 /** Integrações opcionais prontas (para o resumo "2 de 4"). */
 export function optionalDone(s: SetupStatus | null): { done: number; total: number } {
   if (!s) return { done: 0, total: 4 };
   // vídeos do Warcraft Recorder: só no app
-  const flags = [!!s.wcl?.configured, ...(inWeb ? [] : [!!s.wcrDir]), !!s.discord?.webhook, !!s.ai];
+  // no site o Warcraft Logs é essencial, não opcional
+  const flags = [...(inWeb ? [] : [!!s.wcl?.configured, !!s.wcrDir]), !!s.discord?.webhook, !!s.ai];
   return { done: flags.filter(Boolean).length, total: flags.length };
 }
 

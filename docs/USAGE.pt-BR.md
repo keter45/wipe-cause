@@ -10,7 +10,7 @@
 
 ### Ou use online
 
-**[Abra o Wipe Cause no navegador](https://keter45.github.io/wipe-cause/)**, sem instalar: escolha a pasta `Logs` do WoW (no Firefox, arraste a pasta para a página), arraste um `WoWCombatLog-….txt` ou abra um report do Warcraft Logs. É a mesma análise do app, rodando dentro do seu navegador — o log não sai do seu PC. Com a pasta, a Nova análise lista as noites como no app, e **Acompanhar a raid** reanalisa cada pull enquanto a aba fica aberta. No Chrome e no Edge a pasta fica guardada para as próximas visitas; no Firefox, ela vale até recarregar a página. Os vídeos do Warcraft Recorder e o envio automático ao Discord a cada pull precisam do app.
+**[Abra o Wipe Cause no navegador](https://keter45.github.io/wipe-cause/)**, sem instalar: a Nova análise mostra o essencial em 3 passos (o combat log no jogo, a pasta `Logs` e a conta do Warcraft Logs). Escolha a pasta `Logs` do WoW (no Firefox, arraste a pasta para a página), arraste um `WoWCombatLog-….txt` ou abra um report do Warcraft Logs. É a mesma análise do app, rodando dentro do seu navegador — o log não sai do seu PC. Com a pasta, a Nova análise lista as noites como no app, e **Acompanhar a raid** reanalisa cada pull enquanto a aba fica aberta. No Chrome e no Edge a pasta fica guardada para as próximas visitas; no Firefox, ela vale até recarregar a página. Os vídeos do Warcraft Recorder e o envio automático ao Discord a cada pull precisam do app.
 
 > [!TIP]
 > Não tem servidor do Wipe Cause: tudo roda no seu PC. A conta do Warcraft Logs é opcional e só serve para ver os logs da guilda e completar o que o seu log não pegou.

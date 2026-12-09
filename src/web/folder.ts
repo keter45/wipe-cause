@@ -253,3 +253,22 @@ export async function folderLogNames(): Promise<string[]> {
   if (!dir) return [];
   return (await listLogs(dir).catch(() => [] as Listed[])).map((l) => l.entry.name);
 }
+
+/**
+ * O Advanced Combat Logging no log mais novo da pasta: a linha `COMBAT_LOG_VERSION` do começo do
+ * arquivo traz `ADVANCED_LOG_ENABLED,1` (a mesma regra do núcleo, `lib.rs`). Lê só 4 KB.
+ */
+export async function newestLogAcl(): Promise<'on' | 'off' | 'unknown'> {
+  const file = await newestLiveLog().catch(() => null);
+  if (!file) return 'unknown';
+  return advancedLogging(await file.slice(0, 4096).text());
+}
+
+/** `on`/`off` pela linha `COMBAT_LOG_VERSION`; sem a linha, `unknown`. */
+export function advancedLogging(head: string): 'on' | 'off' | 'unknown' {
+  const line = head.split('\n').find((l) => l.includes('COMBAT_LOG_VERSION'));
+  if (!line) return 'unknown';
+  const f = line.slice(line.indexOf('COMBAT_LOG_VERSION')).trim().split(',');
+  const i = f.indexOf('ADVANCED_LOG_ENABLED');
+  return i >= 0 && f[i + 1] === '1' ? 'on' : 'off';
+}

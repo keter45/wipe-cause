@@ -12,7 +12,7 @@ import { webMsg } from './web.i18n';
 import { call, setEngineEnglish } from './engine';
 import { emit } from './events';
 import { reopenFile } from './files';
-import { folderName, folderScan, peekLog } from './folder';
+import { folderName, folderScan, newestLogAcl, peekLog } from './folder';
 import { liveStart, liveStatus, liveStop } from './live';
 import { historyDelete, historyDeleteUnpinned, historyList, historyLoad, historySetPinned, historyTrends, saveAnalysis, type Summary } from './history';
 import { aiChat, aiGetConfig, aiListModels, aiSetConfig, discordGetConfig, discordPost, discordPostFiles, discordSetConfig } from './integrations';
@@ -149,6 +149,7 @@ const commands: Record<string, (a: Args) => unknown> = {
   // pasta de logs (Chrome/Edge): a escolha da pasta é pelo seletor do navegador (chooseLogFolder)
   logs_list: () => folderScan(),
   logs_get_dir: () => folderName(),
+  logs_acl: () => newestLogAcl(),
   logs_detect_dir: () => null,
   logs_set_dir: appOnly,
   logs_peek: (a) => peekLog(a.path),
