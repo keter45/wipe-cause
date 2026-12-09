@@ -359,7 +359,7 @@ Fonte: [SoloNight](../src/components/SoloNight.tsx).
 
 ### 3.19 Evolução — Guilda e Solo
 
-O insumo é o conjunto de análises salvas, obtido por `historyTrends`; abrir um JSON avulso no modo de desenvolvimento não o adiciona automaticamente a esse conjunto. A leitura fica guardada na memória ([pageCache](../src/lib/pageCache.ts)), a mesma para a Evolução da guilda, a do Solo e o Tier: voltar para a tela não relê; relê quando o histórico muda (noite nova, reanálise ou noite apagada) ou no botão **Atualizar**. O boss escolhido fica como estava.
+O insumo é o conjunto de análises salvas, obtido por `historyTrends`; abrir um JSON avulso no modo de desenvolvimento não o adiciona automaticamente a esse conjunto. A leitura fica guardada na memória ([pageCache](../src/lib/pageCache.ts)), a mesma para a Evolução da guilda, a do Solo e o Tier: voltar para a tela não relê; relê quando o histórico muda (noite nova, reanálise ou noite apagada) ou no botão **Atualizar**. O boss escolhido fica como estava. Cada noite vem da versão enxuta (`compact` em [history.rs](../src-tauri/src/history.rs), o mesmo corte em [web/history](../src/web/history.ts)): sem recap, eventos, posições do replay (`tracks`) e, da rotação, só nota, achados (sem os textos de dica), CDs e tempo parado, gravada em `<id>.trends.json` (o corte antigo, `<id>.compact.json`, vira o novo sem abrir o `.gz`). No app, `history_trends_night` manda uma noite por vez, em bytes; as 65 noites de 12/2026 caíram de 514 MB para 140 MB (tudo junto passava do maior texto que a página lê).
 
 | Guilda — `TrendsView` | Solo — `SoloTrendsView` |
 | --- | --- |

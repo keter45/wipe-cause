@@ -212,6 +212,7 @@ pub fn run() {
             history::history_delete,
             history::history_delete_unpinned,
             history::history_trends,
+            history::history_trends_night,
             simc::simc_status,
             simc::simc_install,
             simc::simc_run,
