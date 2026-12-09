@@ -42,6 +42,14 @@ ficam as regras e o método, que valem para qualquer boss.
 
 ## Medir
 
+### A imagem da arena: no projeto
+
+A imagem do raidplan.io fica em `public/arenas/<encounter>.webp` (`image` em `data/arenas.json`; a URL de
+origem em `source`). O `arena-fit --write` grava a imagem junto com o encaixe, e o `npm run arenas:images`
+baixa de novo quando o raidplan troca a versão. O app e o site servem a imagem da mesma origem: sem
+depender do raidplan na hora de usar, e o clipe pode desenhá-la (o CDN do raidplan não manda CORS). O mapa
+dá o crédito no canto ("Mapa: RaidPlan.io"). Design: [web-clip-arena.md](designs/web-clip-arena.md).
+
 ### O tamanho da arena: pelo que nunca sai dela
 
 O encaixe da imagem (`scripts/arena-fit.mjs`) usa onde os players pisaram. Quando a raide evita a

@@ -43,7 +43,7 @@ export function nearestQuarter(deg) {
 // ---- escrita em data/arenas.json ----------------------------------------------------------------------
 
 /** Ordem dos campos de uma arena; um campo novo entra depois do anterior que já existe. */
-export const FIELD_ORDER = ['name', 'image', 'size', 'rotation', 'anchored', 'marks', 'pxPerYd', 'anchorPx', 'anchorAt', 'fit', 'floor', 'holes'];
+export const FIELD_ORDER = ['name', 'image', 'source', 'size', 'rotation', 'anchored', 'marks', 'pxPerYd', 'anchorPx', 'anchorAt', 'fit', 'floor', 'holes'];
 
 const inline = (v) => {
   if (Array.isArray(v)) return `[${v.map(inline).join(', ')}]`;

@@ -1,11 +1,12 @@
 # Imagens das arenas no projeto (e a arena no clipe da web)
 
 * **Author:** @keter45
-* **Status:** Proposed
+* **Status:** Implemented
 * **Date:** 2026-12-08. Veio da auditoria do que falta na versão web: o clipe WebP do replay sai sem a
   imagem da arena no navegador. A primeira versão deste design usava um proxy público (wsrv.nl). Na
   revisão, o desenvolvedor pediu para guardar as imagens no projeto, dentro do fluxo de criar o boss:
   "Baixar as imagens e colocar no projeto é pior? podemos fazer isso no fluxo de criar o boss".
+  Aprovado em 2026-12-08 ("Aprovo, implementar").
 
 Convenção: títulos do template em inglês; o resto, em português.
 
@@ -41,7 +42,7 @@ Medido em 2026-12-08 com `curl -I -H "Origin: …"`:
 | `wsrv.nl/?url=cdn.raidplan.io/...jpg` | 200 | `Access-Control-Allow-Origin: *` |
 
 A arena do Sszorak (2448×1371, JPEG de 414 KB) vira um WebP de **21 KB** no tamanho original, com
-`ffmpeg -c:v libwebp -quality 82`. As 9 arenas de hoje devem somar algumas centenas de KB.
+`ffmpeg -c:v libwebp -quality 82`. As 9 arenas de hoje somam 157 KB.
 
 ## Goals
 
@@ -69,9 +70,10 @@ A arena do Sszorak (2448×1371, JPEG de 414 KB) vira um WebP de **21 KB** no tam
    crédito mesmo assim. Pedir autorização ao raidplan é uma decisão do desenvolvedor, fora deste
    design. Proposta: seguir com o crédito; se o raidplan pedir, as imagens saem com um commit, e o
    replay volta a mostrar só o chão.
-2. **Onde fica o crédito.** Proposta: um texto pequeno "Mapas: RaidPlan.io" / "Maps: RaidPlan.io" no
-   canto de baixo do mapa do replay (só quando a arena tem imagem), a mesma linha no rodapé do clipe e
-   uma linha em "Créditos" no README (pt-BR e inglês).
+2. **Onde fica o crédito.** Decidido: um texto pequeno "Mapa: RaidPlan.io" / "Map: RaidPlan.io" no
+   canto de baixo à direita do mapa do replay (só quando a arena tem imagem). Ele fica dentro do SVG do
+   mapa, então o clipe, que copia esse SVG, leva o crédito sem código à parte. No README (pt-BR e
+   inglês), uma linha depois dos guias.
 3. **Qualidade.** Proposta: WebP com qualidade 82, no tamanho original (para o zoom do replay ficar
    nítido). Se uma imagem passar de 150 KB, o script avisa com ATENÇÃO.
 
@@ -80,7 +82,7 @@ A arena do Sszorak (2448×1371, JPEG de 414 KB) vira um WebP de **21 KB** no tam
 ### CUJ 1: clipe na versão web
 
 Na aba Replay da versão web, a pessoa clica em **Clipe**. O WebP sai com a arena por baixo, como no
-app, e com "Mapas: RaidPlan.io" no rodapé. Ela manda o clipe no Discord da guilda.
+app, e com "Mapa: RaidPlan.io" no canto do mapa. Ela manda o clipe no Discord da guilda.
 
 ### CUJ 2: boss novo
 
@@ -125,10 +127,9 @@ O desenvolvedor troca o `source` do boss em `data/arenas.json` e roda `npm run a
 - `src/lib/arenas.ts`: a imagem vira `import.meta.env.BASE_URL + a.image` (`/` no app, `/wipe-cause/`
   na web). O resto do encaixe não muda.
 - `src/lib/replayClip.tsx`: `withArenaImage` sai. Com a imagem na mesma origem, o `embed()` que já
-  embute os ícones no SVG do clipe embute a arena também, e o canvas não fica sujo. O rodapé do clipe
-  ganha o crédito quando a arena tem imagem (textos do clipe em pt-BR e inglês).
-- `src/components/ReplayView.tsx`: o crédito no canto de baixo do mapa, com a mesma condição (pt-BR e
-  inglês). Só texto, sem componente novo.
+  embute os ícones no SVG do clipe embute a arena também, e o canvas não fica sujo.
+- `src/components/ReplayView.tsx`: o crédito (`mapCredit`, pt-BR e inglês) no canto de baixo à direita
+  do SVG do mapa, quando a arena tem imagem; o clipe leva junto. Só texto, sem componente novo.
 - `src-tauri/src/lib.rs` e `src-tauri/src/share.rs`: sai o comando `fetch_image` (e da lista
   `READ_ONLY` do link de visualização). `src/web/commands.ts`: sai a linha `fetch_image: appOnly`.
 - `src-tauri/tauri.conf.json`: sai `https://cdn.raidplan.io` do `img-src` do CSP; `'self'` já cobre as
@@ -137,8 +138,8 @@ O desenvolvedor troca o `source` do boss em `data/arenas.json` e roda `npm run a
 ### Docs
 
 - README (pt-BR e inglês): linha de crédito.
-- [`docs/replay-methods.md`](../replay-methods.md), CONTRIBUTING (pt-BR e inglês, regra 6 e tabela de
-  `data/`), [APP-MAP](../APP-MAP.pt-BR.md) e a skill `replay-build` (seção Arena): as imagens ficam em
+- [`docs/replay-methods.md`](../replay-methods.md), CONTRIBUTING (pt-BR e inglês, a frase sobre a arena
+  que segue a regra 6), [APP-MAP](../APP-MAP.pt-BR.md) e a skill `replay-build` (seção Arena): as imagens ficam em
   `public/arenas/` e o `--write` grava a imagem também.
 
 ## Alternatives Considered
@@ -148,7 +149,7 @@ O desenvolvedor troca o `source` do boss em `data/arenas.json` e roda `npm run a
 | **A. CORS pelo próprio raidplan** (outra URL ou parâmetro) | Não existe | O CDN (Cloudflare) não manda `Allow-Origin` para nenhuma origem, nem com parâmetro; as URLs fora do CDN dão 404. |
 | **B. Proxy público wsrv.nl** (a primeira versão deste design) | Funciona | CORS `*`, converte em WebP, sem chave. Mas põe um terceiro no caminho (ele guarda o IP por 7 dias, pela [política de privacidade](https://github.com/weserv/images/blob/5.x/Privacy-Policy.md)), não tem limite de uso escrito, e o replay segue dependendo do raidplan no ar. Resolve só o clipe da web; o app segue com o `fetch_image`. |
 | **C. Baixar no build do GitHub Pages** (`.github/workflows/pages.yml`) | Funciona | Mesma redistribuição da opção D, mas só no site: o app segue diferente, e o build passa a depender do raidplan no ar a cada deploy. Pior que guardar no projeto. |
-| **D. Guardar no projeto pelo fluxo do boss** (escolhida) | Funciona | Um caminho só para app e web, sem terceiros na hora de usar, sem internet no app, e a arena não some. Custo: as imagens do raidplan ficam públicas no repositório e no site (Open Question 1), e o repositório cresce algumas centenas de KB por tier. |
+| **D. Guardar no projeto pelo fluxo do boss** (escolhida) | Funciona | Um caminho só para app e web, sem terceiros na hora de usar, sem internet no app, e a arena não some. Custo: as imagens do raidplan ficam públicas no repositório e no site (Open Question 1), e o repositório cresce cerca de 160 KB por tier. |
 | **E. Sem imagem, com o chão mais visível** (`floor`/`holes`) | Já é quase o que acontece | A web já desenha o contorno do chão e escurece o resto. O clipe perde o que a arena mostra (bordas, escadas, lugares das mecânicas), que é a razão de ter a imagem. |
 | **F. Proxy próprio** (Cloudflare Worker) | Funciona | Precisa de conta e de manter um serviço, contra o "sem servidor próprio" da versão web. |
 
@@ -157,7 +158,8 @@ O desenvolvedor troca o `source` do boss em `data/arenas.json` e roda `npm run a
 - **Privacidade:** nada sai para terceiros na hora de usar. O raidplan só é acessado pelos scripts do
   desenvolvedor.
 - **Custo:** zero. O GitHub Pages serve as imagens com o resto do site.
-- **Tamanho:** cerca de 20 a 60 KB por arena; o instalador do app cresce na mesma medida.
+- **Tamanho:** de 12 a 21 KB por arena (as 9 de hoje somam 157 KB); o instalador do app cresce na
+  mesma medida.
 - **Offline:** no app, o replay mostra a arena sem internet.
 - **Termos:** crédito ao RaidPlan.io no replay, no clipe e no README (Open Question 1).
 
@@ -167,8 +169,8 @@ O desenvolvedor troca o `source` do boss em `data/arenas.json` e roda `npm run a
    Rodar uma vez para as 9 arenas e commitar `public/arenas/*.webp`.
 2. `data/arenas.json`: `image` local, `source` com a URL do raidplan, `_comment` novo.
 3. `scripts/arena-fit.mjs --write` grava a imagem; `scripts/boss-new.mjs`, REVISAR sem arquivo.
-4. `src/lib/arenas.ts` com o `BASE_URL`; `replayClip.tsx` sem `withArenaImage` e com o crédito;
-   crédito no `ReplayView`; textos em pt-BR e inglês.
+4. `src/lib/arenas.ts` com o `BASE_URL`; `replayClip.tsx` sem `withArenaImage`; crédito no SVG do
+   `ReplayView` (vale para o clipe); textos em pt-BR e inglês.
 5. Sai o `fetch_image` (Rust, link de visualização, `commands.ts` da web) e o `cdn.raidplan.io` do
    CSP.
 6. Docs e skill `replay-build`; README com o crédito.

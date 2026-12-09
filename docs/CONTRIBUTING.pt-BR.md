@@ -167,7 +167,7 @@ Os textos saem em modelo ("X perdido: use antes de acabar"), nas duas línguas: 
 <details>
 <summary><b>Montar o replay de um boss</b></summary>
 
-[Regra do projeto 6](#regras-do-projeto): as habilidades do boss aparecem sempre no replay (frontais como cone, o que fica no chão, áreas em volta de quem carrega algo ou de uma unidade do boss, linhas, soaks, explosões, orbs, adds), em cima da arena do boss (imagem do raidplan.io alinhada com as coordenadas do log, `data/arenas.json`).
+[Regra do projeto 6](#regras-do-projeto): as habilidades do boss aparecem sempre no replay (frontais como cone, o que fica no chão, áreas em volta de quem carrega algo ou de uma unidade do boss, linhas, soaks, explosões, orbs, adds), em cima da arena do boss (imagem do raidplan.io alinhada com as coordenadas do log, `data/arenas.json`; a imagem fica em `public/arenas/<encounter>.webp`, gravada pelo `arena-fit --write` ou pelo `npm run arenas:images`).
 
 `npm run replay:check -- <WoWCombatLog.txt | relatório.json | samples/wcl-<código>[,...]> [--boss "<nome>"] [--difficulty Mythic] [--shape-pulls N]` (sem eles, o boss e a dificuldade com mais pulls) cruza o log com a regra do boss e com a arena e escreve `samples/replay/<data>-<boss>-<dificuldade>.md` (e `.json`): cada habilidade inimiga que acertou players, a regra em que ela está e o que desenha; os casts do boss que nenhuma regra conhece (frontais e linhas costumam começar aí); unidades que fazem dano e não aparecem no mapa; arena que falta ou mal encaixada; a forma desenhada medida contra o log nos N pulls mais longos (padrão 6), os ids da regra pelo papel e o dano que cai com a distância. Precisa do `wipe-cli` compilado em release.
 

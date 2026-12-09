@@ -160,7 +160,6 @@ const commands: Record<string, (a: Args) => unknown> = {
   wcr_cloud_get_config: () => ({ configured: false, user: null, guild: null }),
   wcr_cloud_set_config: appOnly,
   wcr_cloud_videos: () => [],
-  fetch_image: appOnly,
   simc_status: () => ({ available: false, installed: null, latest: null, update: false, error: null }),
   simc_install: appOnly,
   simc_run: appOnly,

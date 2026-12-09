@@ -1489,6 +1489,12 @@ export function ReplayView({ data, replay: r, classes, moment, autoplay = true, 
             {t.distance(String(GRID_YD))}
           </text>
         </g>
+        {/* crédito da imagem da arena (raidplan.io): no canto, e no clipe também (ele copia este SVG) */}
+        {map?.image && (
+          <text x={W - PAD} y={H - PAD + 4} textAnchor="end" className="posmap-label replay-credit">
+            {t.mapCredit}
+          </text>
+        )}
       </svg>
       {overlay}
       </div>

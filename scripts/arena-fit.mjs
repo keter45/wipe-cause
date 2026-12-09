@@ -3,7 +3,8 @@
 //
 //   node scripts/arena-fit.mjs <occupancy.json> <pasta das imagens> <pasta de saída> [--write] [--anchors <arquivo.json>]
 //
-//   --write    depois do encaixe, grava o boss em data/arenas.json com os nomes do app (url -> image, score -> fit,
+//   --write    depois do encaixe, grava o boss em data/arenas.json com os nomes do app (url -> source, e a imagem em
+//              public/arenas/<id>.webp -> image; score -> fit,
 //              sPx/u0/v0/cx/cy -> pxPerYd/anchorPx/anchorAt). Só mexe no que mudou: marks, offFloor, anchored,
 //              rotation (quando não vem do encaixe), name e spanYd à mão ficam como estão. Mostra o diff (antes -> depois).
 //   --anchors  (com ARENA=<id>) pares [{ "name": "fonte de fogo", "log": [x, y], "px": [u, v] }, ...]: lugar no log
@@ -24,6 +25,7 @@ import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 
 import { nearestQuarter, patchArenaText, similarity } from './lib/arenaMath.mjs';
+import { ARENA_IMAGE_WARN_KB, arenaImagePath, saveArenaImage } from './lib/arenaImage.mjs';
 
 const argv = process.argv.slice(2);
 const WRITE = argv.includes('--write');
@@ -436,7 +438,8 @@ function arenaFields(r, a, t, existing, anch) {
   const rot = t.rot != null ? +t.rot.toFixed(2) : ROTATION[t.o];
   const fields = {
     name: existing?.name ?? r.name,
-    image: r.url,
+    image: arenaImagePath(a.id),
+    source: r.url,
     size: r.size,
     pxPerYd: r.sPx,
     anchorPx: [r.u0, r.v0],
@@ -504,6 +507,9 @@ for (const a0 of ARENAS) {
     const { text, changes } = patchArenaText(written, a.id, arenaFields(result[a.id], a, t, existingArenas[a.id], anch));
     written = text;
     anyWrite = anyWrite || changes.length > 0;
+    // a imagem no projeto (public/arenas/<id>.webp), da mesma que o encaixe leu
+    const saved = await saveArenaImage(a.id, a.url, { local: path.join(imgDir, `${a0.img}.jpg`) });
+    console.log(`  imagem ${path.relative(process.cwd(), saved.file)}: ${saved.kb} KB${saved.kb > ARENA_IMAGE_WARN_KB ? ` (ATENÇÃO: acima de ${ARENA_IMAGE_WARN_KB} KB)` : ''}`);
     console.log(`  --write ${path.relative(process.cwd(), ARENAS_JSON)}: ${changes.length ? '' : 'sem mudança'}`);
     for (const c of changes) {
       let extra = '';

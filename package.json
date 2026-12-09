@@ -19,6 +19,7 @@
     "sim:check": "node scripts/sim-check.mjs",
     "replay:check": "node scripts/replay-check.mjs",
     "boss:new": "node scripts/boss-new.mjs",
+    "arenas:images": "node scripts/arena-images.mjs",
     "docs:links": "node scripts/check-doc-links.mjs"
   },
   "dependencies": {

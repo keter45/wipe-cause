@@ -121,3 +121,5 @@ Na primeira execução, o Windows pode mostrar “O Windows protegeu o computado
 Seu combat log é analisado no seu PC. As integrações opcionais se conectam aos respectivos serviços; **Perguntar à IA** envia o contexto do pull, incluindo nomes dos players, ao provedor escolhido.
 
 Para configurar integrações ou contribuir, veja o **[guia de uso](docs/USAGE.pt-BR.md)** e o **[guia de desenvolvimento](docs/CONTRIBUTING.pt-BR.md)**.
+
+Os mapas das arenas no replay são do [RaidPlan.io](https://raidplan.io).
