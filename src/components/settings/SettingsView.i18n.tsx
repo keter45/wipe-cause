@@ -88,6 +88,7 @@ export const settingsMsg = defineMessages(
     },
     discord: {
       desc: 'O resumo de cada pull no canal da raid.',
+      descWeb: 'Envie pelo menu Compartilhar. O envio de cada pull é só no app.',
     },
     ai: {
       title: 'Perguntar à IA',
@@ -200,6 +201,7 @@ export const settingsMsg = defineMessages(
     },
     discord: {
       desc: 'Each pull’s summary in the raid channel.',
+      descWeb: 'Send it from the Share menu. Each pull’s automatic summary is app-only.',
     },
     ai: {
       title: 'Ask the AI',
