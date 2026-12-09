@@ -83,6 +83,20 @@ async function withFrameFallback<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
+/**
+ * Altura do cartão e de cada parte marcada com `data-share-part` (px de tela), para cortar uma página
+ * alta em imagens que o Discord mostre legíveis (lib/pageShare).
+ */
+export async function measureParts(node: ReactElement): Promise<{ total: number; parts: number[] }> {
+  const { el, done } = await mount(node);
+  try {
+    const parts = [...el.querySelectorAll<HTMLElement>('[data-share-part]')].map((x) => x.getBoundingClientRect().height);
+    return { total: el.getBoundingClientRect().height, parts };
+  } finally {
+    done();
+  }
+}
+
 /** PNG (data URL) do cartão, em 2x para ficar nítido no Discord. */
 export async function cardPng(node: ReactElement): Promise<string> {
   const { el, done } = await mount(node);

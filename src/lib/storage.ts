@@ -17,6 +17,8 @@ export const KEYS = {
   burstCds: `${P}burst-cds:`,
   // só neste computador
   notes: `${P}note:`,
+  /** cartões desmarcados no Compartilhar de cada tela (`share-pick:night`, `share-pick:boss`) */
+  sharePick: `${P}share-pick:`,
   marks: `${P}marks:`,
   locale: `${P}locale`,
   mode: `${P}mode`,

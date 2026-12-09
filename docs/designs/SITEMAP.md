@@ -21,6 +21,7 @@ Quando usar o fluxo: seção "Fluxo de feature" do
 | [tier-share.md](tier-share.md) | Implemented | 2026-12-01 | @keter45 | `src/` | Compartilhar o Resumo do tier: cartões por seção (resumo e completo), vídeo WebP dos cartões e a tela Tier no link de visualização (#tier) |
 | [tier-titles.md](tier-titles.md) | Implemented | 2026-12-01 | @keter45 | `src/` | Títulos do tier: um título para cada jogador da prog, escolhido pelo número em que mais se destaca, sem repetir |
 | [web-clip-arena.md](web-clip-arena.md) | Implemented | 2026-12-08 | @keter45 | `public/arenas/`, `data/arenas.json`, `scripts/`, `src/`, `src-tauri/` | Imagens das arenas no projeto, gravadas pelo `arena-fit --write` do fluxo do boss: arena no clipe da web, replay sem depender do raidplan e crédito ao RaidPlan.io |
+| [page-share.md](page-share.md) | Approved | 2026-12-09 | @keter45 | `src/` | Compartilhar a noite e o boss como a própria página: cartões marcados ou a página inteira, e hits de cada um como "81× · 14/14" |
 
 Status: Proposed → Approved → Implemented → Superseded by `<design>`.
 

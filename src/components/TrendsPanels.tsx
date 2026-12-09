@@ -335,7 +335,8 @@ function TrendPeople({ title, people, stack = false, yards = false, damage = fal
       yards={yards}
       damage={damage}
       value={(p) => (yards ? b.yards(p.count) : stack ? b.inPulls(p.count) : b.times(p.count))}
-      note={(p) => t.metricNights(p.nights)}
+      note={(p) => b.ofPlayed(p.nights, p.played ?? p.nights)}
+      spell={(p) => t.metricNightsOf(yards ? b.yards(p.count) : stack ? b.inPulls(p.count) : b.times(p.count), p.nights, p.played ?? p.nights)}
     />
   );
 }
