@@ -107,12 +107,18 @@ Em **Configurações → Discord**, cole o webhook do canal da raid. No modo ao 
 
 O pull, o boss, a noite, a Evolução de um boss, o desempenho de um jogador e o modo solo têm **Compartilhar**: gera um cartão para **copiar como imagem** e colar no Discord/WhatsApp, **salvar como PNG ou HTML** (e **PDF** com links clicáveis, na versão Completo) ou **enviar a imagem ao Discord** pelo webhook configurado. Quando o pull tem erros que levaram ao wipe, ele também tem **Salvar clipe com o resumo da try (WebP)** e **Mensagem no Discord**, um texto sobre o pull ou o boss.
 
-No **resumo da noite** e no **resumo do boss**, a imagem é a própria tela, do jeito que você deixou (as métricas que escolheu, as listas que abriu com "+N") ([design](designs/page-share.md)). O menu tem **Marcados (N)**, só os cartões marcados, ou **Página inteira**, todos. **Escolher cartões** põe uma caixinha em cada cartão da tela e uma barra embaixo com **Todos**, a contagem, **Copiar imagem**, **Salvar imagem** e **Imagem no Discord**; `Esc` ou **Concluir** sai. Dá para marcar só o cartão de uma métrica e mandar só ele. A escolha fica salva para cada tela (noite e boss) e vale também para o envio automático do ao vivo; métrica nova entra marcada. No Discord, uma página alta é cortada em imagens de até ~1600 px, uma por mensagem.
+No **resumo da noite** e no **resumo do boss**, a imagem é a própria tela, do jeito que você deixou (as métricas que escolheu, as listas que abriu com "+N") ([design](designs/page-share.md)). O menu tem **Marcados (N)**, só os cartões marcados, ou **Página inteira**, todos. **Escolher cartões** põe uma caixinha em cada cartão da tela e uma barra embaixo com **Todos**, a contagem, **Copiar imagem**, **Salvar imagem (PNG)** e **Imagem no Discord**; `Esc` ou **Concluir** sai. Dá para marcar só o cartão de uma métrica e mandar só ele. A escolha fica salva para cada tela (noite e boss) e vale também para o envio automático do ao vivo; métrica nova entra marcada. No Discord, uma página alta é cortada em imagens de até ~1600 px, uma por mensagem.
 
 Nas outras telas, cada cartão tem duas versões:
 
-- **Resumo** (padrão, e o que vai sozinho no ao vivo): o principal para uma olhada. No pull, o veredito, os 3 achados principais, as mortes decisivas, quem ficou abaixo de 80 e o mapa da falha; no boss, o HP de cada pull, as maiores causas, quem ficou abaixo de 80 e os destaques; no solo, os seus números contra a referência e os 3 erros que mais custaram.
-- **Completo**: tudo aberto, mais largo. Cada morte em ordem, as mecânicas com quem errou, os interrupts que passaram e a tabela dos jogadores (pull); o pull a pull e o placar (boss e noite); os trechos em que a referência abriu vantagem, os cooldowns e o dano tomado a mais (solo); rotação, poções e setup (desempenho).
+- **Resumo** (padrão, e o que vai sozinho no ao vivo): o principal para uma olhada. No pull, o veredito, os 3 achados principais, as mortes decisivas, quem ficou abaixo de 80 e o mapa da falha; no solo, os seus números contra a referência e os 3 erros que mais custaram.
+- **Completo**: tudo aberto, mais largo. Cada morte em ordem, as mecânicas com quem errou, os interrupts que passaram e a tabela dos jogadores (pull); os trechos em que a referência abriu vantagem, os cooldowns e o dano tomado a mais (solo); rotação, poções e setup (desempenho).
+
+### 🏰 Noites da guilda no site
+
+O botão **Guilda**, no topo da tela com uma noite aberta, publica a noite com os replays no site ([design](designs/guild-share.md)). Quem publica entra com o Warcraft Logs e precisa ter personagem na guilda. Depois, **Copiar link da guilda** dá o link: quem tiver ele vê as noites publicadas, sem login e sem o log. No ao vivo, cada pull novo vai sozinho e o botão vira **Na guilda** com a hora do último envio ([design](designs/guild-live-publish.md)); dá para desligar em **Configurações → Guilda**. Se outra pessoa já publicou a mesma noite, o app mostra as duas versões e você escolhe qual fica.
+
+Em **Configurações → Guilda** ficam o link, as noites publicadas (dá para apagar) com o espaço usado pela guilda, **Noites do seu histórico** para publicar as que faltam de uma vez e, para oficiais e o GM, **Gerar link novo**, que desliga o link antigo para todo mundo.
 
 ### 👁️ Link de visualização (experimental)
 

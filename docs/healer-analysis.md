@@ -60,11 +60,11 @@ Pontuação de semelhança, para ordenar o que sobrou:
 - quantas specs de healer batem com as nossas, sem contar o próprio player (peso maior);
 - duração do kill parecida.
 
-Sinais de log distorcido (log descartado ou rebaixado):
-- **dano tomado pela raid por segundo** acima do normal dos outros candidatos do mesmo boss (a
-  raid tomou dano demais para inflar a cura);
-- um healer com fatia da cura total da raid muito acima de 1/nº de healers sem motivo da
-  composição;
+Sinais de log distorcido (o log é descartado, em `pickRefs` de `src/lib/healer.ts`):
+- **dano tomado pela raid por segundo** acima de 1,35× a mediana dos outros candidatos do mesmo
+  boss (a raid tomou dano demais para inflar a cura);
+- um healer com fatia da cura total da raid acima de 1,6× a fatia justa (1/nº de healers) sem
+  motivo da composição;
 - preferência (não filtro) por kills mais perto do lançamento do boss: com o tempo os logs ficam
   mais distorcidos. Ainda não aplicada: o `startTime` é guardado, mas não entra na escolha.
 
