@@ -13,6 +13,9 @@
 | `encounters/` | regras por boss (YAML), geradas pela skill `boss-rules`; o que cada habilidade desenha no replay vem da skill `replay-build` |
 | `rotations/` | rotação base por spec (YAML), mantida pelo `npm run refresh` e pela skill `rotation-refresh` |
 | `src/lib/simProfile.ts` | o modelo da luta que o robô do SimulationCraft joga, conferido por boss pelo `npm run sim:check` e pela skill `sim-calibrate` |
+| `functions/` | a API do site no Cloudflare Pages (`functions/api/[[route]].ts`, `functions/lib/`, `functions/schema.sql`), que guarda as análises da guilda |
+| `public/` | arquivos servidos como estão: as arenas (`public/arenas/*.webp`) e o retorno do login (`oauth.html`) |
+| `scripts/` | os comandos `npm run` (refresh, boss:new, replay:check, sim:check, release e outros) |
 | `data/` | tabelas editáveis: defensivos por classe, consumíveis, interrupts, utilidade dos players como CC (`utility.json`), os CDs de cura da [note de CDs](heal-cd-note.md) (`heal-cooldowns.json`) e as arenas dos bosses (`arenas.json`) |
 | `docs/screenshots/` | prints e clipes animados do README e do guia de uso (`pt/` e `en/`) |
 | [`docs/designs/`](designs/SITEMAP.md) | design docs das features grandes, com índice no `SITEMAP.md` |
