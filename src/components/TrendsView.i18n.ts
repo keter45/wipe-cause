@@ -12,12 +12,16 @@ export const trendsViewMsg = defineMessages(
     subtitle: 'Compara as noites salvas no histórico',
     reanalyzeBoss: 'Reanalisar as noites deste boss',
     reanalyzeBossTitle: (boss: string) => `Analisa de novo cada noite salva com pulls de ${boss} e atualiza a Evolução. Pode demorar e gastar pontos da API do Warcraft Logs nas noites do WCL.`,
-    reanalyzeBossConfirm: (boss: string, n: number, skipped: number) => {
+    reanalyzeBossConfirm: (boss: string, n: number, skipped: number, web = false) => {
       const base = `Reanalisar ${n} ${s(n, 'noite', 'noites')} de ${boss}? Pode demorar; as noites do Warcraft Logs gastam pontos da API.`;
-      return skipped
-        ? `${base} ${skipped} ${s(skipped, 'noite', 'noites')} ${s(skipped, 'foi pulada', 'foram puladas')} porque o log local não existe mais.`
-        : base;
+      if (!skipped) return base;
+      const why = web ? 'porque o log não está aberto nesta página: abra o log de novo' : 'porque o log local não existe mais';
+      return `${base} ${skipped} ${s(skipped, 'noite fica', 'noites ficam')} de fora ${why}.`;
     },
+    reanalyzeBossNone: (skipped: number, web = false) =>
+      web
+        ? `${skipped} ${s(skipped, 'noite', 'noites')} de log local: abra o log de novo nesta página para reanalisar.`
+        : `${skipped} ${s(skipped, 'noite', 'noites')} sem o log local: o arquivo não existe mais.`,
     reanalyzeAllConfirm: 'Reanalisar agora',
     cancel: 'Cancelar',
     metricsHint: 'As mecânicas que importam para o grupo, noite a noite. Fica salvo para este boss.',
@@ -117,12 +121,16 @@ export const trendsViewMsg = defineMessages(
     subtitle: 'Compares the nights saved in the history',
     reanalyzeBoss: "Reanalyze this boss's nights",
     reanalyzeBossTitle: (boss: string) => `Analyzes each saved night with pulls of ${boss} again and refreshes Progress. It can take a while and spend Warcraft Logs API points on WCL nights.`,
-    reanalyzeBossConfirm: (boss: string, n: number, skipped: number) => {
+    reanalyzeBossConfirm: (boss: string, n: number, skipped: number, web = false) => {
       const base = `Reanalyze ${n} ${s(n, 'night', 'nights')} of ${boss}? It can take a while; Warcraft Logs nights spend API points.`;
-      return skipped
-        ? `${base} ${skipped} ${s(skipped, 'night was', 'nights were')} skipped because the local log no longer exists.`
-        : base;
+      if (!skipped) return base;
+      const why = web ? "the log isn't open on this page: open the log again" : 'the local log no longer exists';
+      return `${base} ${skipped} ${s(skipped, 'night is', 'nights are')} left out because ${why}.`;
     },
+    reanalyzeBossNone: (skipped: number, web = false) =>
+      web
+        ? `${skipped} local log ${s(skipped, 'night', 'nights')}: open the log again on this page to reanalyze.`
+        : `${skipped} ${s(skipped, 'night', 'nights')} without the local log: the file no longer exists.`,
     reanalyzeAllConfirm: 'Reanalyze now',
     cancel: 'Cancel',
     metricsHint: 'The mechanics that matter to the group, night by night. Saved for this boss.',

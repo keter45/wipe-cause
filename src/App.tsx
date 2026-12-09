@@ -601,7 +601,7 @@ export default function App() {
             solo ? (
               <SoloTrendsView />
             ) : (
-              <TrendsView history={history} onReanalyzeAll={analyzeAll} busy={status.kind === 'loading'} canReanalyzeAll={inDesktop} />
+              <TrendsView history={history} onReanalyzeAll={analyzeAll} busy={status.kind === 'loading'} canReanalyzeAll={canEdit} />
             )
           ) : browsing ? (
             readOnly ? (
