@@ -13,14 +13,15 @@ export const discordFormMsg = defineMessages(
       </>
     ),
     url: 'URL do webhook',
-    autoSend: 'Com o modo ao vivo ligado, enviar sozinho:',
-    onWipe: 'cada wipe (o motivo do wipe)',
-    onKill: 'cada kill (o resumo do boss)',
-    onNight: 'o resumo da noite, no fim da raid',
-    clip: 'junto com o wipe, um clipe animado com os erros que levaram ao wipe, em sequência',
+    autoSend: 'Com o ao vivo ligado, enviar sozinho',
+    autoSendHint: 'Vale na hora, sem Salvar.',
+    saveWebhook: 'Salvar webhook',
+    onWipe: 'Cada wipe, com o motivo',
+    onKill: 'Cada kill, com o resumo do boss',
+    onNight: 'O resumo da noite, no fim da raid',
+    clip: 'Clipe animado dos erros, junto com o wipe',
     paused: 'O envio automático está pausado pelo botão Discord no topo do app.',
     sendTest: 'Enviar teste',
-    save: 'Salvar',
     footer: () => (
       <>
         Tudo vai como imagem, o mesmo cartão do <em>Compartilhar</em>. O fim da raid é quando você desliga o ao vivo ou depois de 30 min sem pull novo.
@@ -39,14 +40,15 @@ export const discordFormMsg = defineMessages(
       </>
     ),
     url: 'Webhook URL',
-    autoSend: 'With live mode on, send automatically:',
-    onWipe: 'every wipe (the reason for the wipe)',
-    onKill: 'every kill (the boss summary)',
-    onNight: 'the night summary, at the end of the raid',
-    clip: 'with each wipe, an animated clip of the mistakes that led to the wipe, in sequence',
+    autoSend: 'With live mode on, send automatically',
+    autoSendHint: 'Applies right away, no Save needed.',
+    saveWebhook: 'Save webhook',
+    onWipe: 'Every wipe, with the reason',
+    onKill: 'Every kill, with the boss summary',
+    onNight: 'The night summary, at the end of the raid',
+    clip: 'Animated clip of the mistakes, with the wipe',
     paused: 'Automatic posting is paused by the Discord button at the top of the app.',
     sendTest: 'Send test',
-    save: 'Save',
     footer: () => (
       <>
         Everything goes as an image, the same card as <em>Share</em>. The raid ends when you turn live off or after 30 min with no new pull.

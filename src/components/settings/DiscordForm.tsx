@@ -29,17 +29,44 @@ export function DiscordForm({ current, onSaved }: { current: DiscordConfig | nul
     }
   }
 
+  type Sends = { onWipe: boolean; onKill: boolean; onNight: boolean; clip: boolean };
+  const sends: Sends = { onWipe, onKill, onNight, clip };
+
+  /** grava o webhook (o salvo, ou o digitado em `hook`) com as opções de envio */
+  async function persist(hook: string | null, next: Sends) {
+    await discordSetConfig({ webhook: hook, ...next, auto: current?.auto ?? true });
+    onSaved();
+  }
+
   async function save() {
     try {
-      await discordSetConfig({ webhook: webhook.trim() || null, onWipe, onKill, onNight, clip, auto: current?.auto ?? true });
+      await persist(webhook.trim() || null, sends);
       setMsg({ ok: true, text: webhook.trim() ? t.saved : t.off });
-      onSaved();
     } catch (e) {
       setMsg({ ok: false, text: String(e) });
     }
   }
 
-  const dirty = (webhook.trim() || null) !== (current?.webhook ?? null) || onWipe !== (current?.onWipe ?? true) || onKill !== (current?.onKill ?? true) || onNight !== (current?.onNight ?? true) || clip !== (current?.clip ?? true);
+  // interruptor: vale na hora (sem Salvar); o webhook continua o que está salvo
+  const setters: Record<keyof Sends, (v: boolean) => void> = { onWipe: setOnWipe, onKill: setOnKill, onNight: setOnNight, clip: setClip };
+  async function toggle(key: keyof Sends, value: boolean) {
+    setters[key](value);
+    setMsg(null);
+    try {
+      await persist(current?.webhook ?? null, { ...sends, [key]: value });
+    } catch (e) {
+      setters[key](!value);
+      setMsg({ ok: false, text: String(e) });
+    }
+  }
+
+  const dirty = (webhook.trim() || null) !== (current?.webhook ?? null);
+  const switches: [keyof Sends, string][] = [
+    ['onWipe', t.onWipe],
+    ['clip', t.clip],
+    ['onKill', t.onKill],
+    ['onNight', t.onNight],
+  ];
   return (
     <>
       <ol className="small set-steps">
@@ -58,31 +85,30 @@ export function DiscordForm({ current, onSaved }: { current: DiscordConfig | nul
           onChange={(e) => setWebhook(e.target.value)}
         />
       </label>
-      <div className="check-row">
-        <span className="small muted">{t.autoSend}</span>
-        <label>
-          <input type="checkbox" checked={onWipe} onChange={(e) => setOnWipe(e.target.checked)} /> {t.onWipe}
-        </label>
-        <label>
-          <input type="checkbox" checked={onKill} onChange={(e) => setOnKill(e.target.checked)} /> {t.onKill}
-        </label>
-        <label>
-          <input type="checkbox" checked={onNight} onChange={(e) => setOnNight(e.target.checked)} /> {t.onNight}
-        </label>
-        <label>
-          <input type="checkbox" checked={clip} onChange={(e) => setClip(e.target.checked)} /> {t.clip}
-        </label>
-      </div>
-      {current?.webhook && current.auto === false && <p className="small warn">{t.paused}</p>}
-      {msg && <p className={`small ${msg.ok ? 'ok-text' : 'bad'}`}>{msg.text}</p>}
       <div className="set-actions">
         <button className="btn" onClick={test} disabled={!webhook.trim() || sending}>
           <Send size={14} strokeWidth={1.5} aria-hidden /> {t.sendTest}
         </button>
         <button className="btn primary" onClick={save} disabled={!dirty}>
-          {t.save}
+          {t.saveWebhook}
         </button>
       </div>
+      {msg && <p className={`small ${msg.ok ? 'ok-text' : 'bad'}`} role="status">{msg.text}</p>}
+      <fieldset className="set-switches">
+        <legend className="small">
+          <strong>{t.autoSend}</strong> <span className="muted">{t.autoSendHint}</span>
+        </legend>
+        {switches.map(([key, label]) => (
+          <label key={key} className="auto-live small">
+            <span className="switch">
+              <input type="checkbox" checked={sends[key]} onChange={(e) => void toggle(key, e.target.checked)} />
+              <span aria-hidden />
+            </span>
+            {label}
+          </label>
+        ))}
+      </fieldset>
+      {current?.webhook && current.auto === false && <p className="small warn">{t.paused}</p>}
       <p className="muted small">{t.footer()}</p>
     </>
   );

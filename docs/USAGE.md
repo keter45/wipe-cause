@@ -264,13 +264,14 @@ If you record your fights with [Warcraft Recorder](https://warcraftrecorder.com)
 
 ### ⚙️ Settings
 
-Everything the app needs lives in **Settings** (bottom of the sidebar), each item with its status (ready, needs setup, off):
+Everything the app needs lives in **Settings** (bottom of the sidebar):
 
-- **Essentials:** the WoW logs folder and the in-game combat log (`/combatlog` + Advanced Combat Logging — the app warns you if the open log was recorded without it).
-- **Analysis:** the default death cutoff for new logs.
-- **Open with WoW:** live when WoW opens (the app opens in the tray, already following the raid).
-- **Integrations** (optional): Warcraft Logs, Warcraft Recorder videos folder, Discord webhook and the "Ask the AI" provider.
+- **General:** language, live when WoW opens (the app opens in the tray, already following the raid) and the default death cutoff for new logs. Each row has its control on the right and applies right away.
+- **WoW logs:** the WoW logs folder and the in-game combat log (`/combatlog` + Advanced Combat Logging — the app warns you if the open log was recorded without it).
+- **Integrations** (optional): Warcraft Logs, Guild (the nights on the guild's site; needs Warcraft Logs), Discord, Warcraft Recorder videos and the "Ask the AI" provider, two per row.
 - **About:** version, updates and the boss rules folder (`.yaml` files there replace the built-in rules).
+
+Each card shows its status next to the name (✓ ready, ! missing, ○ off) and a button that says what it does (**Set up**, **Edit**, **How to**); an open card takes the whole row. Switches, like Discord's automatic posts, apply right away; text fields, like the webhook, have a save button.
 
 When a feature depends on an integration that isn't set up yet, it shows a shortcut to the right section.
 

@@ -79,50 +79,66 @@ export function GuildForm({ loggedIn, onCount }: { loggedIn: boolean; onCount?: 
         </label>
       )}
 
-      <h4>{t.link}</h4>
-      {link ? (
-        <>
-          <div className="guild-link">
-            <input className="text-input" readOnly value={link} onFocus={(e) => e.target.select()} aria-label={t.link} />
-            <button className="btn sm" onClick={async () => setCopied(await copyText(link))}>
-              {copied ? <Check size={14} strokeWidth={2} aria-hidden /> : <Copy size={14} strokeWidth={1.5} aria-hidden />} {copied ? t.copied : t.copyLink}
-            </button>
-            <button className="btn ghost sm" onClick={open} title={t.open}>
-              <ExternalLink size={14} strokeWidth={1.5} aria-hidden />
-            </button>
-          </div>
-          <p className="small muted">{t.linkHint}</p>
-          <div className="set-actions left">
-            <button
-              className="btn ghost sm"
-              disabled={busy || !st?.admin}
-              title={st?.admin ? undefined : t.newLinkAdmin}
-              onClick={() => window.confirm(t.newLinkConfirm) && void run(() => guildNewKey(guild!.id))}
-            >
-              <RefreshCw size={14} strokeWidth={1.5} aria-hidden /> {t.newLink}
-            </button>
-            {!st?.admin && <span className="small muted">{t.newLinkAdmin}</span>}
-          </div>
-        </>
-      ) : (
-        <p className="small muted">{st ? t.noLinkYet : '…'}</p>
-      )}
+      <section className="set-sub">
+        <h4>{t.link}</h4>
+        {link ? (
+          <>
+            <div className="guild-link">
+              <input className="text-input" readOnly value={link} onFocus={(e) => e.target.select()} aria-label={t.link} />
+              <button className="btn sm" onClick={async () => setCopied(await copyText(link))}>
+                {copied ? <Check size={14} strokeWidth={2} aria-hidden /> : <Copy size={14} strokeWidth={1.5} aria-hidden />} {copied ? t.copied : t.copyLink}
+              </button>
+              <button className="btn ghost sm" onClick={open} title={t.open} aria-label={t.open}>
+                <ExternalLink size={14} strokeWidth={1.5} aria-hidden />
+              </button>
+            </div>
+            <p className="small muted">{t.linkHint}</p>
+            <div className="set-actions left">
+              <button
+                className="btn ghost sm"
+                disabled={busy || !st?.admin}
+                onClick={() => window.confirm(t.newLinkConfirm) && void run(() => guildNewKey(guild!.id))}
+              >
+                <RefreshCw size={14} strokeWidth={1.5} aria-hidden /> {t.newLink}
+              </button>
+              {!st?.admin && <span className="small muted">{t.newLinkAdmin}</span>}
+            </div>
+          </>
+        ) : (
+          <p className="small muted">{st ? t.noLinkYet : '…'}</p>
+        )}
+      </section>
 
       {inDesktop && (
-        <>
-          <label className="check-row">
-            <input type="checkbox" checked={autoLive} onChange={(e) => setAutoLive(e.target.checked)} /> {t.autoLive}
+        <section className="set-sub">
+          {/* interruptor: vale na hora, como os envios do Discord */}
+          <label className="auto-live small">
+            <span className="switch">
+              <input type="checkbox" checked={autoLive} onChange={(e) => setAutoLive(e.target.checked)} />
+              <span aria-hidden />
+            </span>
+            <strong>{t.autoLive}</strong>
           </label>
           <p className="small muted">{t.autoLiveHint}</p>
-        </>
+        </section>
       )}
 
-      {st && guild && <GuildBulkPublish guild={guild} published={st.nights} onDone={() => reload()} />}
+      {st && guild && (
+        <section className="set-sub">
+          <GuildBulkPublish guild={guild} published={st.nights} onDone={() => reload()} />
+        </section>
+      )}
 
       {st && st.nights.length > 0 && (
-        <>
+        <section className="set-sub">
           <h4>
-            {t.nights} <span className="muted small tabular">{t.usage(st.used, st.quota)}</span>
+            {t.nights}
+            <span className="guild-usage" title={t.usage(st.used, st.quota)}>
+              <span className="guild-usage-bar" aria-hidden>
+                <span style={{ width: `${Math.min(100, (st.used / Math.max(1, st.quota)) * 100)}%` }} />
+              </span>
+              <span className="muted small tabular">{t.usage(st.used, st.quota)}</span>
+            </span>
           </h4>
           <ul className="guild-nights">
             {st.nights.map((n) => (
@@ -142,7 +158,7 @@ export function GuildForm({ loggedIn, onCount }: { loggedIn: boolean; onCount?: 
               </li>
             ))}
           </ul>
-        </>
+        </section>
       )}
       {error && <p className="small bad">{error}</p>}
     </div>

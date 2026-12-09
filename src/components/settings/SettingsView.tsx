@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Bot, Check, ChevronDown, CircleAlert, Eye, FolderOpen, Gamepad2, Info, MessageSquare, Power, RefreshCw, Skull, Trophy, Users, Video, type LucideIcon } from 'lucide-react';
+import { Bot, Check, ChevronDown, Circle, CircleAlert, Eye, FolderOpen, Gamepad2, Languages, MessageSquare, Power, RefreshCw, Skull, Trophy, Users, Video, type LucideIcon } from 'lucide-react';
 import type { LogReport } from '../../types';
 import { experimentalGet, experimentalSet, hasBackend, logsDetectDir, logsGetDir, logsList, logsSetDir, migrateWcrDir, revealInExplorer, rulesDir, wcrDetectDir, wcrGetDir, wcrSetDir, wcrVideos, inDesktop, inWeb } from '../../lib/api';
 import { PRESETS } from '../../lib/ai';
@@ -12,10 +12,13 @@ import { DiscordForm } from './DiscordForm';
 import { FolderForm, type FolderApi } from './FolderForm';
 import { WclApiForm } from './WclApiForm';
 import { FirstSteps } from './FirstSteps';
-import { StartupForm } from './StartupForm';
+import { StartupSwitch } from './StartupForm';
+import { Hint } from '../ui/Hint';
+import { startupMsg } from '../misc.i18n';
 import { WcrCloudForm } from './WcrCloudForm';
 import { ShareForm } from './ShareForm';
 import { GuildForm } from './GuildForm';
+import { defaultGuild, ensureSession, guildStatus } from '../../lib/guild';
 import { guildMsg } from '../../lib/guild.i18n';
 import { shareFormMsg } from './ShareForm.i18n';
 import { LOCALES, messagesOf, setLocale, systemLocale, useLocaleChoice, useMessages, type LocaleChoice } from '../../i18n';
@@ -59,8 +62,9 @@ const VIDEOS_API: FolderApi = {
 };
 
 /**
- * Tudo o que o app precisa, num lugar: o essencial (pasta de logs e combat log no jogo), o
- * padrão da análise e as integrações opcionais. Cada cartão mostra o status e abre o formulário.
+ * Tudo o que o app precisa, num lugar. "Geral" são linhas com o controle à direita, que valem na
+ * hora (idioma, ao vivo ao abrir o WoW, corte de mortes). Logs do WoW e Integrações são cartões:
+ * status à vista e um botão que abre o formulário. Sobre fica no fim.
  */
 export function SettingsView({ focus, report, appVersion, updateState, onCheckUpdates, firstRun, onStart }: Props) {
   const { status, reload } = useSetup();
@@ -99,6 +103,22 @@ export function SettingsView({ focus, report, appVersion, updateState, onCheckUp
   const ts = useMessages(shareFormMsg);
   const tg = useMessages(guildMsg);
   const [guildNights, setGuildNights] = useState<number | null>(null);
+  // status do cartão Guilda sem precisar abrir: quantas noites a guilda tem no site
+  const wclUser = status?.wcl?.user?.name ?? null;
+  useEffect(() => {
+    if (!wclUser || !hasBackend) return;
+    let live = true;
+    ensureSession()
+      .then((s) => {
+        const g = defaultGuild(s);
+        return g ? guildStatus(g.id) : null;
+      })
+      .then((st) => live && st && setGuildNights(st.nights.length))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [wclUser]);
   const [sharing, setSharing] = useState(false);
   // recursos experimentais: escondidos até destravar (7 toques na versão, em Sobre)
   const [experimental, setExperimental] = useState(false);
@@ -114,19 +134,20 @@ export function SettingsView({ focus, report, appVersion, updateState, onCheckUp
   const aiPreset = PRESETS.find((p) => p.id === status?.ai?.provider);
   const acl = report ? (report.advancedLogging ? 'on' : 'off') : 'unknown';
 
-  const card = (id: SettingsSection, icon: LucideIcon, title: string, desc: string, tone: Tone, label: string, body: ReactNode) => (
-    <SettingsCard key={id} id={id} icon={icon} title={title} desc={desc} tone={tone} label={label} open={open.has(id)} onToggle={() => toggle(id)}>
+  const ta = t.actions;
+  /** texto do botão do cartão: o que acontece ao abrir */
+  const actionOf = (tone: Tone) => (tone === 'ok' ? ta.edit : ta.setUp);
+  const card = (id: SettingsSection, icon: LucideIcon, title: string, desc: string, tone: Tone, label: string, body: ReactNode, action = actionOf(tone)) => (
+    <SettingsCard key={id} id={id} icon={icon} title={title} desc={desc} tone={tone} label={label} action={action} closeLabel={ta.close} open={open.has(id)} onToggle={() => toggle(id)}>
       {body}
     </SettingsCard>
   );
+  const tStartup = useMessages(startupMsg);
 
   return (
     <div className="settings">
       <header className="set-head">
-        <div className="set-title-row">
-          <h1>{t.title}</h1>
-          <LanguageSelect label={t.language} />
-        </div>
+        <h1>{t.title}</h1>
         <p className="muted">{inWeb ? t.introWeb : t.intro}</p>
         {status && (
           <div className="set-summary">
@@ -138,150 +159,152 @@ export function SettingsView({ focus, report, appVersion, updateState, onCheckUp
           </div>
         )}
       </header>
-      <FirstSteps firstRun={firstRun} onStart={onStart} onOpen={openSection} />
+      {firstRun && <FirstSteps firstRun onStart={onStart} onOpen={openSection} />}
 
-      <SettingsGroup title={t.groups.essential} hint={t.groups.essentialHint}>
-        {!inWeb && card(
-          'logs',
-          FolderOpen,
-          t.logs.title,
-          t.logs.desc,
-          !status ? 'info' : logsMissing ? 'todo' : 'ok',
-          !status ? '…' : logsMissing ? t.logs.missing : status.logsSource === 'detected' ? t.logs.detected : t.logs.configured,
-          <FolderForm api={LOGS_API} pickTitle={t.logs.pickTitle} placeholder="C:\Program Files (x86)\World of Warcraft\_retail_\Logs" detectedLabel={t.logs.detectedLabel} onSaved={reload} />,
-        )}
-        {card(
-          'game',
-          Gamepad2,
-          t.game.title,
-          t.game.desc,
-          acl === 'on' ? 'ok' : acl === 'off' ? 'todo' : 'info',
-          acl === 'on' ? t.game.on : acl === 'off' ? t.game.off : t.game.check,
-          <ol className="small set-steps">
-            <li>{t.game.step1()}</li>
-            <li>{t.game.step2()}</li>
-            <li>{t.game.step3}</li>
-          </ol>,
-        )}
+      <SettingsGroup title={t.groups.general}>
+        <div className="set-rows">
+          <SettingRow icon={Languages} title={t.language} desc={t.languageDesc} control={<LanguageSelect label={t.language} />} />
+          {!inWeb && (
+            <SettingRow
+              id="startup"
+              icon={Power}
+              title={t.startup.title}
+              desc={t.startup.desc}
+              hint={tStartup.text()}
+              control={inDesktop ? <StartupSwitch enabled={!!status?.openWithWow} onSaved={reload} /> : <span className="muted small">{t.onlyInAppShort}</span>}
+            />
+          )}
+          <SettingRow
+            id="analysis"
+            icon={Skull}
+            title={t.cutoff.title}
+            desc={t.cutoff.desc}
+            hint={t.cutoff.note}
+            control={
+              <CutoffStepper
+                value={cutoff}
+                disabled={false}
+                title={t.cutoff.stepper}
+                onChange={(n) => {
+                  setCutoff(n);
+                  saveDeathCutoff(n);
+                }}
+              />
+            }
+          />
+        </div>
       </SettingsGroup>
 
-      {!inWeb && <SettingsGroup title={t.groups.startup}>
-        {card(
-          'startup',
-          Power,
-          t.startup.title,
-          t.startup.desc,
-          status?.openWithWow ? 'ok' : 'off',
-          status?.openWithWow ? t.on : t.off,
-          inDesktop ? <StartupForm enabled={!!status?.openWithWow} onSaved={reload} /> : <OnlyInApp />,
-        )}
-      </SettingsGroup>}
-
-      <SettingsGroup title={t.groups.analysis}>
-        {card(
-          'analysis',
-          Skull,
-          t.cutoff.title,
-          t.cutoff.desc,
-          'info',
-          t.cutoff.label(cutoff),
-          <>
-            <CutoffStepper
-              value={cutoff}
-              disabled={false}
-              title={t.cutoff.stepper}
-              onChange={(n) => {
-                setCutoff(n);
-                saveDeathCutoff(n);
-              }}
-            />
-            <p className="muted small">{t.cutoff.note}</p>
-          </>,
-        )}
+      <SettingsGroup title={t.groups.essential} hint={t.groups.essentialHint}>
+        <div className="set-cards">
+          {!inWeb && card(
+            'logs',
+            FolderOpen,
+            t.logs.title,
+            t.logs.desc,
+            !status ? 'info' : logsMissing ? 'todo' : 'ok',
+            !status ? '…' : logsMissing ? t.logs.missing : status.logsSource === 'detected' ? t.logs.detected : t.logs.configured,
+            <FolderForm api={LOGS_API} pickTitle={t.logs.pickTitle} placeholder="C:\Program Files (x86)\World of Warcraft\_retail_\Logs" detectedLabel={t.logs.detectedLabel} onSaved={reload} />,
+          )}
+          {card(
+            'game',
+            Gamepad2,
+            t.game.title,
+            t.game.desc,
+            acl === 'on' ? 'ok' : acl === 'off' ? 'todo' : 'info',
+            acl === 'on' ? t.game.on : acl === 'off' ? t.game.off : t.game.check,
+            <ol className="small set-steps">
+              <li>{t.game.step1()}</li>
+              <li>{t.game.step2()}</li>
+              <li>{t.game.step3}</li>
+            </ol>,
+            ta.how,
+          )}
+        </div>
       </SettingsGroup>
 
       <SettingsGroup title={t.groups.integrations} hint={t.groups.integrationsHint}>
-        {card(
-          'wcl',
-          Trophy,
-          'Warcraft Logs',
-          t.wcl.desc,
-          status?.wcl?.configured ? 'ok' : 'off',
-          status?.wcl?.user ? t.wcl.connectedAs(status.wcl.user.name) : status?.wcl?.configured ? t.wcl.connected : t.wcl.notConnected,
-          hasBackend ? <WclApiForm current={status?.wcl ?? null} onSaved={reload} /> : <OnlyInApp />,
-        )}
-        {card(
-          'guild',
-          Users,
-          tg.settingsTitle,
-          tg.settingsDesc,
-          guildNights ? 'ok' : 'off',
-          guildNights ? tg.settingsCount(guildNights) : tg.settingsOff,
-          hasBackend ? <GuildForm loggedIn={!!status?.wcl?.user} onCount={setGuildNights} /> : <OnlyInApp />,
-        )}
-        {!inWeb && card(
-          'videos',
-          Video,
-          t.videos.title,
-          t.videos.desc,
-          status?.wcrDir || status?.wcrCloud?.configured ? 'ok' : 'off',
-          [status?.wcrDir ? t.videos.folderFound : null, status?.wcrCloud?.configured ? t.videos.cloud(status.wcrCloud.guild ?? '') : null].filter(Boolean).join(' · ') || t.videos.noFolder,
-          <>
-            <FolderForm api={VIDEOS_API} pickTitle={t.videos.pickTitle} placeholder="D:\WarcraftRecorder" detectedLabel={t.videos.detectedLabel} onSaved={reload} />
-            {inDesktop && <WcrCloudForm current={status?.wcrCloud ?? null} onSaved={reload} />}
-          </>,
-        )}
-        {card(
-          'discord',
-          MessageSquare,
-          'Discord',
-          inWeb ? t.discord.descWeb : t.discord.desc,
-          status?.discord?.webhook ? 'ok' : 'off',
-          status?.discord?.webhook ? t.on : t.off,
-          hasBackend ? <DiscordForm current={status?.discord ?? null} onSaved={reload} /> : <OnlyInApp />,
-        )}
-        {card(
-          'ai',
-          Bot,
-          t.ai.title,
-          t.ai.desc,
-          status?.ai ? 'ok' : 'off',
-          status?.ai ? (aiPreset?.label ?? t.ai.configured) : t.ai.notConfigured,
-          hasBackend ? <AiForm current={status?.ai ?? null} onSaved={reload} /> : <OnlyInApp />,
-        )}
+        <div className="set-cards grid">
+          {card(
+            'wcl',
+            Trophy,
+            'Warcraft Logs',
+            t.wcl.desc,
+            status?.wcl?.configured ? 'ok' : 'off',
+            status?.wcl?.user ? t.wcl.connectedAs(status.wcl.user.name) : status?.wcl?.configured ? t.wcl.connected : t.wcl.notConnected,
+            hasBackend ? <WclApiForm current={status?.wcl ?? null} onSaved={reload} /> : <OnlyInApp />,
+          )}
+          {card(
+            'guild',
+            Users,
+            tg.settingsTitle,
+            tg.settingsDesc,
+            guildNights ? 'ok' : 'off',
+            !status?.wcl?.user ? tg.settingsNeedsWcl : guildNights ? tg.settingsCount(guildNights) : tg.settingsOff,
+            hasBackend ? <GuildForm loggedIn={!!status?.wcl?.user} onCount={setGuildNights} /> : <OnlyInApp />,
+          )}
+          {card(
+            'discord',
+            MessageSquare,
+            'Discord',
+            inWeb ? t.discord.descWeb : t.discord.desc,
+            status?.discord?.webhook ? 'ok' : 'off',
+            status?.discord?.webhook ? t.on : t.off,
+            hasBackend ? <DiscordForm current={status?.discord ?? null} onSaved={reload} /> : <OnlyInApp />,
+          )}
+          {!inWeb && card(
+            'videos',
+            Video,
+            t.videos.title,
+            t.videos.desc,
+            status?.wcrDir || status?.wcrCloud?.configured ? 'ok' : 'off',
+            [status?.wcrDir ? t.videos.folderFound : null, status?.wcrCloud?.configured ? t.videos.cloud(status.wcrCloud.guild ?? '') : null].filter(Boolean).join(' · ') || t.videos.noFolder,
+            <>
+              <FolderForm api={VIDEOS_API} pickTitle={t.videos.pickTitle} placeholder="D:\WarcraftRecorder" detectedLabel={t.videos.detectedLabel} onSaved={reload} />
+              {inDesktop && <WcrCloudForm current={status?.wcrCloud ?? null} onSaved={reload} />}
+            </>,
+          )}
+          {card(
+            'ai',
+            Bot,
+            t.ai.title,
+            t.ai.desc,
+            status?.ai ? 'ok' : 'off',
+            status?.ai ? (aiPreset?.label ?? t.ai.configured) : t.ai.notConfigured,
+            hasBackend ? <AiForm current={status?.ai ?? null} onSaved={reload} /> : <OnlyInApp />,
+          )}
+        </div>
       </SettingsGroup>
 
       {inDesktop && experimental && (
         <SettingsGroup title={ts.group} hint={ts.groupHint}>
-          {card(
-            'share',
-            Eye,
-            ts.title,
-            ts.desc,
-            sharing ? 'ok' : 'off',
-            sharing ? ts.on : ts.tag,
-            <>
-              <ShareForm onChange={(s) => setSharing(s.active)} />
-              <div className="set-actions left">
-                <button className="btn ghost sm" onClick={() => void changeExperimental(false)}>
-                  {ts.turnOff}
-                </button>
-              </div>
-            </>,
-          )}
+          <div className="set-cards">
+            {card(
+              'share',
+              Eye,
+              ts.title,
+              ts.desc,
+              sharing ? 'ok' : 'off',
+              sharing ? ts.on : ts.tag,
+              <>
+                <ShareForm onChange={(s) => setSharing(s.active)} />
+                <div className="set-actions left">
+                  <button className="btn ghost sm" onClick={() => void changeExperimental(false)}>
+                    {ts.turnOff}
+                  </button>
+                </div>
+              </>,
+            )}
+          </div>
         </SettingsGroup>
       )}
 
+      {!firstRun && <FirstSteps firstRun={false} onStart={onStart} onOpen={openSection} />}
+
       <SettingsGroup title={t.groups.about}>
-        {card(
-          'about',
-          Info,
-          'Wipe Cause',
-          t.about.desc,
-          updateState.kind === 'available' ? 'todo' : 'info',
-          updateState.kind === 'available' ? t.about.available(updateState.version) : appVersion ? `v${appVersion}` : t.about.browser,
-          <About version={appVersion} state={updateState} onCheck={onCheckUpdates} experimental={experimental} onUnlock={() => void changeExperimental(true)} />,
-        )}
+        <div id="set-about" className="set-about">
+          <About version={appVersion} state={updateState} onCheck={onCheckUpdates} experimental={experimental} onUnlock={() => void changeExperimental(true)} />
+        </div>
       </SettingsGroup>
     </div>
   );
@@ -294,10 +317,31 @@ function SettingsGroup({ title, hint, children }: { title: string; hint?: string
         {title}
         {hint && <span className="muted small">{hint}</span>}
       </h2>
-      <div className="set-cards">{children}</div>
+      {children}
     </section>
   );
 }
+
+/** Linha de "Geral": nome e descrição à esquerda, o controle (que vale na hora) à direita. */
+function SettingRow({ id, icon: Icon, title, desc, hint, control }: { id?: SettingsSection; icon: LucideIcon; title: string; desc: string; hint?: ReactNode; control: ReactNode }) {
+  return (
+    <div className="set-row" id={id ? `set-${id}` : undefined}>
+      <span className="set-icon">
+        <Icon size={18} strokeWidth={1.5} aria-hidden />
+      </span>
+      <span className="set-title">
+        <strong>
+          {title}
+          {hint && <Hint>{hint}</Hint>}
+        </strong>
+        <span className="muted small">{desc}</span>
+      </span>
+      <span className="set-row-control">{control}</span>
+    </div>
+  );
+}
+
+const STATUS_ICON: Record<Tone, LucideIcon | null> = { ok: Check, todo: CircleAlert, off: Circle, info: null };
 
 function SettingsCard({
   id,
@@ -306,6 +350,8 @@ function SettingsCard({
   desc,
   tone,
   label,
+  action,
+  closeLabel,
   open,
   onToggle,
   children,
@@ -316,10 +362,14 @@ function SettingsCard({
   desc: string;
   tone: Tone;
   label: string;
+  /** o que o botão faz (Configurar, Editar, Como ligar) */
+  action: string;
+  closeLabel: string;
   open: boolean;
   onToggle: () => void;
   children: ReactNode;
 }) {
+  const StatusIcon = STATUS_ICON[tone];
   return (
     <article id={`set-${id}`} className={`set-card ${open ? 'open' : ''}`}>
       <button className="set-card-head" onClick={onToggle} aria-expanded={open} aria-controls={`set-${id}-body`}>
@@ -327,15 +377,19 @@ function SettingsCard({
           <Icon size={18} strokeWidth={1.5} aria-hidden />
         </span>
         <span className="set-title">
-          <strong>{title}</strong>
+          <span className="set-title-line">
+            <strong>{title}</strong>
+            <span className={`set-status ${tone}`}>
+              {StatusIcon && <StatusIcon size={tone === 'off' ? 9 : 12} strokeWidth={2.5} aria-hidden />}
+              {label}
+            </span>
+          </span>
           <span className="muted small">{desc}</span>
         </span>
-        <span className={`set-status ${tone}`}>
-          {tone === 'ok' && <Check size={12} strokeWidth={2.5} aria-hidden />}
-          {tone === 'todo' && <CircleAlert size={12} strokeWidth={2.5} aria-hidden />}
-          {label}
+        <span className="set-action">
+          {open ? closeLabel : action}
+          <ChevronDown size={14} strokeWidth={1.75} className="set-chev" aria-hidden />
         </span>
-        <ChevronDown size={16} strokeWidth={1.5} className="set-chev" aria-hidden />
       </button>
       {open && (
         <div className="set-card-body" id={`set-${id}-body`}>
@@ -357,8 +411,7 @@ function LanguageSelect({ label }: { label: string }) {
   const system = LOCALES.find((l) => l.value === systemLocale())?.label ?? '';
   return (
     <label className="set-lang">
-      <span className="muted small">{label}</span>
-      <select className="select" value={choice} onChange={(e) => setLocale(e.target.value as LocaleChoice)}>
+      <select className="select" aria-label={label} value={choice} onChange={(e) => setLocale(e.target.value as LocaleChoice)}>
         <option value="system">{t.systemLanguage(system)}</option>
         {LOCALES.map((l) => (
           <option key={l.value} value={l.value}>
