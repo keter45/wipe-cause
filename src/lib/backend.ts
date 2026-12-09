@@ -30,7 +30,8 @@ export const inViewer =
 
 export function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   // antes do site: na guilda os dados vêm da API do site; no link fixo, do PC de quem compartilhou
-  if (viewerGuild) return import('./guildView').then((m) => m.guildViewInvoke<T>(cmd, args ?? {}));
+  // noites da guilda: só no site (o app ignora `?g=`, e o build dele não leva o código do site)
+  if (import.meta.env.VITE_TARGET === 'web' && viewerGuild) return import('./guildView').then((m) => m.guildViewInvoke<T>(cmd, args ?? {}));
   if (inViewer) return import('./viewer').then((m) => m.viewerInvoke<T>(cmd, args ?? {}));
   if (import.meta.env.VITE_TARGET === 'web') return import('../web/commands').then((m) => m.webInvoke<T>(cmd, args ?? {}));
   return tauriInvoke<T>(cmd, args);

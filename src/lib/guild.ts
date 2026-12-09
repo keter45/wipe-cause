@@ -127,7 +127,8 @@ export async function openSession(): Promise<GuildSession> {
   if (inDesktop) {
     s = await invoke<GuildSession>('guild_session', { site: apiBase() });
   } else {
-    const token = await import('../web/wcl').then((w) => w.wclUserToken());
+    // só no site: o build do app não leva o código do site (e o WASM dele)
+    const token = import.meta.env.VITE_TARGET === 'web' ? await import('../web/wcl').then((w) => w.wclUserToken()) : null;
     if (!token) throw new GuildError('wcl', m().needLogin);
     s = await api<GuildSession>('/api/session', { body: { token } });
   }
