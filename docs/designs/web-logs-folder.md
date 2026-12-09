@@ -1,7 +1,7 @@
 # Pasta de logs no site (escolher uma vez, o site acompanha)
 
 * **Author:** @keter45
-* **Status:** Approved
+* **Status:** In Review (seção Firefox, 2026-12-09)
 * **Date:** 2026-12-10. Veio do pedido do desenvolvedor: "faltou no site [...] a gente conseguir
   ficar escutando a pasta de logs do usuário. Assim a gente conseguiria [...] simular o
   aplicativo [...] do que deixar o usuário colocando de log em log".
@@ -13,7 +13,9 @@ Convenção: títulos do template em inglês; o resto, em português.
 No site, a pessoa escolhe a pasta `Logs` do WoW uma vez. O site lista os logs dela como o app lista
 (Nova análise com cada noite numa linha), analisa com um clique e, com a pasta aberta durante a
 raid, reanalisa sozinho quando um pull termina, como o modo ao vivo do app. Funciona no Chrome e no
-Edge (File System Access API); no Firefox e no Safari continua o arrastar/abrir de hoje.
+Edge (File System Access API). No Firefox a pasta entra arrastando-a para a página, a cada visita,
+com a lista e o ao vivo iguais (seção [Firefox](#firefox-a-pasta-arrastada)). No Safari continua o
+abrir de hoje.
 
 ## The Problem
 
@@ -36,7 +38,9 @@ Edge (File System Access API); no Firefox e no Safari continua o arrastar/abrir 
 
 ## Non-Goals
 
-- Firefox e Safari: não têm a API de pastas. Continuam com arrastar/abrir.
+- Firefox guardar a pasta entre visitas: não há como guardar uma pasta arrastada; a cada visita a
+  pessoa arrasta de novo.
+- Safari: sem teste nesta feature; continua com abrir/arrastar um log.
 - Rodar com a página fechada ou em segundo plano por horas: o navegador suspende abas paradas. O ao
   vivo do site vale com a aba aberta.
 - Avisos fora da página (bandeja, Discord automático a cada pull, vídeos do Recorder): ficam no app.
@@ -108,6 +112,28 @@ não mexer nos mesmos arquivos ao mesmo tempo.
   Achou: espera 2 s (o WoW grava em blocos) e roda a análise completa do arquivo, como o `live.rs`.
 - Aba escondida: o navegador espaça os timers; ao voltar, a leitura alcança o que faltou.
 
+### Firefox: a pasta arrastada
+
+Pedido do desenvolvedor depois de testar no Chrome: "quero que funcione no firefox também". O
+Firefox não tem `showDirectoryPicker` ([bug 1909237](https://bugzilla.mozilla.org/show_bug.cgi?id=1909237)),
+mas tem a API de entradas (`webkitGetAsEntry`). Teste no Firefox em 09/12 com um log que crescia
+uma linha a cada 5 s:
+
+| Jeito | O que o Firefox entrega depois que o arquivo cresce |
+| :--- | :--- |
+| Pasta arrastada, lida de novo (`createReader` + `entry.file()`) | Tamanho e conteúdo atuais; vê arquivos novos |
+| Arquivo arrastado sozinho | Tamanho congelado no momento do arrasto |
+| `<input webkitdirectory>` (Procurar) | Tamanho congelado; não vê arquivos novos |
+
+- No Firefox, Nova análise e o cartão das Configurações trocam o botão de escolher por "Arraste a
+  pasta Logs para esta página". Soltar uma pasta em qualquer lugar do site a usa; soltar um log
+  continua abrindo o log.
+- `folder.ts` ganha uma segunda origem: a pasta arrastada, só na memória da aba, adaptada à mesma
+  interface do handle (`values()`, `getFile()`), relendo as entradas a cada chamada. Lista, peek,
+  reabrir e ao vivo não mudam.
+- Ao recarregar a página a pasta some; a tela volta a pedir o arrasto. Os bosses de cada log ficam
+  guardados (`log-peek:`), então a lista volta rápida.
+
 ### Interface
 
 - Nova análise do site: a lista do app (`LogBrowser`) com os logs da pasta; o cartão "Abra o combat
@@ -119,7 +145,7 @@ não mexer nos mesmos arquivos ao mesmo tempo.
 
 | Alternativa | Por que não |
 | :--- | :--- |
-| `<input webkitdirectory>` (funciona em todos os navegadores) | Dá uma cópia dos arquivos no momento da escolha: não vê log novo nem o log crescendo, e não fica guardado entre visitas. |
+| `<input webkitdirectory>` (funciona em todos os navegadores) | Dá uma cópia dos arquivos no momento da escolha: não vê log novo nem o log crescendo, e não fica guardado entre visitas. No Firefox a pasta arrastada vê os dois. |
 | Só o `FileSystemObserver` | Ainda experimental; a leitura a cada 3 s funciona em qualquer Chrome/Edge com a API de pastas. |
 | Mandar o log para um servidor analisar | Contraria o "o log não sai do seu PC" do site e custaria banda e servidor. |
 
@@ -128,7 +154,8 @@ não mexer nos mesmos arquivos ao mesmo tempo.
 - **Privacidade:** só leitura, na pasta escolhida; nada é enviado.
 - **Desempenho:** a leitura de 3 s lê só o trecho novo (alguns KB); a análise completa no fim do pull
   segue o tempo da análise do site hoje.
-- **Compatibilidade:** sem a API (Firefox, Safari), a tela fica como hoje.
+- **Compatibilidade:** Chrome e Edge pela API de pastas; Firefox pela pasta arrastada; Safari como
+  hoje.
 - **Bilíngue:** todos os textos novos em pt-BR e inglês.
 
 ## Detailed Implementation Plan
@@ -146,4 +173,5 @@ não mexer nos mesmos arquivos ao mesmo tempo.
   `ENCOUNTER_END` no meio).
 - No Chrome: escolher a pasta Logs real, recarregar e ver a lista sem escolher de novo; com o
   `scripts/simulate-live.mjs` escrevendo pulls num log novo, ver cada pull analisado no site.
-- Firefox: a tela de hoje sem erros no console.
+- Firefox: arrastar a pasta Logs real, ver a lista e, com o `simulate-live.mjs`, cada pull analisado;
+  soltar um log sozinho continua abrindo o log.
