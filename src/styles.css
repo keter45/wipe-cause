@@ -11268,3 +11268,9 @@ button.vh-stat:hover {
 .first-run-strip .first-run-path {
   margin: 0;
 }
+/* arrastando um arquivo ou pasta sobre a página: o alvo de soltar se acende */
+.dragging-files .logs-drop-folder {
+  border-color: var(--accent);
+  color: var(--text);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}

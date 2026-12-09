@@ -386,10 +386,19 @@ export default function App() {
   useEffect(() => {
     // no link de visualização (também no site) não se analisa nada
     if (!inWeb || !canEdit) return;
+    // arrastando arquivo ou pasta: o alvo de soltar se acende (docs/designs/web-first-run.md)
+    const root = document.documentElement;
     const over = (e: DragEvent) => {
-      if (e.dataTransfer?.types.includes('Files')) e.preventDefault();
+      if (!e.dataTransfer?.types.includes('Files')) return;
+      e.preventDefault();
+      root.classList.add('dragging-files');
+    };
+    const leave = (e: DragEvent) => {
+      // saiu da janela (não só de um elemento para outro)
+      if (!e.relatedTarget) root.classList.remove('dragging-files');
     };
     const drop = async (e: DragEvent) => {
+      root.classList.remove('dragging-files');
       // uma pasta (a Logs, no Firefox): vira a pasta da Nova análise, sem abrir nenhum log
       const folder = rememberDroppedFolder(e);
       if (folder) {
@@ -405,10 +414,13 @@ export default function App() {
       if (path) await analyzeRef.current(path);
     };
     window.addEventListener('dragover', over);
+    window.addEventListener('dragleave', leave);
     window.addEventListener('drop', drop);
     return () => {
       window.removeEventListener('dragover', over);
+      window.removeEventListener('dragleave', leave);
       window.removeEventListener('drop', drop);
+      root.classList.remove('dragging-files');
     };
   }, []);
 
