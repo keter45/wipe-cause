@@ -96,7 +96,7 @@ No **modo ao vivo**, veja a análise entre pulls e envie automaticamente o cart�
 | **Warcraft Logs** | Reúne logs locais e reports da guilda; baixa os pulls que faltam. |
 | **Warcraft Recorder** | Abre o vídeo no instante do erro e alterna entre POVs da guilda. |
 | **Interrupts e dispels** | Mostra cortes perdidos, escala de interrupts e o momento dos dispels. |
-| **Perguntar à IA** | Responde com as mortes, mecânicas e anotações do pull como contexto. |
+| **Perguntar à IA** | Responde com as mortes, mecânicas e anotações do pull como contexto (só no app). |
 | **Português e inglês** | Troca o idioma da interface, da análise e dos cartões juntos. |
 
 ## Comece aqui

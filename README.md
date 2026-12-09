@@ -96,7 +96,7 @@ In **Live** mode, see the analysis between pulls and automatically send the wipe
 | **Warcraft Logs** | Bring together local logs and guild reports; download missing pulls. |
 | **Warcraft Recorder** | Open the video at the mistake and switch between guild POVs. |
 | **Interrupts and dispels** | Review missed kicks, assignments and dispel timing. |
-| **Ask the AI** | Ask questions using the pull's deaths, mechanics and notes as context. |
+| **Ask the AI** | Ask questions using the pull's deaths, mechanics and notes as context (desktop app only). |
 | **English and Portuguese** | Switch the interface, analysis and share cards together. |
 
 ## Get started
