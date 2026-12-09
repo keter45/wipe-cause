@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Check, CloudUpload, Copy, Settings, Users } from 'lucide-react';
+import { Check, CircleAlert, Cloud, CloudOff, CloudUpload, Copy, LoaderCircle, Settings, Users } from 'lucide-react';
 import { Popover } from './Popover';
 import { useMessages } from '../i18n';
 import { guildMsg } from '../lib/guild.i18n';
-import { defaultGuild, ensureSession, guildLink, guildStatus, publishNight, type GuildInfo, type GuildSession, type PublishedNight, type PublishStep } from '../lib/guild';
+import { conflictOf, defaultGuild, ensureSession, findConflict, guildLink, guildStatus, publishNight, type Conflict, type GuildInfo, type GuildSession, type PublishedNight, type PublishStep } from '../lib/guild';
+import { liveDeclined, resolveLive, retryLive, useGuildAutoLive, useGuildLive, type GuildLiveState } from '../lib/guildLive';
 import { sameLog, type HistoryEntry } from '../lib/api';
 import { copyText } from '../lib/share';
 import { useSetup } from '../lib/setup';
@@ -14,8 +15,18 @@ const ICON = { size: 16, strokeWidth: 1.5, 'aria-hidden': true } as const;
 
 const dateOf = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: '2-digit', month: '2-digit' });
 
-/** "Publicar para a guilda": a noite aberta, com os replays, vai para o site (docs/designs/guild-share.md). */
-export function GuildPublishButton({ report, history }: { report: LogReport; history: HistoryEntry[] }) {
+const timeOf = (ms: number) => new Date(ms).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+
+/** Melhor try de uma versão: as kills, senão a fase e a vida do boss. */
+const bestOf = (v: { kills: number | null; bestHp: number | null; bestPhase?: string | null }) =>
+  v.kills ? '' : v.bestHp != null ? `${v.bestPhase ? `${v.bestPhase} ` : ''}${v.bestHp.toFixed(1)}%` : '';
+
+/**
+ * "Publicar para a guilda": a noite aberta, com os replays, vai para o site (docs/designs/guild-share.md).
+ * Na noite do ao vivo, com o envio sozinho ligado, vira o indicador do envio; o botão volta no
+ * conflito com a versão de outra pessoa (docs/designs/guild-live-publish.md).
+ */
+export function GuildPublishButton({ report, history, liveNight = false }: { report: LogReport; history: HistoryEntry[]; liveNight?: boolean }) {
   const t = useMessages(guildMsg);
   const { status, openSettings } = useSetup();
   const [open, setOpen] = useState(false);
@@ -26,8 +37,13 @@ export function GuildPublishButton({ report, history }: { report: LogReport; his
   const [done, setDone] = useState<{ key: string; failed: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [found, setFound] = useState<Conflict | null>(null);
+  const live = useGuildLive();
+  const auto = useGuildAutoLive();
 
   const entry = history.find((e) => sameLog(e.logPath, report.file)) ?? null;
+  const liveHere = live.state !== 'idle' && sameLog(live.file, report.file) ? live : null;
+  const conflict = found ?? (liveHere?.state === 'conflict' ? liveHere.conflict : null);
   const loggedIn = !!status?.wcl?.user;
   const busy = step != null && !done && !error;
 
@@ -52,7 +68,11 @@ export function GuildPublishButton({ report, history }: { report: LogReport; his
     if (!open || !guild || !entry) return;
     let alive = true;
     guildStatus(guild.id)
-      .then((st) => alive && setPublished(st.nights.find((n) => n.id === entry.id) ?? null))
+      .then((st) => {
+        if (!alive) return;
+        setPublished(st.nights.find((n) => n.id === entry.id && n.publisherId === st.user) ?? null);
+        setFound(findConflict(st.nights, st.user, entry, report));
+      })
       .catch(() => alive && setPublished(null));
     return () => {
       alive = false;
@@ -65,26 +85,41 @@ export function GuildPublishButton({ report, history }: { report: LogReport; his
     setDone(null);
     setStep(null);
     setError(null);
+    setFound(null);
   }, [entry?.id, open]);
 
-  async function publish() {
+  async function publish(replace?: string) {
     if (!entry || !guild) return;
     setDone(null);
     setError(null);
     setCopied(false);
     try {
-      const r = await publishNight(entry, guild, setStep);
+      const r = await publishNight(entry, guild, setStep, { replace });
       setDone({ key: r.key, failed: r.failedReplays });
+      setFound(null);
+      // substituiu (ou publicou a noite do ao vivo): o envio sozinho segue com os replays que estão no site
+      if (replace || liveNight) resolveLive(entry.id, { replaced: r.onSite });
     } catch (e) {
-      setError(String(e));
       setStep(null);
+      const c = conflictOf(e);
+      if (c) setFound(c);
+      else setError(String(e));
     }
+  }
+
+  /** Deixar a versão da outra pessoa: na noite do ao vivo, o envio sozinho para de tentar. */
+  function keepTheirs() {
+    if (entry) resolveLive(entry.id, 'kept');
+    setFound(null);
+    setOpen(false);
   }
 
   async function copy() {
     if (!done || !guild) return;
     setCopied(await copyText(guildLink(guild.id, done.key)));
   }
+
+  if (liveNight && auto && loggedIn && !conflict && !(entry && liveDeclined(entry.id))) return <GuildLiveChip report={report} live={liveHere} />;
 
   const fraction = !step ? 0 : step.stage === 'replays' ? (step.total ? step.done / step.total : 1) * 0.5 : 0.5 + (step.total ? step.sent / step.total : 1) * 0.5;
 
@@ -132,7 +167,26 @@ export function GuildPublishButton({ report, history }: { report: LogReport; his
               </span>
             )}
           </div>
-          {published && !done && !busy && <p className="small muted">{t.publishedOn(dateOf(published.publishedAt), published.publishedBy)}</p>}
+          {published && !done && !busy && !conflict && <p className="small muted">{t.publishedOn(dateOf(published.publishedAt), published.publishedBy)}</p>}
+          {conflict && !done && !busy && entry && (
+            <div className="guild-conflict">
+              <p className="small">
+                <CircleAlert size={14} strokeWidth={2} aria-hidden className="warn-icon" /> <strong>{t.conflictTitle}</strong>
+              </p>
+              <ul className="guild-versions">
+                <li>
+                  <span className="small muted">{t.theirs(conflict.by)}</span>
+                  <strong className="tabular">{t.version(conflict.pulls, conflict.kills)}</strong>
+                  <span className="small muted tabular">{bestOf(conflict)}</span>
+                </li>
+                <li>
+                  <span className="small muted">{t.mine}</span>
+                  <strong className="tabular">{t.version(entry.pulls, entry.kills)}</strong>
+                  <span className="small muted tabular">{bestOf(entry)}</span>
+                </li>
+              </ul>
+            </div>
+          )}
           {step && !error && !done && (
             <div className="guild-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(fraction * 100)}>
               <div className="guild-progress-bar" style={{ transform: `scaleX(${fraction})` }} />
@@ -155,8 +209,17 @@ export function GuildPublishButton({ report, history }: { report: LogReport; his
               <button className="btn sm" onClick={copy}>
                 {copied ? <Check size={14} strokeWidth={2} aria-hidden /> : <Copy size={14} strokeWidth={1.5} aria-hidden />} {copied ? t.copied : t.copyLink}
               </button>
+            ) : conflict ? (
+              <>
+                <button className="btn sm ghost" onClick={keepTheirs} disabled={busy}>
+                  {t.keepTheirs(conflict.by)}
+                </button>
+                <button className="btn sm primary" onClick={() => void publish(conflict.night)} disabled={busy || !guild || !entry}>
+                  <CloudUpload size={14} strokeWidth={1.5} aria-hidden /> {t.replaceMine}
+                </button>
+              </>
             ) : (
-              <button className="btn sm primary" onClick={publish} disabled={busy || !guild || !entry}>
+              <button className="btn sm primary" onClick={() => void publish()} disabled={busy || !guild || !entry}>
                 <CloudUpload size={14} strokeWidth={1.5} aria-hidden /> {published ? t.republish : t.publish}
               </button>
             )}
@@ -164,6 +227,24 @@ export function GuildPublishButton({ report, history }: { report: LogReport; his
         </>
       )}
     </Popover>
+  );
+}
+
+/** Na noite do ao vivo: o estado do envio sozinho no lugar do botão (erro = tentar de novo). */
+function GuildLiveChip({ report, live }: { report: LogReport; live: GuildLiveState | null }) {
+  const t = useMessages(guildMsg);
+  if (live?.state === 'error')
+    return (
+      <button className="btn ghost guild-live bad" title={live.error} onClick={() => void retryLive(report)}>
+        <CloudOff {...ICON} />
+        <span className="topbar-label">{t.liveFailed}</span> · {t.liveRetry}
+      </button>
+    );
+  return (
+    <span className="set-chip guild-live" role="status" title={t.liveTitle}>
+      {live?.state === 'sending' ? <LoaderCircle size={14} strokeWidth={1.5} aria-hidden className="spin" /> : <Cloud size={14} strokeWidth={1.5} aria-hidden />}
+      <span className="topbar-label">{live?.state === 'sending' ? t.liveSending : live?.state === 'sent' ? t.liveOn(timeOf(live.at)) : t.settingsTitle}</span>
+    </span>
   );
 }
 

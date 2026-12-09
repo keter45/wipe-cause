@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { publishLive } from './lib/guildLive';
 import { ChevronRight, Crosshair, Settings } from 'lucide-react';
 import type { LogReport, Pull } from './types';
 import { analyzeLog, historyDelete, historyDeleteUnpinned, historyList, historyLoad, historySetPinned, discordGetConfig, hasBackend, parseWclCode, pickLogFile, rememberFile, sameLog, sourceName, setBackendLocale, type HistoryEntry, inDesktop, inWeb, rememberDroppedFile, WCL_SOURCE, canEdit, readOnly } from './lib/api';
@@ -156,6 +157,8 @@ export default function App() {
     setLiveToast({ pull: newest, discord: null });
     trackNight(r.pulls);
     postToDiscord(freshRaid, r.pulls);
+    // o pull novo vai sozinho para o site da guilda (docs/designs/guild-live-publish.md)
+    void publishLive(r);
   }
 
   /** Envia os pulls novos para o Discord, conforme a configuração (wipes e/ou kills). */

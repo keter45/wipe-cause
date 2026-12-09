@@ -246,6 +246,51 @@ interface CommitBody {
   size: number;
   prefs?: Record<string, string> | null;
   guild: { name: string; serverName: string; region: string };
+  /** dia da raide (`AAAA-MM-DD`) e bosses (`encontro:dificuldade`): acham a mesma noite de outra pessoa */
+  raidDay?: string;
+  bosses?: string[];
+  /** a noite de outra pessoa que esta substitui (a escolha do conflito) */
+  replace?: string;
+}
+
+interface NightKey {
+  night: string;
+  raidDay?: string;
+  bosses?: string[];
+  replace?: string;
+}
+
+const RAID_DAY = /^\d{4}-\d{2}-\d{2}$/;
+const BOSS = /^\d{1,9}:\d{1,4}$/;
+const validKey = (b: NightKey) =>
+  (b.raidDay == null || RAID_DAY.test(b.raidDay)) &&
+  (b.bosses == null || (Array.isArray(b.bosses) && b.bosses.length <= 50 && b.bosses.every((x) => BOSS.test(x)))) &&
+  (b.replace == null || NIGHT_ID.test(b.replace));
+
+/** Mesmo dia de raide com um boss em comum na mesma dificuldade (docs/designs/guild-live-publish.md). */
+function sameRaid(n: NightRow, raidDay?: string, bosses?: string[]) {
+  if (!raidDay || !bosses?.length) return false;
+  const e = JSON.parse(n.entry) as { raidDay?: string; bosses?: string[] };
+  return e.raidDay === raidDay && Array.isArray(e.bosses) && e.bosses.some((x) => bosses.includes(x));
+}
+
+/** A mesma noite publicada por outra pessoa (o conflito), e as da mesma pessoa com outro id. */
+function overlaps(nights: NightRow[], user: number, b: NightKey) {
+  const other = nights.find((n) => n.publisher_id !== user && (n.night_id === b.night || sameRaid(n, b.raidDay, b.bosses))) ?? null;
+  const mine = nights.filter((n) => n.publisher_id === user && n.night_id !== b.night && sameRaid(n, b.raidDay, b.bosses));
+  return { other, mine };
+}
+
+function conflictOut(n: NightRow) {
+  const e = JSON.parse(n.entry) as Record<string, unknown>;
+  return { night: n.night_id, by: n.publisher_name, pulls: e.pulls ?? null, kills: e.kills ?? null, bestHp: e.bestHp ?? null, bestPhase: e.bestPhase ?? null, publishedAt: n.published_at };
+}
+
+async function dropNight(env: Env, guild: number, row: NightRow) {
+  const pulls = JSON.parse(row.pulls) as string[];
+  const night = row.night_id;
+  await env.FILES.delete([blobKey(guild, night, 'report'), blobKey(guild, night, 'trend'), ...pulls.map((p) => blobKey(guild, night, `p/${p}`))]);
+  await env.DB.deleteNight(guild, night);
 }
 
 async function quotaLeft(env: Env, guild: number, night: string) {
@@ -277,8 +322,10 @@ async function guildRoute(req: Request, env: Env, guild: number, rest: string[])
   }
 
   if (what === 'begin' && req.method === 'POST') {
-    const b = await body<{ night: string; size: number }>(req);
-    if (!b || !NIGHT_ID.test(b.night) || !(b.size > 0)) return fail(400, 'night');
+    const b = await body<NightKey & { size: number }>(req);
+    if (!b || !NIGHT_ID.test(b.night) || !(b.size > 0) || !validKey(b)) return fail(400, 'night');
+    const { other } = overlaps(await env.DB.nights(guild), s.u, b);
+    if (other && b.replace !== other.night_id) return fail(409, 'conflict', { conflict: conflictOut(other) });
     const { quota, used } = await quotaLeft(env, guild, b.night);
     if (used + b.size > quota) return fail(409, 'quota', { used, quota });
     return json({ ok: true, used, quota });
@@ -300,7 +347,9 @@ async function guildRoute(req: Request, env: Env, guild: number, rest: string[])
   if (what === 'commit' && req.method === 'POST') {
     const b = await body<CommitBody>(req);
     const keep = b?.keep ?? [];
-    if (!b || !NIGHT_ID.test(b.night) || !Array.isArray(b.pulls) || !b.pulls.every((p) => PULL_NAME.test(p)) || !Array.isArray(keep) || !b.guild?.name) return fail(400, 'commit');
+    if (!b || !NIGHT_ID.test(b.night) || !Array.isArray(b.pulls) || !b.pulls.every((p) => PULL_NAME.test(p)) || !Array.isArray(keep) || !b.guild?.name || !validKey(b)) return fail(400, 'commit');
+    const { other, mine } = overlaps(await env.DB.nights(guild), s.u, b);
+    if (other && b.replace !== other.night_id) return fail(409, 'conflict', { conflict: conflictOut(other) });
     if ((await env.FILES.head(blobKey(guild, b.night, 'report'))) == null) return fail(400, 'no_report');
     const { quota, used } = await quotaLeft(env, guild, b.night);
     if (used + b.size > quota) return fail(409, 'quota', { used, quota });
@@ -314,11 +363,16 @@ async function guildRoute(req: Request, env: Env, guild: number, rest: string[])
       prefs: b.prefs ? JSON.stringify(b.prefs) : (old?.prefs ?? null),
     };
     await env.DB.putGuild(row);
+    // a escolha do conflito: sai a versão da outra pessoa (com outro id; com o mesmo, é sobrescrita),
+    // e as noites da mesma pessoa no mesmo dia viram esta
+    if (other && other.night_id !== b.night) await dropNight(env, guild, other);
+    for (const n of mine) await dropNight(env, guild, n);
     // replays de uma publicação anterior da mesma noite que não vieram desta vez
     const before = (await env.DB.nights(guild)).find((n) => n.night_id === b.night);
-    // (os que não puderam ser gerados desta vez, em `keep`, ficam com a versão anterior)
+    // (os que não puderam ser gerados desta vez, em `keep`, ficam com a versão anterior; da versão
+    // de outra pessoa que esta substitui, nada fica)
     const prev = before ? (JSON.parse(before.pulls) as string[]) : [];
-    const kept = prev.filter((p) => keep.includes(p) && !b.pulls.includes(p));
+    const kept = before?.publisher_id === s.u ? prev.filter((p) => keep.includes(p) && !b.pulls.includes(p)) : [];
     const stale = prev.filter((p) => !b.pulls.includes(p) && !kept.includes(p));
     let keptSize = 0;
     for (const p of kept) keptSize += (await env.FILES.head(blobKey(guild, b.night, `p/${p}`))) ?? 0;
@@ -326,7 +380,7 @@ async function guildRoute(req: Request, env: Env, guild: number, rest: string[])
     await env.DB.putNight({
       guild_id: guild,
       night_id: b.night,
-      entry: JSON.stringify(b.entry),
+      entry: JSON.stringify({ ...b.entry, raidDay: b.raidDay ?? null, bosses: b.bosses ?? [] }),
       pulls: JSON.stringify([...b.pulls, ...kept]),
       size: Math.round(b.size) + keptSize,
       publisher_id: s.u,
@@ -340,9 +394,7 @@ async function guildRoute(req: Request, env: Env, guild: number, rest: string[])
     const row = (await env.DB.nights(guild)).find((n) => n.night_id === night);
     if (!row) return fail(404, 'gone');
     if (row.publisher_id !== s.u && !a.admin) return fail(403, 'admin');
-    const pulls = JSON.parse(row.pulls) as string[];
-    await env.FILES.delete([blobKey(guild, night, 'report'), blobKey(guild, night, 'trend'), ...pulls.map((p) => blobKey(guild, night, `p/${p}`))]);
-    await env.DB.deleteNight(guild, night);
+    await dropNight(env, guild, row);
     return json({ ok: true });
   }
 

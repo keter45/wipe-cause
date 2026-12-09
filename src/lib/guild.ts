@@ -77,6 +77,8 @@ function errorText(code: string, detail: Record<string, unknown>): string {
       return t.dailyLimit;
     case 'offline':
       return t.offline;
+    case 'conflict':
+      return t.conflictBy(String((detail.conflict as { by?: string } | undefined)?.by ?? ''));
     default:
       return t.server;
   }
@@ -164,21 +166,71 @@ async function gzip(text: string): Promise<ArrayBuffer> {
   return new Response(stream).arrayBuffer();
 }
 
+// ---------------------------------------------------------------- a mesma noite (docs/designs/guild-live-publish.md)
+
+/** Dia da raide (`AAAA-MM-DD`, hora local): a madrugada até 6h conta como o dia anterior. */
+export function raidDay(startMs: number | null | undefined): string | undefined {
+  if (!startMs) return undefined;
+  const d = new Date(startMs - 6 * 3600_000);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** Bosses da raide na noite (`encontro:dificuldade`), sem masmorra. */
+export const nightBosses = (r: LogReport) => [...new Set(r.pulls.filter((p) => !p.dungeon).map((p) => `${p.encounterId}:${p.difficultyId}`))].slice(0, 50);
+
+/** A mesma noite publicada por outra pessoa. */
+export interface Conflict {
+  night: string;
+  by: string;
+  pulls: number | null;
+  kills: number | null;
+  bestHp: number | null;
+  bestPhase: string | null;
+  publishedAt: number;
+}
+
+export const conflictOf = (e: unknown): Conflict | null => (e instanceof GuildError && e.code === 'conflict' ? ((e.detail.conflict as Conflict | undefined) ?? null) : null);
+
+/** O conflito já visível na lista da guilda (antes de publicar): outra pessoa, o mesmo dia e um boss em comum, ou o mesmo id. */
+export function findConflict(nights: PublishedNight[], user: number, entry: HistoryEntry, report: LogReport): Conflict | null {
+  const day = raidDay(entry.raidStartMs);
+  const bosses = nightBosses(report);
+  const n = nights.find(
+    (x) => x.publisherId !== user && (x.id === entry.id || (!!day && x.raidDay === day && (x.bosses ?? []).some((b) => bosses.includes(b)))),
+  );
+  return n ? { night: n.id, by: n.publishedBy, pulls: n.pulls, kills: n.kills, bestHp: n.bestHp, bestPhase: n.bestPhase ?? null, publishedAt: n.publishedAt } : null;
+}
+
 export type PublishStep = { stage: 'replays'; done: number; total: number } | { stage: 'upload'; sent: number; total: number };
 
 export interface PublishResult {
   key: string;
   failedReplays: number;
+  /** replays que ficaram no site (os enviados e os mantidos) */
+  onSite: string[];
+}
+
+export interface PublishOptions {
+  /** replays já no site: não são relidos nem enviados de novo (o envio por pull do ao vivo) */
+  published?: string[];
+  /** a noite de outra pessoa que esta substitui (a escolha do conflito) */
+  replace?: string;
 }
 
 /** Publica a noite do histórico: análise, versão da Evolução e o replay completo de cada pull. */
-export async function publishNight(entry: HistoryEntry, guild: GuildInfo, onStep: (s: PublishStep) => void): Promise<PublishResult> {
+export async function publishNight(entry: HistoryEntry, guild: GuildInfo, onStep: (s: PublishStep) => void, opts: PublishOptions = {}): Promise<PublishResult> {
   const session = await ensureSession();
   const full = await historyLoad(entry.id);
   const report = publicReport(full);
+  const already = new Set(opts.published ?? []);
+  const key = { raidDay: raidDay(entry.raidStartMs), bosses: nightBosses(full), replace: opts.replace };
+  const h = authHeader(session);
+  const base = `/api/g/${guild.id}`;
+  // o conflito com a versão de outra pessoa sai antes de reler os replays (sem gravar nada)
+  await api(`${base}/begin`, { body: { night: entry.id, size: 1, ...key }, headers: h });
 
   // o replay completo é relido do log (ou do WCL) no PC de quem publica: o visitante não tem o log
-  const pulls = full.pulls.filter((p) => p.logFile && p.logOffset != null);
+  const pulls = full.pulls.filter((p) => p.logFile && p.logOffset != null && !already.has(pullName(p.logFile, p.logOffset)));
   const replays: { name: string; bytes: ArrayBuffer }[] = [];
   const failed: string[] = [];
   onStep({ stage: 'replays', done: 0, total: pulls.length });
@@ -199,9 +251,7 @@ export async function publishNight(entry: HistoryEntry, guild: GuildInfo, onStep
     ...replays.map((r) => ({ part: `p/${r.name}`, bytes: r.bytes })),
   ];
   const total = files.reduce((s, f) => s + f.bytes.byteLength, 0);
-  const h = authHeader(session);
-  const base = `/api/g/${guild.id}`;
-  await api(`${base}/begin`, { body: { night: entry.id, size: total }, headers: h });
+  await api(`${base}/begin`, { body: { night: entry.id, size: total, ...key }, headers: h });
 
   let sent = 0;
   onStep({ stage: 'upload', sent, total });
@@ -221,19 +271,22 @@ export async function publishNight(entry: HistoryEntry, guild: GuildInfo, onStep
       night: entry.id,
       entry: { ...rest, logPath: publicPath(logPath) },
       pulls: replays.map((r) => r.name),
-      keep: failed,
+      keep: [...failed, ...already],
       size: total,
       prefs: store() ? collectSharedPrefs(store()!) : null,
       guild: { name: guild.name, serverName: guild.serverName, region: guild.region },
+      ...key,
     },
     headers: h,
   });
-  return { key: res.key, failedReplays: failed.length };
+  return { key: res.key, failedReplays: failed.length, onSite: [...replays.map((r) => r.name), ...already] };
 }
 
 // ---------------------------------------------------------------- Configurações → Guilda
 
 export interface PublishedNight extends HistoryEntry {
+  raidDay?: string | null;
+  bosses?: string[];
   publishedBy: string;
   publishedAt: number;
   publisherId: number;

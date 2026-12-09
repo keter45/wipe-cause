@@ -1,7 +1,7 @@
 # Publicar para a guilda sozinho no ao vivo
 
 * **Author:** @keter45
-* **Status:** Proposed
+* **Status:** Approved
 * **Date:** 2026-12-10. Veio do pedido do desenvolvedor: "o processo do push to guild quando
   estiver no live [deve ser] automático. O push to guild deve existir apenas para análises passadas,
   ou quando houver conflito, 2 pessoas subindo o mesmo dia para a guilda".
@@ -64,9 +64,8 @@ noite, o envio sozinho para e o botão volta, com a escolha entre deixar a vers�
 ### CUJ 2: duas pessoas com o ao vivo
 
 1. A primeira a publicar a noite fica com ela; o envio dela segue normal.
-2. Na segunda, o primeiro envio volta como conflito. O indicador vira **Fulano já publicou esta
-   noite** e o botão Guilda reaparece.
-3. Ao abrir: as duas versões lado a lado (quem, pulls, melhor try) e **Deixar a de Fulano** ou
+2. Na segunda, o primeiro envio volta como conflito. O indicador sai e o botão Guilda reaparece.
+3. Ao abrir: **Esta noite já está no site**, com as duas versões lado a lado (quem, pulls, melhor try) e **Deixar a de Fulano** ou
    **Substituir pela minha**. Substituir apaga a versão dela e liga o envio sozinho desta pessoa
    para a noite.
 
@@ -81,7 +80,7 @@ noite, o envio sozinho para e o botão volta, com a escolha entre deixar a vers�
 
 | Fonte | O que diz | Decisão que orientou |
 | :--- | :--- | :--- |
-| NN/g, [10 heurísticas](https://www.nngroup.com/articles/ten-usability-heuristics/), 1 (visibilidade do estado) | O sistema deve dizer o que está acontecendo | Indicador **Na guilda · 21:43** no lugar do botão, com "Publicando…" e o erro |
+| NN/g, [10 heurísticas](https://www.nngroup.com/articles/ten-usability-heuristics/), 1 (visibilidade do estado) | O sistema deve dizer o que está acontecendo | Indicador **Na guilda · 21:43** no lugar do botão, com "Publicando…" e o erro com **Tentar de novo** |
 | NN/g, [10 heurísticas](https://www.nngroup.com/articles/ten-usability-heuristics/), 5 (prevenção de erros) | Pedir confirmação antes de ações difíceis de desfazer, mostrando o que muda | Substituir a versão de outra pessoa só com as duas versões à vista |
 | Warcraft Logs Uploader, "Live Logging" | Durante a raide o report é atualizado sozinho a cada pull; quem segue o link vê o pull novo | Envio sozinho por pull, sem clique, e só do que mudou |
 | Google Docs e Dropbox (salvar sozinho e "cópia em conflito") | Salvar sozinho com o estado discreto no topo; o conflito para o salvamento e pede uma decisão | O envio sozinho para no conflito, e a decisão volta para a pessoa |
@@ -89,16 +88,21 @@ noite, o envio sozinho para e o botão volta, com a escolha entre deixar a vers�
 ### Conflito (servidor)
 
 - `nights` ganha `raid_day` (texto `AAAA-MM-DD`) e `bosses` (lista `encounterId:dificuldade`),
-  calculados no app e enviados no `begin` e no `commit` (D1: `ALTER TABLE` com padrão vazio).
-- `begin` responde `409 conflict` com `{ night, by, pulls, bestHp, publishedAt }` quando há outra
-  noite da guilda, de **outra pessoa**, no mesmo `raid_day` com boss em comum. Com `replace: <night>`
+  calculados no app e enviados no `begin` e no `commit` (ver a nota "Na implementação" abaixo).
+- `begin` responde `409 conflict` com `{ night, by, pulls, kills, bestHp, bestPhase, publishedAt }`
+  quando há outra noite da guilda, de **outra pessoa**, com o mesmo id (o mesmo report do WCL) ou no
+  mesmo dia de raide com boss em comum. Com `replace: <night>`
   no corpo, o `commit` apaga a noite indicada (mesma regra do apagar, ajustada pela Questão 1).
 - Mesma pessoa no mesmo dia (dois logs, ou WCL e log) não é conflito: vira a mesma noite, com o
   `night` da que já está no site.
+- **Na implementação:** sem `ALTER TABLE`. `raidDay` e `bosses` ficam dentro do JSON `entry` da
+  noite, que o D1 já guarda, e o servidor compara por ele. "Vira a mesma noite" da mesma pessoa:
+  o `commit` apaga as noites dela no mesmo dia com outro id, e a nova fica no lugar. Substituir com
+  o mesmo id (o mesmo report do WCL) não mantém nenhum replay da versão da outra pessoa.
 
 ### Envio sozinho (app)
 
-- `src/lib/guildLive.ts` (novo): `publishLive(report, fresh)` chamado no `onLiveReport` de
+- `src/lib/guildLive.ts` (novo): `publishLive(report)` chamado no `onLiveReport` de
   [App.tsx](../../src/App.tsx) quando há pull novo da raide.
 - Fila de um: se um envio está em curso, o próximo espera e manda o estado mais novo (dois pulls
   seguidos viram um envio).
@@ -109,12 +113,18 @@ noite, o envio sozinho para e o botão volta, com a escolha entre deixar a vers�
 - Falha (rede, sessão): tenta de novo no próximo pull; o indicador mostra o erro com **Tentar de
   novo**.
 - Conflito: guarda `conflict` para a noite e para de enviar até a decisão.
+- **Na implementação:** `publishNight` faz um `begin` antes de reler os replays (sem gravar nada),
+  para o conflito sair sem o trabalho de reler o log; o "Publicar as N noites" usa isso para pular
+  as noites em conflito sem demora. O indicador e a chave **Publicar sozinho no ao vivo** só
+  aparecem no app, onde existe o ao vivo.
 
 ### Interface
 
-- [Header.tsx](../../src/components/Header.tsx): na noite ao vivo com o envio sozinho ligado e sem
-  conflito, o indicador (ícone de nuvem + **Na guilda** + hora; "Publicando…"; erro em vermelho com
-  o texto). Nas outras, o botão Guilda de hoje.
+- [Header.tsx](../../src/components/Header.tsx) diz ao botão se a noite aberta é a do ao vivo
+  (`liveNight`). Em [GuildPublish.tsx](../../src/components/GuildPublish.tsx), nessa noite, com o
+  envio sozinho ligado e sem conflito, o indicador (ícone de nuvem + **Na guilda** + hora;
+  "Publicando…"; erro em vermelho com **Tentar de novo** e o texto do erro no tooltip). Nas outras,
+  o botão Guilda de hoje.
 - [GuildPublish.tsx](../../src/components/GuildPublish.tsx): o estado de conflito com as duas
   versões e os dois botões.
 - Configurações → Guilda: **Publicar sozinho no ao vivo** (ligado), e o "Publicar as N noites" pula
@@ -139,9 +149,9 @@ noite, o envio sozinho para e o botão volta, com a escolha entre deixar a vers�
 
 ## Detailed Implementation Plan
 
-1. Servidor: `raid_day`, `bosses` e `replace` no `begin`/`commit`, o `409 conflict`; testes em
+1. Servidor: `raidDay`, `bosses` e `replace` no `begin`/`commit` (dentro do `entry` da noite), o `409 conflict`; testes em
    `functions/lib/api.test.ts`.
-2. `publishNight` com `only` (os replays a mandar) e `replace`; `raidDay()` e `nightBosses()` em
+2. `publishNight` com `published` (os replays já no site, que não vão de novo) e `replace`; `raidDay()` e `nightBosses()` em
    `guild.ts`, com testes.
 3. `guildLive.ts` com a fila de um e o estado por noite; gancho no `onLiveReport`.
 4. Indicador no topo, conflito no popover, chave em Configurações → Guilda, bulk pulando conflitos.

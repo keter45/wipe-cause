@@ -99,7 +99,7 @@ export function Header(props: Props) {
         {props.showLive && <LiveButton status={props.live} error={props.liveError} onStart={props.onLiveStart} onStop={props.onLiveStop} />}
         {inDesktop && <DiscordAutoButton />}
         {report && !readOnly && <WclButton logFile={report.file} pulls={report.pulls} onWcl={props.onWcl} />}
-        {report && !readOnly && hasBackend && <GuildPublishButton report={report} history={props.history ?? []} />}
+        {report && !readOnly && hasBackend && <GuildPublishButton report={report} history={props.history ?? []} liveNight={props.live.active && !!props.live.file && sameLog(report.file, props.live.file)} />}
         {report && inDesktop && <VideosButton pulls={report.pulls} onVideos={props.onVideos} />}
       </div>
     </header>

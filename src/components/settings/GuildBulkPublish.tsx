@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Check, CloudUpload } from 'lucide-react';
 import { useMessages } from '../../i18n';
 import { guildMsg } from '../../lib/guild.i18n';
-import { pendingNights, publishNight, type GuildInfo, type PublishedNight, type PublishStep } from '../../lib/guild';
+import { conflictOf, pendingNights, publishNight, type GuildInfo, type PublishedNight, type PublishStep } from '../../lib/guild';
 import { historyList, type HistoryEntry } from '../../lib/api';
 import { BossIcon } from '../Names';
 
@@ -18,7 +18,7 @@ export function GuildBulkPublish({ guild, published, onDone }: { guild: GuildInf
   const [history, setHistory] = useState<HistoryEntry[] | null>(null);
   const [chosen, setChosen] = useState<Set<string> | null>(null);
   const [progress, setProgress] = useState<Progress | null>(null);
-  const [result, setResult] = useState<{ n: number; failed: number } | null>(null);
+  const [result, setResult] = useState<{ n: number; failed: number; conflicts: string[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -39,6 +39,7 @@ export function GuildBulkPublish({ guild, published, onDone }: { guild: GuildInf
     setResult(null);
     let failed = 0;
     let done = 0;
+    const conflicts: string[] = [];
     for (const [i, e] of list.entries()) {
       setProgress({ i: i + 1, n: list.length, step: null });
       try {
@@ -46,12 +47,18 @@ export function GuildBulkPublish({ guild, published, onDone }: { guild: GuildInf
         failed += r.failedReplays;
         done++;
       } catch (err) {
+        // a mesma noite de outra pessoa: fica de fora, para a escolha no botão Guilda
+        const c = conflictOf(err);
+        if (c) {
+          conflicts.push(`${e.title} (${c.by})`);
+          continue;
+        }
         setError(`${t.bulkStopped(e.title)} ${String(err)}`);
         break;
       }
     }
     setProgress(null);
-    setResult({ n: done, failed });
+    setResult({ n: done, failed, conflicts });
     setChosen(null);
     onDone();
   }
@@ -112,6 +119,11 @@ export function GuildBulkPublish({ guild, published, onDone }: { guild: GuildInf
         </>
       )}
       {result && !progress && <p className="small ok-text">{t.bulkDone(result.n, result.failed)}</p>}
+      {result && !progress && result.conflicts.length > 0 && (
+        <p className="small muted">
+          {t.bulkConflicts(result.conflicts.length)} {result.conflicts.join(', ')}
+        </p>
+      )}
       {error && <p className="small bad">{error}</p>}
     </div>
   );

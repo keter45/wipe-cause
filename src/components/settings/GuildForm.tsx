@@ -7,6 +7,7 @@ import { copyText } from '../../lib/share';
 import { inDesktop, openExternal } from '../../lib/api';
 import { BossIcon } from '../Names';
 import { GuildBulkPublish } from './GuildBulkPublish';
+import { setAutoLive, useGuildAutoLive } from '../../lib/guildLive';
 
 const dateOf = (ms: number | null) => (ms ? new Date(ms).toLocaleDateString(undefined, { day: '2-digit', month: '2-digit', year: '2-digit' }) : '');
 
@@ -19,6 +20,7 @@ export function GuildForm({ loggedIn, onCount }: { loggedIn: boolean; onCount?: 
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  const autoLive = useGuildAutoLive();
 
   useEffect(() => {
     if (!loggedIn) return;
@@ -104,6 +106,15 @@ export function GuildForm({ loggedIn, onCount }: { loggedIn: boolean; onCount?: 
         </>
       ) : (
         <p className="small muted">{st ? t.noLinkYet : '…'}</p>
+      )}
+
+      {inDesktop && (
+        <>
+          <label className="check-row">
+            <input type="checkbox" checked={autoLive} onChange={(e) => setAutoLive(e.target.checked)} /> {t.autoLive}
+          </label>
+          <p className="small muted">{t.autoLiveHint}</p>
+        </>
       )}
 
       {st && guild && <GuildBulkPublish guild={guild} published={st.nights} onDone={() => reload()} />}

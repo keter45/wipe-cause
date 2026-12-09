@@ -195,3 +195,87 @@ describe('administrar', () => {
     expect(r.headers.get('access-control-allow-headers')).toContain('x-wipe-guild-key');
   });
 });
+
+describe('a mesma noite de duas pessoas', () => {
+  const day = { raidDay: '2026-11-30', bosses: ['3421:16'] };
+  const begin = (session: string, night: string, extra: Record<string, unknown> = {}) =>
+    call('POST', `/api/g/${G}/begin`, { body: { night, size: 300, ...day, ...extra }, headers: auth(session) });
+
+  async function publishDay(session: string, night: string, extra: Record<string, unknown> = {}, pulls = [`${night}-1`]) {
+    const h = auth(session);
+    for (const part of ['report', 'trend', ...pulls.map((p) => `p/${p}`)]) await call('PUT', `/api/g/${G}/blob?night=${night}&part=${encodeURIComponent(part)}`, { raw: bytes(part), headers: h });
+    return call('POST', `/api/g/${G}/commit`, {
+      body: { night, entry: { title: 'Ula\'tek', pulls: 12, kills: 1 }, pulls, size: 300, guild: { name: 'Dynamic', serverName: 'Azralon', region: 'US' }, ...day, ...extra },
+      headers: h,
+    });
+  }
+  const nights = async () => (await env.DB.nights(G)).map((n) => [n.night_id, n.publisher_name]);
+
+  it('a segunda pessoa recebe o conflito, com quem publicou e os pulls', async () => {
+    const gm = (await login('tokGm')).session;
+    const member = (await login('tokMember')).session;
+    expect((await publishDay(gm, 'aaa1')).status).toBe(200);
+    const r = await begin(member, 'bbb2');
+    expect(r.status).toBe(409);
+    expect(await r.json()).toMatchObject({ error: 'conflict', conflict: { night: 'aaa1', by: 'Gm', pulls: 12, kills: 1 } });
+    expect((await publishDay(member, 'bbb2')).status).toBe(409);
+    expect(await nights()).toEqual([['aaa1', 'Gm']]);
+  });
+
+  it('o mesmo report do WCL (mesmo id) de outra pessoa também é conflito', async () => {
+    const gm = (await login('tokGm')).session;
+    const member = (await login('tokMember')).session;
+    await publishDay(gm, 'wcl1');
+    expect((await begin(member, 'wcl1', { raidDay: undefined, bosses: undefined })).status).toBe(409);
+  });
+
+  it('substituir apaga a versão da outra pessoa e os replays dela', async () => {
+    const gm = (await login('tokGm')).session;
+    const member = (await login('tokMember')).session;
+    await publishDay(gm, 'aaa1');
+    expect((await begin(member, 'bbb2', { replace: 'aaa1' })).status).toBe(200);
+    expect((await publishDay(member, 'bbb2', { replace: 'aaa1' })).status).toBe(200);
+    expect(await nights()).toEqual([['bbb2', 'Raider']]);
+    expect(await env.FILES.head(`g/${G}/n/aaa1/p/aaa1-1.json.gz`)).toBeNull();
+  });
+
+  it('substituir com o mesmo id não deixa os replays da outra pessoa', async () => {
+    const gm = (await login('tokGm')).session;
+    const member = (await login('tokMember')).session;
+    await publishDay(gm, 'wcl1', {}, ['wcl1-1', 'wcl1-2']);
+    expect((await publishDay(member, 'wcl1', { replace: 'wcl1', keep: ['wcl1-2'] }, ['wcl1-1'])).status).toBe(200);
+    expect(await nights()).toEqual([['wcl1', 'Raider']]);
+    expect(await env.FILES.head(`g/${G}/n/wcl1/p/wcl1-2.json.gz`)).toBeNull();
+  });
+
+  it('outro boss ou outra dificuldade no mesmo dia não é conflito', async () => {
+    const gm = (await login('tokGm')).session;
+    const member = (await login('tokMember')).session;
+    await publishDay(gm, 'aaa1');
+    expect((await begin(member, 'bbb2', { bosses: ['3421:15'] })).status).toBe(200);
+    expect((await begin(member, 'bbb2', { bosses: ['3429:16'] })).status).toBe(200);
+    expect((await begin(member, 'bbb2', { raidDay: '2026-12-01' })).status).toBe(200);
+  });
+
+  it('a mesma pessoa no mesmo dia: a noite nova fica no lugar da anterior', async () => {
+    const gm = (await login('tokGm')).session;
+    await publishDay(gm, 'aaa1');
+    expect((await publishDay(gm, 'ccc3')).status).toBe(200);
+    expect(await nights()).toEqual([['ccc3', 'Gm']]);
+  });
+
+  it('o envio por pull manda só o replay novo e mantém os publicados', async () => {
+    const gm = (await login('tokGm')).session;
+    await publishDay(gm, 'aaa1', {}, ['aaa1-1']);
+    expect((await publishDay(gm, 'aaa1', { keep: ['aaa1-1'] }, ['aaa1-2'])).status).toBe(200);
+    const row = (await env.DB.nights(G))[0];
+    expect(JSON.parse(row.pulls)).toEqual(['aaa1-2', 'aaa1-1']);
+    expect(JSON.parse(row.entry)).toMatchObject(day);
+  });
+
+  it('recusa dia ou boss fora do formato', async () => {
+    const gm = (await login('tokGm')).session;
+    expect((await begin(gm, 'aaa1', { raidDay: '30/11' })).status).toBe(400);
+    expect((await begin(gm, 'aaa1', { bosses: ['x'] })).status).toBe(400);
+  });
+});

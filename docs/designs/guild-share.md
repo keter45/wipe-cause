@@ -27,6 +27,9 @@ O site sai do GitHub Pages para o **Cloudflare Pages**, com uma API própria (Pa
 **R2** para os arquivos e o **D1** para o índice. Tudo no plano grátis, e o endereço antigo
 redireciona para o novo.
 
+O envio sozinho no ao vivo e a mesma noite publicada por duas pessoas estão em
+[guild-live-publish.md](guild-live-publish.md).
+
 ## The Problem
 
 Hoje uma análise só existe no computador ou no navegador de quem analisou:

@@ -10849,3 +10849,29 @@ button.vh-stat:hover {
 .guild-bulk-row .badge {
   color: var(--minor);
 }
+/* envio sozinho para a guilda no ao vivo (docs/designs/guild-live-publish.md) */
+.guild-live {
+  gap: 6px;
+}
+.guild-live.bad {
+  color: var(--wipe);
+}
+.guild-conflict .warn-icon {
+  color: var(--minor);
+  vertical-align: -2px;
+}
+.guild-versions {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.guild-versions li {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
