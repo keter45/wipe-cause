@@ -106,7 +106,7 @@ async function aiFetch(url: string, key: string | null, body?: unknown): Promise
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch (e) {
-    throw m().aiOffline(String(e));
+    throw /^http:\/\/(localhost|127\.0\.0\.1):11434\//.test(url) ? m().aiOfflineOllama(window.location.origin) : m().aiOffline(String(e));
   }
   if (!res.ok) throw aiError(res.status, await res.text().catch(() => ''));
   return res.json();

@@ -40,6 +40,7 @@ export const webMsg = defineMessages(
     aiLimit: 'Limite do plano gratuito atingido. Espere um pouco ou troque de modelo/provedor.',
     aiStatus: (code: number, body: string) => `O provedor respondeu ${code}: ${body}`,
     aiOffline: (e: string) => `Sem conexão com o provedor (ou ele não aceita chamadas do navegador): ${e}`,
+    aiOfflineOllama: (origin: string) => `Sem conexão com o Ollama. Confira se ele está aberto e se OLLAMA_ORIGINS inclui ${origin} (no Windows: setx OLLAMA_ORIGINS ${origin}, depois feche e abra o Ollama).`,
     aiEmpty: (j: string) => `Resposta vazia do provedor: ${j}`,
   },
   {
@@ -78,6 +79,7 @@ export const webMsg = defineMessages(
     aiLimit: 'Free plan limit reached. Wait a bit or switch model/provider.',
     aiStatus: (code: number, body: string) => `The provider answered ${code}: ${body}`,
     aiOffline: (e: string) => `No connection to the provider (or it doesn't accept calls from the browser): ${e}`,
+    aiOfflineOllama: (origin: string) => `No connection to Ollama. Check that it's running and that OLLAMA_ORIGINS includes ${origin} (on Windows: setx OLLAMA_ORIGINS ${origin}, then quit and reopen Ollama).`,
     aiEmpty: (j: string) => `Empty answer from the provider: ${j}`,
   },
 );

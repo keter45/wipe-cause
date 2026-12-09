@@ -33,7 +33,7 @@ export const tierMsg = defineMessages(
     rankLoading: 'Buscando a colocação…',
     noRanks: 'O Raider.IO não tem colocação desta guilda neste tier.',
     noGuild: 'Entre no Warcraft Logs nas Configurações: a guilda do login traz o tier completo, a colocação e a comparação com as outras guildas.',
-    coverageHistory: (night: string) => `Tempo e pulls só das noites salvas no app (desde ${dmy(night)}). Entre no Warcraft Logs para o tier inteiro.`,
+    coverageHistory: (night: string) => `Tempo e pulls só das noites salvas (desde ${dmy(night)}). Entre no Warcraft Logs para o tier inteiro.`,
     reportsError: (e: string) => `Não deu para buscar os reports no Warcraft Logs (${e}). O tempo usa só as noites salvas.`,
     timeTitle: 'Quanto custou o tier',
     elapsed: 'Tempo corrido',
@@ -119,7 +119,7 @@ export const tierMsg = defineMessages(
     score: (s: string) => `nota ${s}`,
     nemesis: 'Nêmesis',
     wipes: (n: number) => pl(n, 'wipe', 'wipes'),
-    noBoard: 'Sem noite analisada da prog: estrela e nêmesis só com as noites salvas no app.',
+    noBoard: 'Sem noite analisada da prog: estrela e nêmesis só com as noites salvas.',
     noStar: 'Ninguém jogou 50% da prog nas noites analisadas.',
     rule: (r: string) => `regra: ${r}`,
     memes: {
@@ -239,7 +239,7 @@ export const tierMsg = defineMessages(
     factBetween: 'no chão entre pulls: rebuff, conversa e “mais um”',
     factPerNight: 'pulls por noite, em média',
     sources:
-      'Colocação, pulls e kills das outras guildas: Raider.IO. Faixa típica no mundo: progstats.io. Tempo e pulls do tier: Warcraft Logs e as noites salvas no app. Estrela, nêmesis e prêmios: as noites analisadas, só com quem jogou ao menos 50% da prog do boss.',
+      'Colocação, pulls e kills das outras guildas: Raider.IO. Faixa típica no mundo: progstats.io. Tempo e pulls do tier: Warcraft Logs e as noites salvas. Estrela, nêmesis e prêmios: as noites analisadas, só com quem jogou ao menos 50% da prog do boss.',
   },
   {
     errorScope: 'in the Tier review',
@@ -261,7 +261,7 @@ export const tierMsg = defineMessages(
     rankLoading: 'Looking up the ranking…',
     noRanks: 'Raider.IO has no ranking for this guild in this tier.',
     noGuild: 'Log in to Warcraft Logs in Settings: the login guild brings the full tier, the ranking and the comparison with other guilds.',
-    coverageHistory: (night: string) => `Time and pulls only from the nights saved in the app (since ${mdy(night)}). Log in to Warcraft Logs for the whole tier.`,
+    coverageHistory: (night: string) => `Time and pulls only from the saved nights (since ${mdy(night)}). Log in to Warcraft Logs for the whole tier.`,
     reportsError: (e: string) => `Couldn't fetch the reports from Warcraft Logs (${e}). Time uses only the saved nights.`,
     timeTitle: 'What the tier cost',
     elapsed: 'Elapsed time',
@@ -351,7 +351,7 @@ export const tierMsg = defineMessages(
     score: (s: string) => `score ${s}`,
     nemesis: 'Nemesis',
     wipes: (n: number) => `${n} ${n === 1 ? 'wipe' : 'wipes'}`,
-    noBoard: 'No analyzed progression night: star and nemesis come only from the nights saved in the app.',
+    noBoard: 'No analyzed progression night: star and nemesis come only from the saved nights.',
     noStar: 'Nobody played 50% of the progression in the analyzed nights.',
     rule: (r: string) => `rule: ${r}`,
     memes: {
@@ -471,6 +471,6 @@ export const tierMsg = defineMessages(
     factBetween: 'on the floor between pulls: rebuffs, chatter and “one more”',
     factPerNight: 'pulls per night on average',
     sources:
-      'Ranking, pulls and kills of other guilds: Raider.IO. Typical range worldwide: progstats.io. Tier time and pulls: Warcraft Logs and the nights saved in the app. Star, nemesis and awards: the analyzed nights, only players with at least 50% of the boss progression.',
+      'Ranking, pulls and kills of other guilds: Raider.IO. Typical range worldwide: progstats.io. Tier time and pulls: Warcraft Logs and the saved nights. Star, nemesis and awards: the analyzed nights, only players with at least 50% of the boss progression.',
   },
 );
