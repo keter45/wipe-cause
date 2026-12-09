@@ -143,9 +143,9 @@ Fontes: [Sidebar](../src/components/Sidebar.tsx), [history.rs](../src-tauri/src/
 
 **Entradas:** pulls do relatório, com filtro de conteúdo de raid. Masmorras podem existir nos dados, mas não entram nas métricas de tempo e nos cards de raid.
 
-**Saídas:** card abre o resumo daquele boss; elementos da linha do tempo abrem pulls; Compartilhar produz o cartão da noite.
+**Saídas:** card abre o resumo daquele boss; elementos da linha do tempo abrem pulls; Compartilhar gera a imagem com os cartões marcados da tela ou a página inteira (ver 3.21).
 
-Fontes: [NightSummary](../src/components/NightSummary.tsx), [night](../src/lib/night.ts), [content](../src/lib/content.ts).
+Fontes: [NightSummary](../src/components/NightSummary.tsx), [SummaryPanels](../src/components/SummaryPanels.tsx), [night](../src/lib/night.ts), [content](../src/lib/content.ts).
 
 ### 3.5 Resumo do boss — Guilda
 
@@ -156,7 +156,7 @@ Fontes: [NightSummary](../src/components/NightSummary.tsx), [night](../src/lib/n
 | Resumo | Quantidade de pulls/wipes/kills, melhor tentativa e ritmo entre trys |
 | Maior causa | Card “Maior causa dos wipes”: a mecânica que mais disparou wipes, com gatilhos, mortes e falhas ligadas (bloco `summary.top-cause`) |
 | Progresso | Fase e vida do boss por pull; clicar permite investigar a tentativa |
-| Métricas do grupo | Mecânicas escolhidas para acompanhar, sugestões pelo que falhou, totais e contribuição individual; nas métricas de hit (dano evitável, alcance do tank, posicionamento), mostra o dano tomado (total, por player e por pull); abre os pulls relacionados; a métrica “Mortes sem pot/defensivo” lista mortes com defensivo, poção de vida e healthstone livres e não usados (um ícone de pot e um de defensivo por player) e quem morreu usando tudo; métrica "dano em alvo" (chave `:dmg` com alvo, base, de e até; base = pull ou chave da fase), várias por boss, do `damageByTarget` de cada player (dano por inimigo por segundo, gravado pelo núcleo; fora da versão compacta da Evolução) |
+| Métricas do grupo | Mecânicas escolhidas para acompanhar, sugestões pelo que falhou, totais e contribuição individual ("81× · 14/14": hits e, ao lado, em quantos pulls tomou dos pulls da métrica em que a pessoa estava, `MetricPlayer.played`); nas métricas de hit (dano evitável, alcance do tank, posicionamento), mostra o dano tomado (total, por player e por pull); abre os pulls relacionados; a métrica “Mortes sem pot/defensivo” lista mortes com defensivo, poção de vida e healthstone livres e não usados (um ícone de pot e um de defensivo por player) e quem morreu usando tudo; métrica "dano em alvo" (chave `:dmg` com alvo, base, de e até; base = pull ou chave da fase), várias por boss, do `damageByTarget` de cada player (dano por inimigo por segundo, gravado pelo núcleo; fora da versão compacta da Evolução) |
 | Tempos de fase | Compara transições quando os dados e as regras de fase existem |
 | CDs de cura | No fim do resumo, recolhe e expande. A note de CDs colada pelo líder (NSRT): versões, casamento de fases com o desvio do relógio do addon e, por linha de cada versão, quantos pulls foram na hora e o Δ mediano, golpe e uso, overheal da noite contra as referências e empilhado; a note sugerida por versão (adicionar e mover, com caixas e Copiar) |
 | Origem de stacks | Acrescenta contexto de stacks nos bosses que produzem esses dados |
@@ -168,7 +168,9 @@ Fontes: [NightSummary](../src/components/NightSummary.tsx), [night](../src/lib/n
 
 Os cards do resumo do boss e da noite usam `CollapsiblePanel`/`useCollapsed`: recolhem e expandem, e o estado fica no localStorage (chaves `wipe-cause:summary.*`; o card CDs de cura usa `wipe-cause:heal-note-open`). Não recolhem o bloco Resumo do boss (`StatGrid`) e os cards de boss da noite. Métricas escolhidas são preferências por encontro; não são novas regras de detecção. Escolher uma métrica muda o acompanhamento exibido. Alterar uma regra muda a análise e exige reprocessamento.
 
-Fontes: [NightSummary](../src/components/NightSummary.tsx), [HealNotePanel](../src/components/HealNotePanel.tsx), [BossMetrics](../src/components/BossMetrics.tsx), [PhaseTimes](../src/components/PhaseTimes.tsx), [StackOrigins](../src/components/StackOrigins.tsx), [RaidBot](../src/components/perf/RaidBot.tsx).
+Os painéis ficam em `SummaryPanels.tsx`, que também monta a lista de cartões de cada tela (`nightSections`, `bossSections`) usada pela tela e pelo Compartilhar (ver 3.21).
+
+Fontes: [NightSummary](../src/components/NightSummary.tsx), [SummaryPanels](../src/components/SummaryPanels.tsx), [HealNotePanel](../src/components/HealNotePanel.tsx), [BossMetrics](../src/components/BossMetrics.tsx), [PhaseTimes](../src/components/PhaseTimes.tsx), [StackOrigins](../src/components/StackOrigins.tsx), [RaidBot](../src/components/perf/RaidBot.tsx).
 
 ### 3.6 Pull — estrutura e diagnóstico
 
@@ -390,15 +392,17 @@ Fontes: [AskView](../src/components/AskView.tsx), [aiContext](../src/lib/aiConte
 
 ### 3.21 Compartilhar
 
-`ShareMenu` recebe os posts do escopo (`sharePosts`: pull, boss, noite, Evolução, Tier; Solo e comparação de desempenho montam o seu) e produz a representação adequada. Permite alternar Resumo/Completo. Imagem = o cartão principal (no Tier, `wholeImage`: todos os cartões numa imagem só, a página inteira); HTML/PDF = todos os cartões; Discord = uma mensagem por cartão (a noite vai com as Métricas do grupo à parte).
+`ShareMenu` recebe os posts do escopo (`sharePosts`: pull, boss, noite, Evolução, Tier; Solo e comparação de desempenho montam o seu) e produz a representação adequada. Permite alternar Resumo/Completo. Imagem = o cartão principal (no Tier, `wholeImage`: todos os cartões numa imagem só, a página inteira); HTML/PDF = todos os cartões; Discord = uma mensagem por cartão.
+
+**Noite e boss ([design](designs/page-share.md)):** a imagem é a própria tela. `SummaryPanels.tsx` lista os cartões de cada tela (`PageSection`: id, título, padrão marcado, `group: 'metrics'` nas métricas do grupo, `render`), e `lib/pageShare.tsx` junta os marcados (`summary`, "Marcados (N)") ou todos (`full`, "Página inteira") num `PageCard`: a moldura do `Card` com os mesmos componentes no modo parado (`StillContext`, `ui/Still.tsx`: painel aberto, sem botões; o "+N" das listas segue o que o usuário abriu, salvo em `summary.people.*`). A escolha fica em `wipe-cause:share-pick:<tela>` (só a diferença do padrão). Na tela, cada cartão fica num `ShareSlot` (`share/ShareSlot.tsx`), que no modo **Escolher cartões** ganha a caixinha; a barra embaixo é o `PagePicker`. No Discord, `split` corta a página em imagens de até ~1600 px (`measureParts` + `groupParts`), uma por mensagem.
 
 As ações incluem copiar imagem, salvar PNG, salvar HTML e PDF quando solicitado pelo chamador ou selecionada a versão completa. O pull pode oferecer WebP animado dos momentos relevantes. Ações de Discord dependem de backend e webhook configurado; o menu também pode oferecer mensagem textual quando o chamador fornece o payload.
 
-**Conexão:** o Compartilhar e o envio automático do ao vivo usam os mesmos posts de `lib/sharePosts.tsx` (cartão, título, clipe do wipe respeitando a opção de clipe, cartões extras): mudar um muda os dois. O cartão da Evolução usa os mesmos painéis da tela (`TrendsPanels.tsx`). Gerar um clipe de replay é distinto de exportar a gravação do Warcraft Recorder.
+**Conexão:** o Compartilhar e o envio automático do ao vivo usam os mesmos posts de `lib/sharePosts.tsx` (cartão, título, clipe do wipe respeitando a opção de clipe, cartões extras): mudar um muda os dois. Na noite e no boss, mudar um painel da tela muda a imagem. O cartão da Evolução usa os mesmos painéis da tela (`TrendsPanels.tsx`). Gerar um clipe de replay é distinto de exportar a gravação do Warcraft Recorder.
 
 Um post pode levar `video` (gerado só quando pedem: o item Vídeo do menu e o Discord, junto do cartão) e `linkHash` (o Tier usa `tier`): com o link de visualização ligado, a mensagem do Discord leva o link com essa tela, e o app não repete o link genérico.
 
-Fontes: [ShareMenu](../src/components/share/ShareMenu.tsx), [sharePosts](../src/lib/sharePosts.tsx), [share](../src/lib/share.ts), [cartão de pull](../src/components/share/PullCard.tsx), [discordLive](../src/lib/discordLive.tsx).
+Fontes: [ShareMenu](../src/components/share/ShareMenu.tsx), [sharePosts](../src/lib/sharePosts.tsx), [pageShare](../src/lib/pageShare.tsx), [ShareSlot](../src/components/share/ShareSlot.tsx), [PagePicker](../src/components/share/PagePicker.tsx), [share](../src/lib/share.ts), [cartão de pull](../src/components/share/PullCard.tsx), [discordLive](../src/lib/discordLive.tsx).
 
 ### 3.22 Ao vivo, avisos e resumo automático
 
@@ -425,7 +429,7 @@ O usuário pode continuar examinando um pull antigo ou Configurações: a atuali
 
 Há dois gatilhos automáticos adicionais: abertura do WoW, quando configurada no desktop, e detecção de report ao vivo da guilda. A descoberta automática da guilda é distinta do polling de um ao vivo já ligado.
 
-O Discord respeita webhook, pausa global e as opções de cada wipe, cada kill, resumo da noite e clipe (todas ligadas por padrão). Com a opção do resumo da noite ligada, `useNightRecap` envia o resumo quando o acompanhamento é desligado ou após 30 minutos sem pull novo. O resumo da noite manda também o cartão das métricas escolhidas (`MetricsShareCard`, [MetricsCard](../src/components/share/MetricsCard.tsx)) numa mensagem à parte, quando algum boss tem métricas. O cabeçalho oferece pausar/retomar o autoenvio sem apagar a configuração.
+O Discord respeita webhook, pausa global e as opções de cada wipe, cada kill, resumo da noite e clipe (todas ligadas por padrão). Com a opção do resumo da noite ligada, `useNightRecap` envia o resumo quando o acompanhamento é desligado ou após 30 minutos sem pull novo. O resumo da noite leva os cartões marcados da noite e, de cada boss sem kill na noite, os cartões marcados do boss (`nightPosts(..., { withBosses: true })`); o boss com kill já foi no kill. O cabeçalho oferece pausar/retomar o autoenvio sem apagar a configuração.
 
 Fontes: [live](../src/lib/live.ts), [autoLive](../src/lib/autoLive.ts), [live.rs](../src-tauri/src/live.rs), [LiveControls](../src/components/LiveControls.tsx), [LiveToast](../src/components/LiveToast.tsx), [discordLive](../src/lib/discordLive.tsx).
 

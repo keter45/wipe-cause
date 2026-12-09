@@ -42,6 +42,8 @@ export interface MetricPlayer {
   count: number;
   /** pulls em que errou */
   pulls: number;
+  /** pulls da métrica em que estava (a base do "14/14"); na Evolução, noites em que jogou */
+  played?: number;
   /** stack_limit: mais stacks que chegou a ter; jardas: quantos fantasmas teve */
   max: number;
   /** dano tomado (avoidable_damage, tank_range, positioning) */
@@ -350,9 +352,19 @@ function yardsNight(pulls: Pull[], key: string): MetricNight | null {
 
 /** Uma mecânica somada na noite do boss; null se ela não aparece em nenhum pull. */
 export function metricNight(pulls: Pull[], key: string): MetricNight | null {
-  if (key === NO_DEFENSIVE) return noDefensiveNight(pulls, key);
-  if (key.startsWith(DAMAGE_WINDOW)) return damageWindowNight(pulls, key);
-  if (key.endsWith(YARDS)) return yardsNight(pulls, key);
+  const out = key === NO_DEFENSIVE ? noDefensiveNight(pulls, key) : key.startsWith(DAMAGE_WINDOW) ? damageWindowNight(pulls, key) : key.endsWith(YARDS) ? yardsNight(pulls, key) : mechanicNight(pulls, key);
+  return out && withPlayed(out);
+}
+
+/** A base de cada um: em quantos dos pulls da métrica a pessoa estava. */
+function withPlayed(out: MetricNight): MetricNight {
+  const rosters = out.perPull.map(({ pull }) => new Set(pull.players.map((x) => x.guid)));
+  const played = (p: MetricPlayer): MetricPlayer => ({ ...p, played: Math.max(p.pulls, rosters.filter((r) => r.has(p.guid)).length) });
+  return { ...out, players: out.players.map(played), helpers: out.helpers.map(played) };
+}
+
+/** Uma mecânica do boss na noite (o caso comum). */
+function mechanicNight(pulls: Pull[], key: string): MetricNight | null {
   let out: MetricNight | null = null;
   const errs = new Map<string, MetricPlayer>();
   const helps = new Map<string, MetricPlayer>();
@@ -428,7 +440,7 @@ export function metricTrend(nights: { label: string; pulls: Pull[] }[], key: str
   for (const { night } of found) {
     if (night.damage != null) damage = (damage ?? 0) + night.damage;
     for (const p of night.players) {
-      const a: MetricTrendPlayer = by.get(p.guid) ?? { guid: p.guid, name: p.name, class: p.class, count: 0, pulls: 0, max: 0, nights: 0 };
+      const a: MetricTrendPlayer = by.get(p.guid) ?? { guid: p.guid, name: p.name, class: p.class, count: 0, pulls: 0, max: 0, nights: 0, played: 0 };
       a.name = p.name;
       a.class ??= p.class;
       a.count += p.count;
@@ -450,6 +462,9 @@ export function metricTrend(nights: { label: string; pulls: Pull[] }[], key: str
       by.set(p.guid, a);
     }
   }
+  // a base na Evolução: noites (com a métrica) em que a pessoa jogou algum pull dela
+  const rosters = found.map(({ night }) => new Set(night.perPull.flatMap(({ pull }) => pull.players.map((x) => x.guid))));
+  for (const a of by.values()) a.played = Math.max(a.nights, rosters.filter((r) => r.has(a.guid)).length);
   const players = [...by.values()].sort((a, b) => b.count - a.count || b.nights - a.nights || a.name.localeCompare(b.name));
   return {
     key: first.key,
@@ -471,7 +486,13 @@ export function savedBossMetrics(encounterId: number): string[] {
   return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
 }
 
-export const saveBossMetrics = (encounterId: number, keys: string[]) => ls.setJson(KEYS.bossMetrics + encounterId, keys);
+/** Avisado quando a escolha de métricas muda (a lista de cartões do Compartilhar é refeita). */
+export const BOSS_METRICS_EVENT = 'wipe-cause:boss-metrics';
+
+export function saveBossMetrics(encounterId: number, keys: string[]) {
+  ls.setJson(KEYS.bossMetrics + encounterId, keys);
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(BOSS_METRICS_EVENT));
+}
 
 /** As métricas escolhidas de cada boss da noite (boss sem escolha fica de fora). */
 export function nightBossMetrics(pulls: Pull[]): { key: string; encounterId: number; metrics: MetricNight[] }[] {

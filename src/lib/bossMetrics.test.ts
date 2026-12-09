@@ -86,6 +86,24 @@ describe('métricas do resumo do boss', () => {
     expect(metricNight(pulls, 'wave')!.damage).toBe(0);
   });
 
+  it('a base de cada um ("81× · 14/14"): os pulls da métrica em que a pessoa estava', () => {
+    const wave = (failures: number, players: ReturnType<typeof mp>[]) => mech({ key: 'wave', name: 'Wave', severity: 'wipe', failures, players });
+    const night = [
+      pull(0, 0, 60_000, { players: [player('A'), player('B')], mechanics: [wave(1, [mp('A', 1)])] }),
+      pull(1, 100_000, 60_000, { players: [player('A'), player('B'), player('C')], mechanics: [wave(2, [mp('A', 1), mp('C', 1)])] }),
+      pull(2, 200_000, 60_000, { players: [player('A'), player('C')], mechanics: [wave(0, [])] }),
+      // pull sem a mecânica não conta na base
+      pull(3, 300_000, 60_000, { players: [player('A'), player('B'), player('C')], mechanics: [] }),
+    ];
+    expect(metricNight(night, 'wave')!.players.map((p) => [p.guid, p.pulls, p.played])).toEqual([
+      ['A', 2, 3],
+      ['C', 1, 2],
+    ]);
+    // stack_limit e quem ajudou também ganham a base
+    expect(metricNight(pulls, 'venom')!.players.map((p) => [p.guid, p.count, p.played])).toEqual([['B', 2, 2]]);
+    expect(metricNight(pulls, 'soak')!.helpers.map((p) => [p.guid, p.played])).toEqual([['A', 2], ['B', 2]]);
+  });
+
   it('evolui a métrica entre noites: total por noite e players somados com as noites em que repetiram', () => {
     const wave = (failures: number, players: ReturnType<typeof mp>[]) => mech({ key: 'wave', name: 'Wave', severity: 'wipe', failures, players });
     const night1 = [pull(0, 0, 60_000, { players: [player('A'), player('B')], mechanics: [wave(3, [mp('A', 2), mp('B', 1)])] })];
@@ -100,6 +118,8 @@ describe('métricas do resumo do boss', () => {
       ['B', 1, 1, 1],
       ['C', 1, 1, 1],
     ]);
+    // a base na Evolução: noites com a métrica em que a pessoa jogou (B só na 1ª, C só na 2ª)
+    expect(trend.players.map((p) => [p.guid, p.played])).toEqual([['A', 2], ['B', 1], ['C', 1]]);
     expect(metricTrend([{ label: 'n1', pulls: night1 }], 'nada')).toBeNull();
   });
 

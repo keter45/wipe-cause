@@ -1,6 +1,6 @@
 // Discord no modo ao vivo, tudo como imagem: os mesmos posts do "Compartilhar" (lib/sharePosts):
 //   wipe -> o cartão do pull (motivo do wipe) e o clipe com o resumo da try, kill -> o resumo do boss, fim da raid -> o
-//   resumo da noite e, em outra mensagem, os cartões das Métricas do grupo. O fim da raid é quando o ao vivo é desligado ou 30 min sem pull novo.
+//   resumo da noite e os cartões marcados de cada boss sem kill (o boss com kill já foi no kill). O fim da raid é quando o ao vivo é desligado ou 30 min sem pull novo.
 
 import { useCallback, useEffect, useRef } from 'react';
 import type { Pull } from '../types';
@@ -20,7 +20,8 @@ export async function postPullImage(p: Pull, all: Pull[]) {
 }
 
 export async function postNightImage(all: Pull[]) {
-  await sendPosts(nightPosts(all), playerClasses(all));
+  // os cartões marcados da noite e, de cada boss sem kill, os do boss (docs/designs/page-share.md)
+  await sendPosts(nightPosts(all, 'summary', { withBosses: true }), playerClasses(all));
 }
 
 /**
