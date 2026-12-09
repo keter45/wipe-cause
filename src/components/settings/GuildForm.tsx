@@ -6,6 +6,7 @@ import { defaultGuild, ensureSession, guildDeleteNight, guildLink, guildNewKey, 
 import { copyText } from '../../lib/share';
 import { inDesktop, openExternal } from '../../lib/api';
 import { BossIcon } from '../Names';
+import { GuildBulkPublish } from './GuildBulkPublish';
 
 const dateOf = (ms: number | null) => (ms ? new Date(ms).toLocaleDateString(undefined, { day: '2-digit', month: '2-digit', year: '2-digit' }) : '');
 
@@ -104,6 +105,8 @@ export function GuildForm({ loggedIn, onCount }: { loggedIn: boolean; onCount?: 
       ) : (
         <p className="small muted">{st ? t.noLinkYet : '…'}</p>
       )}
+
+      {st && guild && <GuildBulkPublish guild={guild} published={st.nights} onDone={() => reload()} />}
 
       {st && st.nights.length > 0 && (
         <>

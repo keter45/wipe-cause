@@ -248,6 +248,15 @@ export interface GuildStatus {
   nights: PublishedNight[];
 }
 
+/** Noites do histórico que faltam no site: nunca publicadas, ou reanalisadas depois de publicadas. */
+export function pendingNights(history: HistoryEntry[], published: PublishedNight[]): (HistoryEntry & { stale: boolean })[] {
+  const pub = new Map(published.map((n) => [n.id, n]));
+  return history
+    .filter((e) => !pub.has(e.id) || e.savedAt > pub.get(e.id)!.savedAt)
+    .map((e) => ({ ...e, stale: pub.has(e.id) }))
+    .sort((a, b) => (b.raidStartMs ?? b.savedAt) - (a.raidStartMs ?? a.savedAt));
+}
+
 export const guildStatus = async (guild: number) => api<GuildStatus>(`/api/g/${guild}/status`, { headers: authHeader(await ensureSession()) });
 export const guildDeleteNight = async (guild: number, night: string) => api(`/api/g/${guild}/n/${night}`, { method: 'DELETE', headers: authHeader(await ensureSession()) });
 export const guildNewKey = async (guild: number) => (await api<{ key: string }>(`/api/g/${guild}/key`, { headers: authHeader(await ensureSession()) })).key;

@@ -10832,3 +10832,20 @@ button.vh-stat:hover {
   align-items: baseline;
   gap: 8px;
 }
+.guild-bulk {
+  display: grid;
+  gap: 8px;
+}
+.guild-bulk-pick summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+.guild-bulk-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+.guild-bulk-row .badge {
+  color: var(--minor);
+}

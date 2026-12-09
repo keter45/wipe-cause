@@ -244,6 +244,10 @@ lê a chave e a manda no cabeçalho, como o link de visualização faz com o `?k
   e um ponto verde quando a noite está publicada). Depois de publicar, vira o selo "Publicada" com o ícone de confirmação.
 - Painel do botão: guilda (seletor só se houver mais de uma), tamanho, barra de progresso com a etapa
   ("Gerando replays 12 de 29", "Enviando 6,1 MB de 8,4 MB") e, no fim, **Copiar link da guilda**.
+- (Acrescentado em 2026-12-10, a pedido do desenvolvedor: "subir todas essas análises já prontas pro site".)
+  Configurações → Guilda → **Noites do seu histórico**: as noites do histórico que faltam no site
+  (nunca publicadas ou reanalisadas depois), com a escolha de quais e **Publicar as N noites**, uma a
+  uma pelo mesmo `publishNight`.
 - Configurações → **Guilda** (no grupo Integrações, depois do Warcraft Logs): link atual com Copiar, **Gerar link novo** (só para administrador, com
   confirmação), e a lista de noites publicadas com data, boss com ícone, quem publicou na cor da
   classe, tamanho e Apagar.

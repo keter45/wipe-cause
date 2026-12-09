@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { publicPath, publicReport, pullName } from './guild';
+import { pendingNights, publicPath, publicReport, pullName, type PublishedNight } from './guild';
+import type { HistoryEntry } from './api';
 import type { LogReport } from '../types';
 
 const WIN = String.raw`C:\Users\Fulano\Games\World of Warcraft\_retail_\Logs\WoWCombatLog-120726_205613.txt`;
@@ -34,5 +35,18 @@ describe('o que vai para o site não leva a pasta do PC', () => {
     // quem publica calcula pelo caminho do PC; quem vê, pelo nome que veio na noite publicada
     expect(pullName(LOG1, 42)).toBe(pullName('WoWCombatLog-1.txt', 42));
     expect(pullName('wcl:abc', 7)).toMatch(/^[0-9a-f]{16}-7$/);
+  });
+});
+
+describe('noites do histórico que faltam no site', () => {
+  const e = (id: string, savedAt: number, raidStartMs: number) => ({ id, savedAt, raidStartMs }) as unknown as HistoryEntry;
+  const pub = (id: string, savedAt: number) => ({ id, savedAt }) as unknown as PublishedNight;
+
+  it('nunca publicadas e reanalisadas depois de publicadas, a mais recente primeiro', () => {
+    const out = pendingNights([e('a', 10, 100), e('b', 50, 300), e('c', 10, 200)], [pub('a', 10), pub('b', 20)]);
+    expect(out.map((n) => [n.id, n.stale])).toEqual([
+      ['b', true],
+      ['c', false],
+    ]);
   });
 });
