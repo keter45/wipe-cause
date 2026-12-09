@@ -53,6 +53,18 @@ export const logsMsg = defineMessages(
     ),
     webOpenButton: 'Abrir combat log',
     webDrop: 'Ou arraste o arquivo para esta página.',
+    webFolderText: () => (
+      <>
+        Escolha a pasta <code>World of Warcraft\_retail_\Logs</code> uma vez: os logs aparecem aqui com os bosses de cada noite, e o site acompanha a raid enquanto a
+        aba estiver aberta.
+      </>
+    ),
+    webChooseFolder: 'Escolher a pasta Logs',
+    webFolderPrivacy: 'O site só lê a pasta; nenhum log sai do seu PC.',
+    continueText: (name: string) => `O navegador pede um clique para ler a pasta ${name} de novo.`,
+    continueFolder: 'Continuar com a pasta Logs',
+    followRaid: 'Acompanhar a raid',
+    followRaidTitle: 'Analisa cada pull assim que ele termina. Deixe esta aba aberta durante a raid.',
     readingEncounters: 'lendo encontros…',
     noRaidBosses: 'sem bosses de raid',
     onlyWclTitle: 'Só no Warcraft Logs: não está no log do seu PC',
@@ -137,6 +149,18 @@ export const logsMsg = defineMessages(
     ),
     webOpenButton: 'Open combat log',
     webDrop: 'Or drag the file onto this page.',
+    webFolderText: () => (
+      <>
+        Choose the <code>World of Warcraft\_retail_\Logs</code> folder once: the logs show up here with each night's bosses, and the site follows the raid while
+        the tab stays open.
+      </>
+    ),
+    webChooseFolder: 'Choose the Logs folder',
+    webFolderPrivacy: 'The site only reads the folder; no log leaves your PC.',
+    continueText: (name: string) => `The browser needs a click to read the ${name} folder again.`,
+    continueFolder: 'Continue with the Logs folder',
+    followRaid: 'Follow the raid',
+    followRaidTitle: 'Analyzes each pull as soon as it ends. Keep this tab open during the raid.',
     readingEncounters: 'reading encounters…',
     noRaidBosses: 'no raid bosses',
     onlyWclTitle: "Only on Warcraft Logs: it's not in your PC's log",

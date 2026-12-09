@@ -6,6 +6,7 @@ declare module 'wipe-wasm/wipe_wasm.js' {
   export function setEnglish(en: boolean): void;
   export function analyzeFile(name: string, size: number, read: (pos: number, len: number) => Uint8Array, progress: (done: number, total: number) => void, deathCutoff: number, tunings: string): string;
   export function fightReplay(name: string, size: number, read: (pos: number, len: number) => Uint8Array, offset: number, tunings: string): string;
+  export function peekFile(size: number, read: (pos: number, len: number) => Uint8Array): string;
   export function rulesBase(encounterId: number): string;
   export function checkTuning(tuning: string): void;
   export function eventSlices(start: number, end: number): string;

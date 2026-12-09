@@ -26,7 +26,7 @@ export const appMsg = defineMessages(
     orHistory: 'Ou abra uma análise salva na barra lateral.',
     webNote: () => (
       <>
-        Versão web: a análise roda no seu navegador e o log não sai do seu PC. O modo ao vivo, os vídeos do Warcraft Recorder e o envio automático ao Discord ficam no{' '}
+        Versão web: a análise roda no seu navegador e o log não sai do seu PC. No Chrome e no Edge, o ao vivo acompanha a pasta de logs com a aba aberta. Os vídeos do Warcraft Recorder e o envio automático ao Discord ficam no{' '}
         <a href="https://github.com/keter45/wipe-cause/releases/latest" target="_blank" rel="noreferrer">
           app para Windows
         </a>
@@ -60,7 +60,7 @@ export const appMsg = defineMessages(
     orHistory: 'Or open a saved analysis from the sidebar.',
     webNote: () => (
       <>
-        Web version: the analysis runs in your browser and the log never leaves your PC. Live mode, Warcraft Recorder videos and automatic Discord posts are in the{' '}
+        Web version: the analysis runs in your browser and the log never leaves your PC. In Chrome and Edge, live mode follows the logs folder while the tab is open. Warcraft Recorder videos and automatic Discord posts are in the{' '}
         <a href="https://github.com/keter45/wipe-cause/releases/latest" target="_blank" rel="noreferrer">
           Windows app
         </a>

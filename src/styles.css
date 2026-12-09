@@ -2089,6 +2089,11 @@ ul.plain {
   margin: 0;
   line-height: 1.5;
 }
+.logs-setup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .log-list {
   display: flex;
   flex-direction: column;

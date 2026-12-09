@@ -1,6 +1,7 @@
 // Os comandos do backend do app (`invoke` do Tauri), implementados no navegador. Mesmos nomes,
-// argumentos e respostas: a UI não muda. O que depende do PC (pasta de logs, ao vivo, bandeja,
-// Warcraft Recorder) responde vazio ou avisa que é só do app.
+// argumentos e respostas: a UI não muda. A pasta de logs e o ao vivo usam a pasta escolhida no
+// Chrome/Edge (folder.ts, live.ts); o que depende do PC (bandeja, Warcraft Recorder, SimC) responde
+// vazio ou avisa que é só do app.
 
 import type { LogReport, Pull } from '../types';
 import type { ChatMessage, AiConfig } from '../lib/ai';
@@ -11,6 +12,8 @@ import { webMsg } from './web.i18n';
 import { call, setEngineEnglish } from './engine';
 import { emit } from './events';
 import { reopenFile } from './files';
+import { folderName, folderScan, peekLog } from './folder';
+import { liveStart, liveStatus, liveStop } from './live';
 import { historyDelete, historyDeleteUnpinned, historyList, historyLoad, historySetPinned, historyTrends, saveAnalysis, type Summary } from './history';
 import { aiChat, aiGetConfig, aiListModels, aiSetConfig, discordGetConfig, discordPost, discordPostFiles, discordSetConfig } from './integrations';
 import { analyzeReports, replayFight, wclGetConfig, wclLogin, wclLogout, wclQuery, wclSetConfig } from './wcl';
@@ -143,15 +146,16 @@ const commands: Record<string, (a: Args) => unknown> = {
   ai_list_models: (a) => aiListModels(a.provider, a.baseUrl, a.apiKey ?? null),
   ai_chat: (a) => aiChat(a.messages as ChatMessage[]),
 
-  // só no app: dependem de arquivos e programas do PC
-  logs_list: () => ({ dir: null, source: 'none', files: [], warning: null }),
-  logs_get_dir: () => null,
+  // pasta de logs (Chrome/Edge): a escolha da pasta é pelo seletor do navegador (chooseLogFolder)
+  logs_list: () => folderScan(),
+  logs_get_dir: () => folderName(),
   logs_detect_dir: () => null,
   logs_set_dir: appOnly,
-  logs_peek: appOnly,
-  live_status: () => ({ active: false, state: 'stopped', file: null, encounter: null, analyzed: 0, message: null }),
-  live_start: appOnly,
-  live_stop: () => undefined,
+  logs_peek: (a) => peekLog(a.path),
+  live_status: () => liveStatus(),
+  live_start: (a) => liveStart(a.path ?? null, a.deathCutoff ?? 0, (path, cutoff) => analyzeLog(path, cutoff, 0)),
+  live_stop: () => liveStop(),
+  // só no app: dependem de programas do PC
   startup_get: () => false,
   startup_set: appOnly,
   wcr_videos: () => ({ dir: null, source: 'none', videos: [], warning: null }),

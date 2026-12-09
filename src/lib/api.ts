@@ -241,6 +241,23 @@ export interface LogsScan {
   source: 'settings' | 'detected' | 'none';
   files: LogFile[];
   warning: string | null;
+  /** site: a pasta está guardada, mas o navegador quer um clique para liberar a leitura de novo */
+  access?: 'prompt';
+}
+
+/** Site no Chrome/Edge: dá para escolher a pasta de logs (File System Access API). */
+export const logFolderSupported = inWeb && typeof window !== 'undefined' && 'showDirectoryPicker' in window;
+
+/** Site: o seletor de pasta do navegador. Devolve o nome da pasta; null = cancelou. */
+export async function chooseLogFolder(): Promise<string | null> {
+  if (import.meta.env.VITE_TARGET !== 'web') return null;
+  return (await import('../web/folder')).chooseFolder();
+}
+
+/** Site: pede de novo a leitura da pasta guardada (precisa de um clique). */
+export async function allowLogFolder(): Promise<boolean> {
+  if (import.meta.env.VITE_TARGET !== 'web') return false;
+  return (await import('../web/folder')).allowFolder();
 }
 
 /** Dev no navegador: `?demoLogs=1` mostra uma pasta de exemplo (só visual). */

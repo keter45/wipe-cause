@@ -29,7 +29,7 @@ import { SoloBossView, SoloNightView, SoloTrendsView } from './components/SoloNi
 import { useMode } from './lib/mode';
 import { Header } from './components/Header';
 import { Sidebar, SidebarRail } from './components/Sidebar';
-import { liveStatus, sharePrefsSet, type LiveStatus, type WcrScan, type WcrVideo } from './lib/api';
+import { liveStatus, logFolderSupported, sharePrefsSet, type LiveStatus, type WcrScan, type WcrVideo } from './lib/api';
 import { collectSharedPrefs } from './lib/sharedPrefs';
 import { matchVideos } from './lib/wcr';
 import { raidOnly } from './lib/content';
@@ -155,6 +155,9 @@ export default function App() {
       setPage('analysis');
     }
     setLiveToast({ pull: newest, discord: null });
+    // Discord e guilda sozinhos a cada pull: só no app (no site, o ao vivo é só a tela;
+    // docs/designs/web-logs-folder.md)
+    if (!inDesktop) return;
     trackNight(r.pulls);
     postToDiscord(freshRaid, r.pulls);
     // o pull novo vai sozinho para o site da guilda (docs/designs/guild-live-publish.md)
@@ -512,7 +515,7 @@ export default function App() {
         onWcl={setWclCode}
         onVideos={setVideos}
         live={readOnly ? hostLive : demoLive ? { active: true, state: 'in_combat', file: 'WoWCombatLog-092826_204129.txt', encounter: 'The Coiled Altar', analyzed: 3, message: null } : live.status}
-        showLive={inDesktop || demoLive}
+        showLive={inDesktop || (logFolderSupported && canEdit) || demoLive}
         liveError={live.error}
         onLiveStart={() => live.start(deathCutoff)}
         onLiveStop={live.stop}
@@ -619,7 +622,14 @@ export default function App() {
             ) : hasBackend || demoLogs ? (
               <>
                 {!report && <Intro />}
-                <LogBrowser history={history} busy={status.kind === 'loading'} onAnalyze={analyzePath} onAnalyzeAll={analyzeAll} onOpenFile={openFile} />
+                <LogBrowser
+                  history={history}
+                  busy={status.kind === 'loading'}
+                  onAnalyze={analyzePath}
+                  onAnalyzeAll={analyzeAll}
+                  onOpenFile={openFile}
+                  live={inWeb && logFolderSupported && canEdit ? { active: live.status.active, onStart: () => live.start(deathCutoff) } : undefined}
+                />
               </>
             ) : (
               <Empty hasHistory={history.length > 0} />

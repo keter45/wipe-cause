@@ -1,7 +1,7 @@
 # Pasta de logs no site (escolher uma vez, o site acompanha)
 
 * **Author:** @keter45
-* **Status:** Proposed
+* **Status:** Approved
 * **Date:** 2026-12-10. Veio do pedido do desenvolvedor: "faltou no site [...] a gente conseguir
   ficar escutando a pasta de logs do usuário. Assim a gente conseguiria [...] simular o
   aplicativo [...] do que deixar o usuário colocando de log em log".
