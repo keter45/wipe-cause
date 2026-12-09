@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { publishLive } from './lib/guildLive';
 import { ChevronRight, Crosshair, Settings } from 'lucide-react';
 import type { LogReport, Pull } from './types';
-import { analyzeLog, historyDelete, historyDeleteUnpinned, historyList, historyLoad, historySetPinned, discordGetConfig, hasBackend, parseWclCode, pickLogFile, rememberFile, sameLog, sourceName, setBackendLocale, type HistoryEntry, inDesktop, inWeb, rememberDroppedFile, WCL_SOURCE, canEdit, readOnly } from './lib/api';
+import { analyzeLog, historyDelete, historyDeleteUnpinned, historyList, historyLoad, historySetPinned, discordGetConfig, hasBackend, parseWclCode, pickLogFile, rememberFile, sameLog, sourceName, setBackendLocale, type HistoryEntry, inDesktop, inWeb, rememberDroppedFile, rememberDroppedFolder, WCL_SOURCE, canEdit, readOnly } from './lib/api';
 import { viewerMsg } from './lib/viewer.i18n';
 import { guildMsg } from './lib/guild.i18n';
 import { viewerGuild } from './lib/backend';
@@ -390,6 +390,14 @@ export default function App() {
       if (e.dataTransfer?.types.includes('Files')) e.preventDefault();
     };
     const drop = async (e: DragEvent) => {
+      // uma pasta (a Logs, no Firefox): vira a pasta da Nova análise, sem abrir nenhum log
+      const folder = rememberDroppedFolder(e);
+      if (folder) {
+        e.preventDefault();
+        await folder;
+        setPage('browse');
+        return;
+      }
       const file = e.dataTransfer?.files?.[0];
       if (!file) return;
       e.preventDefault();

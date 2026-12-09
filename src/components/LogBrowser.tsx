@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CloudDownload, FileText, FolderOpen, FolderSearch, HardDrive, LoaderCircle, Play, Radio, RefreshCw, Users, X } from 'lucide-react';
-import { allowLogFolder, chooseLogFolder, hasBackend, inWeb, logFolderSupported, logsDetectDir, logsList, logsPeek, logsSetDir, pickFolder, sameLog, type HistoryEntry, type LogPeek, type LogsScan } from '../lib/api';
+import { allowLogFolder, chooseLogFolder, hasBackend, inWeb, LOG_FOLDER_EVENT, logFolderPick, logFolderSupported, logsDetectDir, logsList, logsPeek, logsSetDir, pickFolder, sameLog, type HistoryEntry, type LogPeek, type LogsScan } from '../lib/api';
 import { useSetup } from '../lib/setup';
 import { fetchGuildReports, groupNights, saveGuildId, savedGuildId, type GuildNight } from '../lib/guildNights';
 import { buildNights, completePath, downloadMinutes, pendingLogs, type Night } from '../lib/nights';
@@ -51,6 +51,15 @@ export function LogBrowser({ history, busy, onAnalyze, onAnalyzeAll, onOpenFile,
     logsList()
       .then(setScan)
       .catch((e) => setError(String(e)));
+  }, []);
+  // site: pasta escolhida ou arrastada em outra tela (Configurações, qualquer lugar da página)
+  useEffect(() => {
+    const changed = () => {
+      setPeeks(new Map());
+      refresh();
+    };
+    window.addEventListener(LOG_FOLDER_EVENT, changed);
+    return () => window.removeEventListener(LOG_FOLDER_EVENT, changed);
   }, []);
 
   // lê os encontros dos logs que ainda não estão no índice, um de cada vez (do mais novo)
@@ -180,7 +189,7 @@ export function LogBrowser({ history, busy, onAnalyze, onAnalyzeAll, onOpenFile,
               <Radio size={14} strokeWidth={1.5} aria-hidden /> {t.followRaid}
             </button>
           )}
-          {(!inWeb || (logFolderSupported && scan?.dir)) && (
+          {(!inWeb || (logFolderPick && scan?.dir)) && (
             <button className="btn ghost sm" onClick={chooseFolder}>
               <FolderOpen size={14} strokeWidth={1.5} aria-hidden /> {scan?.dir ? t.changeFolder : t.chooseFolder}
             </button>
@@ -200,7 +209,7 @@ export function LogBrowser({ history, busy, onAnalyze, onAnalyzeAll, onOpenFile,
       {guild.error && <div className="error">Warcraft Logs: {guild.error}</div>}
       {scan?.warning && <p className="logs-warning small">{scan.warning}</p>}
       {scan?.access === 'prompt' && <ContinueFolder name={scan.dir ?? ''} onContinue={continueFolder} />}
-      {scan && !scan.dir && (inWeb ? <WebOpenFile onOpen={onOpenFile} onChooseFolder={logFolderSupported ? chooseFolder : undefined} /> : <NoFolder onChoose={chooseFolder} />)}
+      {scan && !scan.dir && (inWeb ? <WebOpenFile onOpen={onOpenFile} onChooseFolder={logFolderPick ? chooseFolder : undefined} dropFolder={!logFolderPick && logFolderSupported} /> : <NoFolder onChoose={chooseFolder} />)}
 
       {groups.pug > 0 && (
         <div className="logs-filter-row">
@@ -367,8 +376,25 @@ function NoFolder({ onChoose }: { onChoose: () => void }) {
 }
 
 /** Site: sem pasta, o log é escolhido (ou arrastado) a cada análise. */
-function WebOpenFile({ onOpen, onChooseFolder }: { onOpen: () => void; onChooseFolder?: () => void }) {
+function WebOpenFile({ onOpen, onChooseFolder, dropFolder }: { onOpen: () => void; onChooseFolder?: () => void; dropFolder?: boolean }) {
   const t = useMessages(logsMsg);
+  // Firefox: sem seletor de pasta; a pasta Logs arrastada para a página vale enquanto a aba fica aberta
+  if (dropFolder) {
+    return (
+      <div className="panel logs-setup">
+        <p>{t.webDropFolderText()}</p>
+        <div className="logs-drop-folder" aria-hidden>
+          <FolderOpen size={20} strokeWidth={1.5} /> {t.webDropFolderTarget}
+        </div>
+        <div className="logs-setup-actions">
+          <button className="btn ghost" onClick={onOpen}>
+            <FileText size={16} strokeWidth={2} aria-hidden /> {t.webOpenButton}
+          </button>
+        </div>
+        <p className="muted small">{t.webDropFolderNote}</p>
+      </div>
+    );
+  }
   // Chrome/Edge: a pasta Logs uma vez (a lista volta sozinha); o arquivo avulso fica como alternativa
   if (onChooseFolder) {
     return (

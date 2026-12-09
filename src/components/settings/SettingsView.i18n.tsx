@@ -47,6 +47,9 @@ export const settingsMsg = defineMessages(
       webChoose: 'Escolher a pasta Logs',
       webChange: 'Trocar pasta',
       webContinue: 'Continuar com a pasta',
+      webDragIt: 'Arraste a pasta',
+      webDropHint: 'Arraste World of Warcraft\\_retail_\\Logs do Explorer para a página. Neste navegador a pasta vale até recarregar; o site só lê a pasta e nenhum log sai do seu PC.',
+      webDropTarget: 'Solte a pasta Logs em qualquer lugar da página',
       webHint: 'Escolha World of Warcraft\\_retail_\\Logs. O site só lê a pasta, neste navegador; nenhum log sai do seu PC.',
     },
     game: {
@@ -166,6 +169,9 @@ export const settingsMsg = defineMessages(
       webChoose: 'Choose the Logs folder',
       webChange: 'Change folder',
       webContinue: 'Continue with the folder',
+      webDragIt: 'Drag the folder in',
+      webDropHint: 'Drag World of Warcraft\\_retail_\\Logs from Explorer onto the page. In this browser the folder lasts until the page reloads; the site only reads the folder and no log leaves your PC.',
+      webDropTarget: 'Drop the Logs folder anywhere on the page',
       webHint: 'Choose World of Warcraft\\_retail_\\Logs. The site only reads the folder, in this browser; no log leaves your PC.',
     },
     game: {

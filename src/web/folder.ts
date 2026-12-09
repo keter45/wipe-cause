@@ -3,10 +3,15 @@
 // com "Permitir em todas as visitas" do Chrome, a lista aparece direto nas próximas visitas. Sem
 // essa permissão, o navegador exige um clique para pedir de novo (`allowFolder`).
 //
+// Firefox não tem a API de pastas: a pasta entra arrastada para a página (`setDroppedFolder`), só
+// na memória da aba. Relida a cada chamada (`createReader` novo), ela entrega o arquivo com o tamanho
+// atual e vê logs novos, o que o ao vivo precisa (teste no Firefox em 09/12; o arquivo arrastado
+// sozinho e o <input webkitdirectory> ficam congelados no tamanho do momento).
+//
 // O "caminho" de cada log é o nome do arquivo, como num log aberto à mão: o mesmo log aberto
 // pelos dois jeitos cai na mesma entrada do histórico. Nada sai do PC: o site só lê a pasta.
 
-import type { LogPeek, LogsScan, LogFile } from '../lib/api';
+import { LOG_FOLDER_EVENT as FOLDER_EVENT, type LogPeek, type LogsScan, type LogFile } from '../lib/api';
 import { messagesOf } from '../i18n';
 import { webMsg } from './web.i18n';
 import { idbGet, idbSet } from './store';
@@ -48,7 +53,68 @@ export function isCombatLog(name: string): boolean {
   return lower.endsWith('.txt') && (lower.includes('combatlog') || lower.startsWith('split-'));
 }
 
-const savedFolder = () => idbGet<DirEntry>(FOLDER).catch(() => undefined);
+
+/** O pedaço da API de entradas (`webkitGetAsEntry`) que o site usa. */
+export interface DropFileEntry {
+  isFile: true;
+  isDirectory: false;
+  name: string;
+  file(ok: (f: File) => void, fail: (e: unknown) => void): void;
+}
+export interface DropDirEntry {
+  isFile: false;
+  isDirectory: true;
+  name: string;
+  createReader(): { readEntries(ok: (batch: (DropFileEntry | DropDirEntry)[]) => void, fail: (e: unknown) => void): void };
+}
+
+/** A pasta arrastada vista como a do seletor: cada `values()` lê as entradas de novo. */
+export function droppedDir(entry: DropDirEntry): DirEntry {
+  return {
+    kind: 'directory',
+    name: entry.name,
+    async *values() {
+      const reader = entry.createReader();
+      for (;;) {
+        // readEntries entrega em lotes (100 no Chrome); lote vazio = acabou
+        const batch = await new Promise<(DropFileEntry | DropDirEntry)[]>((ok, fail) => reader.readEntries(ok, fail));
+        if (!batch.length) return;
+        for (const e of batch) {
+          if (e.isDirectory) yield droppedDir(e);
+          else {
+            const f = e;
+            yield { kind: 'file', name: f.name, getFile: () => new Promise<File>((ok, fail) => f.file(ok, fail)) };
+          }
+        }
+      }
+    },
+  };
+}
+
+/** Avisa as telas que a pasta mudou. */
+function folderChanged() {
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') window.dispatchEvent(new Event(FOLDER_EVENT));
+}
+
+/** Pasta arrastada nesta aba (some ao recarregar). Vale antes da guardada. */
+let dropped: DirEntry | null = null;
+
+/** O navegador entrega pastas arrastadas? (Firefox, Chrome, Edge, Safari) */
+export const folderDropSupported = () => typeof DataTransferItem !== 'undefined' && 'webkitGetAsEntry' in DataTransferItem.prototype;
+
+/** Usa a pasta arrastada para a página. Devolve o nome dela. */
+export function setDroppedFolder(entry: DropDirEntry | DirEntry): string {
+  dropped = 'kind' in entry ? entry : droppedDir(entry);
+  folderChanged();
+  return dropped.name;
+}
+
+/** Só para os testes: esquece a pasta arrastada. */
+export function forgetDroppedFolder() {
+  dropped = null;
+}
+
+const savedFolder = async () => dropped ?? (await idbGet<DirEntry>(FOLDER).catch(() => undefined));
 
 async function access(dir: DirEntry): Promise<PermissionState> {
   return (await dir.queryPermission?.(READ)) ?? 'granted';
@@ -73,6 +139,8 @@ export async function chooseFolder(): Promise<string | null> {
     throw e instanceof Error ? e.message : String(e);
   }
   await idbSet(FOLDER, dir);
+  dropped = null;
+  folderChanged();
   return dir.name;
 }
 
@@ -122,7 +190,7 @@ const fresh = (s: SavedPeek | undefined, file: File) =>
 /** A lista da Nova análise: o mesmo `LogsScan` do app, com os logs da pasta escolhida. */
 export async function folderScan(): Promise<LogsScan> {
   const none: LogsScan = { dir: null, source: 'none', files: [], warning: null };
-  if (!folderSupported()) return none;
+  if (!dropped && !folderSupported()) return none;
   const dir = await savedFolder();
   if (!dir) return none;
   const state = await access(dir).catch(() => 'denied' as const);

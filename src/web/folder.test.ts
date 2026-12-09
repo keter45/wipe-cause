@@ -9,7 +9,8 @@ vi.mock('./store', () => ({
   idbKeys: async (p: string) => [...db.keys()].filter((k) => k.startsWith(p)),
 }));
 
-const { chooseFolder, allowFolder, folderScan, folderFile, newestLiveLog, isCombatLog } = await import('./folder');
+const { chooseFolder, allowFolder, folderScan, folderFile, newestLiveLog, isCombatLog, setDroppedFolder, forgetDroppedFolder } = await import('./folder');
+type DropDir = Parameters<typeof setDroppedFolder>[0];
 const { reopenFile } = await import('./files');
 
 /** Arquivo de mentira: `text()` é lido de novo a cada getFile (o log pode crescer). */
@@ -47,6 +48,7 @@ describe('pasta de logs no site', () => {
   beforeEach(() => {
     db.clear();
     picked = null;
+    forgetDroppedFolder();
   });
 
   it('o mesmo filtro de combat log do app', () => {
@@ -117,5 +119,47 @@ describe('pasta de logs no site', () => {
     const archive = folder('warcraftlogsarchive', [file('Archive-WoWCombatLog-9.txt', () => 'z', 999)]);
     db.set('log-folder', folder('Logs', [file('WoWCombatLog-1.txt', () => 'a', 1), file('Split-x.txt', () => 's', 50), file('WoWCombatLog-2.txt', () => 'b', 10), archive]));
     expect((await newestLiveLog())?.name).toBe('WoWCombatLog-2.txt');
+  });
+
+  it('Firefox: a pasta arrastada lista os logs e vê o log crescer e log novo (relida a cada vez)', async () => {
+    let live = 'abc';
+    const names = ['WoWCombatLog-120926_203000.txt', 'Config.wtf'];
+    let reads = 0;
+    // entradas de mentira como as do Firefox: cada createReader lê a pasta como ela está agora, em lotes
+    const fileEntry = (name: string, modified: number) => ({
+      isFile: true as const,
+      isDirectory: false as const,
+      name,
+      file: (ok: (f: File) => void) => ok(new File([name.endsWith('203000.txt') ? live : 'x'], name, { lastModified: modified })),
+    });
+    const dir = {
+      isFile: false as const,
+      isDirectory: true as const,
+      name: 'Logs',
+      createReader: () => {
+        reads++;
+        const batches = [names.slice(0, 1).map((n) => fileEntry(n, 100)), names.slice(1).map((n) => fileEntry(n, 200)), []];
+        return { readEntries: (ok: (b: ReturnType<typeof fileEntry>[]) => void) => ok(batches.shift() ?? []) };
+      },
+    };
+    expect(setDroppedFolder(dir as DropDir)).toBe('Logs');
+
+    const scan = await folderScan();
+    expect(scan.dir).toBe('Logs');
+    expect(scan.access).toBeUndefined();
+    expect(scan.files.map((f) => [f.path, f.size])).toEqual([['WoWCombatLog-120926_203000.txt', 3]]);
+
+    live = 'abcdef';
+    expect((await newestLiveLog())?.size).toBe(6);
+    names.push('WoWCombatLog-121026_200000.txt');
+    // log novo (data 200, o de antes é 100): vira o log ao vivo
+    expect((await newestLiveLog())?.name).toBe('WoWCombatLog-121026_200000.txt');
+    expect(reads).toBeGreaterThanOrEqual(3);
+    expect((await folderFile('WoWCombatLog-121026_200000.txt'))?.size).toBe(1);
+
+    // escolher pelo seletor troca a arrastada
+    picked = folder('Logs2', []);
+    await chooseFolder();
+    expect((await folderScan()).dir).toBe('Logs2');
   });
 });

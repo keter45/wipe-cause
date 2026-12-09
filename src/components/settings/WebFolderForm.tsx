@@ -1,11 +1,18 @@
 // Site (Chrome/Edge): a pasta de logs do WoW nas Configurações, a mesma escolha da Nova análise
 // (docs/designs/web-logs-folder.md). O acesso fica guardado no navegador; nada sai do PC.
 
-import { useCallback, useEffect, useState } from 'react';
-import { FolderOpen } from 'lucide-react';
-import { allowLogFolder, chooseLogFolder, logsList, type LogsScan } from '../../lib/api';
-import { useMessages } from '../../i18n';
-import { settingsMsg } from './SettingsView.i18n';
+import { useCallback, useEffect, useState } from "react";
+import { FolderOpen } from "lucide-react";
+import {
+  allowLogFolder,
+  chooseLogFolder,
+  LOG_FOLDER_EVENT,
+  logFolderPick,
+  logsList,
+  type LogsScan,
+} from "../../lib/api";
+import { useMessages } from "../../i18n";
+import { settingsMsg } from "./SettingsView.i18n";
 
 /** A pasta escolhida no site e o status do cartão. */
 export function useWebFolder() {
@@ -16,13 +23,36 @@ export function useWebFolder() {
       .catch(() => setScan(null));
   }, []);
   useEffect(reload, [reload]);
+  // pasta arrastada (Firefox) ou escolhida na Nova análise
+  useEffect(() => {
+    window.addEventListener(LOG_FOLDER_EVENT, reload);
+    return () => window.removeEventListener(LOG_FOLDER_EVENT, reload);
+  }, [reload]);
   const t = useMessages(settingsMsg).logs;
-  const tone = !scan ? ('info' as const) : scan.access === 'prompt' ? ('todo' as const) : scan.dir ? ('ok' as const) : ('off' as const);
-  const label = !scan ? '…' : scan.access === 'prompt' ? t.webNeedsClick : scan.dir ? t.webCount(scan.files.length) : t.webOptional;
+  const tone = !scan
+    ? ("info" as const)
+    : scan.access === "prompt"
+      ? ("todo" as const)
+      : scan.dir
+        ? ("ok" as const)
+        : ("off" as const);
+  const label = !scan
+    ? "…"
+    : scan.access === "prompt"
+      ? t.webNeedsClick
+      : scan.dir
+        ? t.webCount(scan.files.length)
+        : logFolderPick
+          ? t.webOptional
+          : t.webDragIt;
   return { scan, reload, tone, label };
 }
 
-export function WebFolderForm({ folder }: { folder: ReturnType<typeof useWebFolder> }) {
+export function WebFolderForm({
+  folder,
+}: {
+  folder: ReturnType<typeof useWebFolder>;
+}) {
   const t = useMessages(settingsMsg).logs;
   const [error, setError] = useState<string | null>(null);
   const { scan, reload } = folder;
@@ -47,18 +77,30 @@ export function WebFolderForm({ folder }: { folder: ReturnType<typeof useWebFold
         </div>
       )}
       {scan?.warning && <p className="logs-warning small">{scan.warning}</p>}
-      <div className="logs-setup-actions">
-        {scan?.access === 'prompt' && (
-          <button className="btn primary sm" onClick={allow}>
-            <FolderOpen size={14} strokeWidth={1.5} aria-hidden /> {t.webContinue}
+      {!logFolderPick && (
+        <div className="logs-drop-folder" aria-hidden>
+          <FolderOpen size={20} strokeWidth={1.5} /> {t.webDropTarget}
+        </div>
+      )}
+      {logFolderPick && (
+        <div className="logs-setup-actions">
+          {scan?.access === "prompt" && (
+            <button className="btn primary sm" onClick={allow}>
+              <FolderOpen size={14} strokeWidth={1.5} aria-hidden />{" "}
+              {t.webContinue}
+            </button>
+          )}
+          <button
+            className={`btn sm ${scan?.dir ? "ghost" : "primary"}`}
+            onClick={choose}
+          >
+            <FolderOpen size={14} strokeWidth={1.5} aria-hidden />{" "}
+            {scan?.dir ? t.webChange : t.webChoose}
           </button>
-        )}
-        <button className={`btn sm ${scan?.dir ? 'ghost' : 'primary'}`} onClick={choose}>
-          <FolderOpen size={14} strokeWidth={1.5} aria-hidden /> {scan?.dir ? t.webChange : t.webChoose}
-        </button>
-      </div>
+        </div>
+      )}
       {error && <p className="error small">{error}</p>}
-      <p className="muted small">{t.webHint}</p>
+      <p className="muted small">{logFolderPick ? t.webHint : t.webDropHint}</p>
     </>
   );
 }
