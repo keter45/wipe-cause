@@ -60,7 +60,7 @@ O `npm run wasm` compila o `crates/wipe-wasm` em `src/web/pkg`; o `npm run build
 
 As análises publicadas para a guilda ([design](designs/guild-share.md)) precisam do site no Cloudflare Pages, com a API em `functions/`. Na primeira vez, numa conta grátis do Cloudflare:
 
-1. `npx wrangler login`, `npx wrangler d1 create wipe-cause` (o id vai no `database_id` do [wrangler.toml](../wrangler.toml)) e `npx wrangler r2 bucket create wipe-cause` (o R2 pede cartão cadastrado; sem ele, use um KV com o binding `FILES_KV`, como explica o `wrangler.toml`).
+1. `npx wrangler login`, `npx wrangler d1 create wipe-cause` (o id vai no `database_id` do [wrangler.toml](../wrangler.toml)) e `npx wrangler kv namespace create wipe-cause-files` (o id vai no `id` do `FILES_KV`; o `wrangler.toml` já vem com os ids da conta do site). Para guardar os arquivos no R2 (pede cartão cadastrado): `npx wrangler r2 bucket create wipe-cause` e troque o bloco do KV pelo do R2 comentado no `wrangler.toml`.
 2. `npx wrangler d1 execute wipe-cause --remote --file functions/schema.sql`.
 3. `npx wrangler pages project create wipe-cause --production-branch main` e o segredo da sessão: `npx wrangler pages secret put SESSION_SECRET --project-name wipe-cause` (um texto aleatório longo; trocar desloga todos e muda os links das guildas).
 4. No Warcraft Logs, no cliente do login do site, acrescente o redirect `https://wipe-cause.pages.dev/oauth.html`.
