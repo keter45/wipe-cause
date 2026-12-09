@@ -260,13 +260,14 @@ Se você grava as lutas com o [Warcraft Recorder](https://warcraftrecorder.com),
 
 ### ⚙️ Configurações
 
-Tudo o que o app precisa fica em **Configurações** (rodapé da barra lateral), cada item com o status (pronto, falta configurar, desligado):
+Tudo o que o app precisa fica em **Configurações** (rodapé da barra lateral):
 
-- **Essencial:** a pasta de logs do WoW e o combat log no jogo (`/combatlog` + Advanced Combat Logging — o app avisa se o log aberto veio sem ele).
-- **Análise:** o corte de mortes padrão para logs novos.
-- **Abrir com o WoW:** ao vivo quando o WoW abre (o app abre na bandeja, já acompanhando a raid).
-- **Integrações** (opcionais): Warcraft Logs, pasta de vídeos do Warcraft Recorder, webhook do Discord e o provedor do "Perguntar à IA".
+- **Geral:** idioma, ao vivo quando o WoW abre (o app abre na bandeja, já acompanhando a raid) e o corte de mortes padrão para logs novos. Cada linha tem o controle à direita e vale na hora.
+- **Logs do WoW:** a pasta de logs do WoW e o combat log no jogo (`/combatlog` + Advanced Combat Logging — o app avisa se o log aberto veio sem ele).
+- **Integrações** (opcionais): Warcraft Logs, Discord, vídeos do Warcraft Recorder e o provedor do "Perguntar à IA", dois por linha.
 - **Sobre:** versão, atualizações e a pasta das regras de boss (arquivos `.yaml` nela substituem as regras embutidas).
+
+Cada cartão mostra o status ao lado do nome (✓ pronto, ! falta, ○ desligado) e um botão que diz o que faz (**Configurar**, **Editar**, **Como ligar**); o cartão aberto ocupa a linha inteira. Os interruptores, como os envios automáticos do Discord, valem na hora; campos de texto, como o webhook, têm o botão de salvar.
 
 Quando um recurso depende de uma integração que ainda não foi ligada, ele mostra um atalho que abre a seção certa.
 

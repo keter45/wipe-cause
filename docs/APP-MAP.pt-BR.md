@@ -431,21 +431,23 @@ Fontes: [live](../src/lib/live.ts), [autoLive](../src/lib/autoLive.ts), [live.rs
 
 ### 3.23 Configurações, idioma e atualização
 
+A tela tem quatro grupos: **Geral** (linhas com o controle à direita, que vale na hora: idioma, ao vivo quando o WoW abrir e corte de mortes), **Logs do WoW** e **Integrações** (cartões com o status ao lado do nome e um botão que diz o que faz; as integrações vão duas por linha, e a aberta ocupa a linha inteira) e **Sobre**, sempre aberto no fim. Interruptores salvam na hora; campos de texto têm botão de salvar. Fontes: [SettingsView](../src/components/settings/SettingsView.tsx).
+
 | Seção | Conteúdo | Recursos que dependem dela |
 | --- | --- | --- |
 | Pasta de logs do WoW | Detectar, escolher e conferir diretório, no desktop | Lista local e acompanhamento |
 | Combat log no jogo | Orientação de `/combatlog` e Advanced Combat Logging | Qualidade de HP, recap, setup e posições |
-| Abrir com o WoW | Ao vivo quando o WoW abrir: abertura na bandeja e início do acompanhamento | Fluxo desktop automático |
+| Ao vivo quando o WoW abrir (Geral) | Interruptor: abertura na bandeja e início do acompanhamento | Fluxo desktop automático |
 | Corte de mortes | Preferência para novas análises | Limites estatísticos de cada wipe |
 | Warcraft Logs | Login; conectado, a chave para ligar o ao vivo sozinho quando a guilda começa a raid (ligada por padrão). O cliente próprio da API fica em “Avançado”, ou é a única opção num build sem o login embutido | Noites remotas, complemento local/WCL, parses, tops e ao vivo da guilda |
 | Guilda | Link da guilda (copiar, abrir, **Gerar link novo** só para oficiais e GM), **Publicar sozinho no ao vivo** (só no desktop), as noites publicadas com o uso da guilda e **Noites do seu histórico** | Análises da guilda (3.25) |
 | Vídeos do Warcraft Recorder | Pasta de vídeos e conta/nuvem da guilda, no desktop | POVs e atalhos temporais |
-| Discord | Webhook, envios (cada wipe, cada kill, resumo da noite), clipe e teste | Compartilhar no canal e autoenvio ao vivo |
+| Discord | Webhook (com Salvar e teste) e os envios automáticos em interruptores que valem na hora (cada wipe, clipe, cada kill, resumo da noite) | Compartilhar no canal e autoenvio ao vivo |
 | IA | Provedor, URL, modelo, chave e teste | Dossiê e perguntas |
 | Sobre | Versão, atualizações e diretório de regras quando disponível; 7 toques na versão destravam os recursos experimentais | Manutenção desktop, regras do usuário e grupo Experimentais |
 | Experimentais → Link de visualização | Só no desktop e só depois de destravar (opção `experimental` do `settings.json`): liga e desliga o link, mostra o endereço para copiar e desliga os recursos experimentais | Link de visualização (3.24) |
 
-No site não aparecem os cartões Pasta de logs do WoW, Abrir com o WoW e Vídeos do Warcraft Recorder. No desenvolvimento sem backend, Abrir com o WoW, Warcraft Logs, Guilda, Discord e IA mostram que só existem no app instalado.
+No site não aparecem o cartão Pasta de logs do WoW, a linha Ao vivo quando o WoW abrir e o cartão Vídeos do Warcraft Recorder. No desenvolvimento sem backend, a linha Ao vivo quando o WoW abrir e os cartões Warcraft Logs, Guilda, Discord e IA mostram que só existem no app instalado.
 
 O idioma pode seguir o sistema ou ser escolhido entre português e inglês. A troca remonta as telas para atualizar textos construídos em memória, preservando o relatório aberto; o backend também recebe a escolha.
 
