@@ -13,6 +13,7 @@ export const settingsMsg = defineMessages(
     actions: { setUp: 'Configurar', edit: 'Editar', how: 'Como ligar', close: 'Fechar' },
     systemLanguage: (name: string) => `Do sistema: ${name}`,
     logsMissing: 'Falta a pasta de logs',
+    wclMissing: 'Falta entrar no Warcraft Logs',
     essentialReady: 'Essencial pronto',
     integrationsOn: (done: number, total: number) => (
       <>
@@ -28,6 +29,8 @@ export const settingsMsg = defineMessages(
       general: 'Geral',
       essential: 'Logs do WoW',
       essentialHint: 'Obrigatório: é daqui que vem a análise.',
+      essentialWeb: 'Essencial',
+      essentialWebHint: 'A pasta de logs e a conta do Warcraft Logs.',
       integrations: 'Integrações',
       integrationsHint: 'Opcionais: cada uma liga um recurso a mais.',
       about: 'Sobre',
@@ -135,6 +138,7 @@ export const settingsMsg = defineMessages(
     actions: { setUp: 'Set up', edit: 'Edit', how: 'How to', close: 'Close' },
     systemLanguage: (name: string) => `System: ${name}`,
     logsMissing: 'Logs folder missing',
+    wclMissing: 'Warcraft Logs sign-in missing',
     essentialReady: 'Essentials ready',
     integrationsOn: (done: number, total: number) => (
       <>
@@ -150,6 +154,8 @@ export const settingsMsg = defineMessages(
       general: 'General',
       essential: 'WoW logs',
       essentialHint: 'Required: the analysis comes from here.',
+      essentialWeb: 'Essential',
+      essentialWebHint: 'The logs folder and your Warcraft Logs account.',
       integrations: 'Integrations',
       integrationsHint: 'Optional: each one turns on an extra feature.',
       about: 'About',

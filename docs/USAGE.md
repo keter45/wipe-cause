@@ -10,7 +10,7 @@
 
 ### Or use it online
 
-**[Open Wipe Cause in the browser](https://keter45.github.io/wipe-cause/)**, no install: choose WoW's `Logs` folder (in Firefox, drag the folder onto the page), drag a `WoWCombatLog-….txt` or open a Warcraft Logs report. It's the same analysis as the app, running inside your browser — the log never leaves your PC. With the folder, New analysis lists the nights as in the app, and **Follow the raid** re-analyzes each pull while the tab is open. In Chrome and Edge the folder is kept for your next visits; in Firefox it lasts until the page reloads. Warcraft Recorder videos and automatic Discord posts after each pull need the app.
+**[Open Wipe Cause in the browser](https://keter45.github.io/wipe-cause/)**, no install: New analysis shows the essentials in 3 steps (the combat log in game, the `Logs` folder and your Warcraft Logs account). Choose WoW's `Logs` folder (in Firefox, drag the folder onto the page), drag a `WoWCombatLog-….txt` or open a Warcraft Logs report. It's the same analysis as the app, running inside your browser — the log never leaves your PC. With the folder, New analysis lists the nights as in the app, and **Follow the raid** re-analyzes each pull while the tab is open. In Chrome and Edge the folder is kept for your next visits; in Firefox it lasts until the page reloads. Warcraft Recorder videos and automatic Discord posts after each pull need the app.
 
 > [!TIP]
 > There's no Wipe Cause server: everything runs on your PC. The Warcraft Logs account is optional and only used to see the guild's logs and fill in what your log missed.

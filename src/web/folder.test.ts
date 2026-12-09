@@ -9,7 +9,7 @@ vi.mock('./store', () => ({
   idbKeys: async (p: string) => [...db.keys()].filter((k) => k.startsWith(p)),
 }));
 
-const { chooseFolder, allowFolder, folderScan, folderFile, newestLiveLog, isCombatLog, setDroppedFolder, forgetDroppedFolder } = await import('./folder');
+const { chooseFolder, allowFolder, folderScan, folderFile, newestLiveLog, isCombatLog, setDroppedFolder, forgetDroppedFolder, advancedLogging, newestLogAcl } = await import('./folder');
 type DropDir = Parameters<typeof setDroppedFolder>[0];
 const { reopenFile } = await import('./files');
 
@@ -161,5 +161,18 @@ describe('pasta de logs no site', () => {
     picked = folder('Logs2', []);
     await chooseFolder();
     expect((await folderScan()).dir).toBe('Logs2');
+  });
+
+  it('o Advanced Combat Logging pela linha COMBAT_LOG_VERSION do log mais novo', async () => {
+    const v = (adv: string) => `12/9/2026 21:00:00.000-3  COMBAT_LOG_VERSION,22,ADVANCED_LOG_ENABLED,${adv},BUILD_VERSION,12.1.5,PROJECT_ID,1
+12/9/2026 21:00:01.000-3  ZONE_CHANGE,2939`;
+    expect(advancedLogging(v('1'))).toBe('on');
+    expect(advancedLogging(v('0'))).toBe('off');
+    expect(advancedLogging('12/9/2026 21:00:01.000-3  ZONE_CHANGE,2939')).toBe('unknown');
+
+    expect(await newestLogAcl()).toBe('unknown'); // sem pasta
+    picked = folder('Logs', [file('WoWCombatLog-120926_203000.txt', () => v('0'), 300), file('WoWCombatLog-121026_203000.txt', () => v('1'), 400)]);
+    await chooseFolder();
+    expect(await newestLogAcl()).toBe('on');
   });
 });

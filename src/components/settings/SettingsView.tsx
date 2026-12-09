@@ -96,9 +96,11 @@ export function SettingsView({ focus, report, appVersion, updateState, onCheckUp
 
   // o essencial que falta já começa aberto
   const logsMissing = missingRequired(status);
+  // site: o essencial é a pasta e a conta do Warcraft Logs; abre o que falta primeiro
+  const missingSection: SettingsSection = inWeb && status?.logsDir ? 'wcl' : 'logs';
   useEffect(() => {
-    if (logsMissing) setOpen((prev) => new Set(prev).add('logs'));
-  }, [logsMissing]);
+    if (logsMissing) setOpen((prev) => new Set(prev).add(missingSection));
+  }, [logsMissing, missingSection]);
 
   const [cutoff, setCutoff] = useState(savedDeathCutoff);
   const webFolder = useWebFolder();
@@ -145,6 +147,15 @@ export function SettingsView({ focus, report, appVersion, updateState, onCheckUp
     </SettingsCard>
   );
   const tStartup = useMessages(startupMsg);
+  const wclCard = card(
+    'wcl',
+    Trophy,
+    'Warcraft Logs',
+    t.wcl.desc,
+    status?.wcl?.user ? 'ok' : inWeb ? 'todo' : status?.wcl?.configured ? 'ok' : 'off',
+    status?.wcl?.user ? t.wcl.connectedAs(status.wcl.user.name) : status?.wcl?.configured ? t.wcl.connected : t.wcl.notConnected,
+    hasBackend ? <WclApiForm current={status?.wcl ?? null} onSaved={reload} /> : <OnlyInApp />,
+  );
 
   return (
     <div className="settings">
@@ -155,7 +166,7 @@ export function SettingsView({ focus, report, appVersion, updateState, onCheckUp
           <div className="set-summary">
             <span className={`set-chip ${logsMissing ? 'todo' : 'ok'}`}>
               {logsMissing ? <CircleAlert size={14} strokeWidth={2} aria-hidden /> : <Check size={14} strokeWidth={2} aria-hidden />}
-              {logsMissing ? t.logsMissing : t.essentialReady}
+              {logsMissing ? (missingSection === 'wcl' ? t.wclMissing : t.logsMissing) : t.essentialReady}
             </span>
             <span className="set-chip">{t.integrationsOn(optional.done, optional.total)}</span>
           </div>
@@ -197,7 +208,7 @@ export function SettingsView({ focus, report, appVersion, updateState, onCheckUp
         </div>
       </SettingsGroup>
 
-      <SettingsGroup title={t.groups.essential} hint={t.groups.essentialHint}>
+      <SettingsGroup title={inWeb ? t.groups.essentialWeb : t.groups.essential} hint={inWeb ? t.groups.essentialWebHint : t.groups.essentialHint}>
         <div className="set-cards">
           {!inWeb && card(
             'logs',
@@ -223,20 +234,14 @@ export function SettingsView({ focus, report, appVersion, updateState, onCheckUp
             </ol>,
             ta.how,
           )}
+          {/* site: o Warcraft Logs é essencial, o 3º passo (docs/designs/web-first-run.md) */}
+          {inWeb && wclCard}
         </div>
       </SettingsGroup>
 
       <SettingsGroup title={t.groups.integrations} hint={t.groups.integrationsHint}>
         <div className="set-cards grid">
-          {card(
-            'wcl',
-            Trophy,
-            'Warcraft Logs',
-            t.wcl.desc,
-            status?.wcl?.configured ? 'ok' : 'off',
-            status?.wcl?.user ? t.wcl.connectedAs(status.wcl.user.name) : status?.wcl?.configured ? t.wcl.connected : t.wcl.notConnected,
-            hasBackend ? <WclApiForm current={status?.wcl ?? null} onSaved={reload} /> : <OnlyInApp />,
-          )}
+          {!inWeb && wclCard}
           {card(
             'guild',
             Users,

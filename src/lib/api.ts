@@ -251,6 +251,12 @@ export const logFolderPick = inWeb && typeof window !== 'undefined' && 'showDire
 /** Site: a pasta de logs funciona, pelo seletor ou arrastada para a página (Firefox). */
 export const logFolderSupported = logFolderPick || (inWeb && typeof DataTransferItem !== 'undefined' && 'webkitGetAsEntry' in DataTransferItem.prototype);
 
+/** Site: o Advanced Combat Logging no log mais novo da pasta (`unknown` = sem log). */
+export async function logsAcl(): Promise<'on' | 'off' | 'unknown'> {
+  if (!inWeb) return 'unknown';
+  return invoke<'on' | 'off' | 'unknown'>('logs_acl').catch(() => 'unknown' as const);
+}
+
 /** Evento da janela quando a pasta de logs do site muda: as telas recarregam a lista. */
 export const LOG_FOLDER_EVENT = 'wipe-log-folder';
 
