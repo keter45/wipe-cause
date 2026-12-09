@@ -10,7 +10,7 @@ import { messagesOf } from '../i18n';
 import { webMsg } from './web.i18n';
 import { call, setEngineEnglish } from './engine';
 import { emit } from './events';
-import { openedFile } from './files';
+import { reopenFile } from './files';
 import { historyDelete, historyDeleteUnpinned, historyList, historyLoad, historySetPinned, historyTrends, saveAnalysis, type Summary } from './history';
 import { aiChat, aiGetConfig, aiListModels, aiSetConfig, discordGetConfig, discordPost, discordPostFiles, discordSetConfig } from './integrations';
 import { analyzeReports, replayFight, wclGetConfig, wclLogin, wclLogout, wclQuery, wclSetConfig } from './wcl';
@@ -75,8 +75,9 @@ async function rulesSaveTuning(tuning: Tuning) {
 
 const WCL_PREFIX = 'wcl:';
 
-function fileOrReopen(path: string): File {
-  const file = openedFile(path);
+/** O log aberto nesta página ou, com o acesso guardado (Chrome/Edge), relido do PC. */
+async function fileOrReopen(path: string): Promise<File> {
+  const file = await reopenFile(path);
   if (!file) throw m().reopenFile(path);
   return file;
 }
@@ -88,7 +89,7 @@ async function analyzeLog(path: string, deathCutoff: number, tzHours: number): P
     const codes = path.slice(WCL_PREFIX.length).split(',').filter(Boolean);
     out = await analyzeReports(codes, deathCutoff, tzHours, await tunings(), progress);
   } else {
-    const text = await call<string>('analyzeFile', [fileOrReopen(path), deathCutoff, await tunings()], progress);
+    const text = await call<string>('analyzeFile', [await fileOrReopen(path), deathCutoff, await tunings()], progress);
     out = { ...(JSON.parse(text) as { report: LogReport; summary: Summary }), size: text.length };
   }
   // se o histórico falhar (navegador sem espaço), a análise continua valendo
@@ -99,7 +100,7 @@ async function analyzeLog(path: string, deathCutoff: number, tzHours: number): P
 async function fightReplay(path: string, offset: number, tzHours: number): Promise<Pull> {
   // pull do Warcraft Logs: o "offset" é o id do fight
   if (path.startsWith(WCL_PREFIX)) return replayFight(path.slice(WCL_PREFIX.length), offset, tzHours, await tunings());
-  return JSON.parse(await call<string>('fightReplay', [fileOrReopen(path), offset, await tunings()]));
+  return JSON.parse(await call<string>('fightReplay', [await fileOrReopen(path), offset, await tunings()]));
 }
 
 // ---------------------------------------------------------------- despacho

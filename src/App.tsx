@@ -380,7 +380,7 @@ export default function App() {
       const file = e.dataTransfer?.files?.[0];
       if (!file) return;
       e.preventDefault();
-      const path = await rememberDroppedFile(file);
+      const path = await rememberDroppedFile(file, e);
       if (path) await analyzeRef.current(path);
     };
     window.addEventListener('dragover', over);
