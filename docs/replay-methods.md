@@ -316,8 +316,9 @@ meça a distância de cada atingido até o centro (o meio do soak) e escolha o r
   sentido horário. `wipe-cli wcl <pasta> --spells` lista as spells do boss.
 - Posição numa linha com advanced logging: os dois decimais seguidos de um inteiro (o uiMapID) e de
   outro decimal (a direção) são x e y, em qualquer tipo de evento. O bloco é de quem lançou, menos no
-  dano (`SPELL_DAMAGE`, `SPELL_PERIODIC_DAMAGE`), em que é do alvo. `SPELL_CAST_START`, `SPELL_SUMMON`,
-  `SPELL_ABSORBED` e `UNIT_DIED` não trazem o bloco. A direção é em radianos no mesmo sistema das
+  dano (`SPELL_DAMAGE`, `SPELL_PERIODIC_DAMAGE`), em que é do alvo. `SPELL_SUMMON`, `SPELL_ABSORBED`
+  e `UNIT_DIED` não trazem o bloco; no `SPELL_CAST_START` de inimigo, o motor lê o bloco quando ele vem
+  (`advanced_at` em `analysis.rs`). A direção é em radianos no mesmo sistema das
   posições: o ponto à frente fica em `(x + R cos f, y + R sin f)`.
 - Referência externa: o demo do Hexweaver (`hexweaver.win/demo/altar/`) baixa um `sample.json` com o
   modelo de cada mecânica (poças, orbs, fantasmas, fragmentos, escudos). Bom para saber o que existe

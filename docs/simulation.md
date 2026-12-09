@@ -64,7 +64,7 @@ guarda o que falta em `PlayerStats` (`setup.items[].bonusIds`, `setup.faction`, 
 - **Buffs de raid:** `optimal_raid=0` e cada `override.*` ligado só se a classe que dá o buff estava
   no pull (Mage → Arcane Intellect, Warrior → Battle Shout, Druid, Priest, Shaman, Evoker, DH → Chaos
   Brand, Monk → Mystic Touch, Hunter → Hunter's Mark). Mortal Wounds e sangramento sempre ligados.
-- **Buffs de fora:** o primeiro Bloodlust (ou tambor, pelo Sated/Exhaustion) no mesmo segundo
+- **Buffs de fora:** o primeiro Bloodlust (ou equivalente, tambores incluídos: o id do buff recebido em `BLOODLUST_IDS`) no mesmo segundo
   (`bloodlust_time`); Power Infusion em todos os momentos em que chegou
   (`external_buffs.power_infusion`). Buffs de Augmentation não têm opção no SimC.
 - **Luta:** `max_time` = a janela, `vary_combat_length=0`, `fixed_time=1`. **Sem `fight_style`**: o
