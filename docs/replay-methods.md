@@ -192,7 +192,7 @@ A velocidade sai como no `aura`: o envelope de baixo de distância × tempo. A l
 lado dos acertos de um grupo. As quatro distâncias (7 jd, 6°, 3 jd e 5 jd) são do motor, em
 `crates/wipe-core/src/analysis.rs` (`CAST_WAVE_*`); viram campo da regra só se outro boss pedir outro
 valor. Dois casts no mesmo instante e perto (as caudas em par) deixam parte dos acertos ambígua: na
-Ula'tek, ~22%. Onda que não acertou ninguém não aparece, e o `replay:check` conta esses casts
+Ula'tek, ~18% (medido no [design](designs/replay-cast-waves.md)). Onda que não acertou ninguém não aparece, e o `replay:check` conta esses casts
 (`castWaves`: casts, sem posição, sem acerto, com onda, acertos, ambíguos, sem cast).
 
 ### Raio de explosão: o par de danos dentro e fora
