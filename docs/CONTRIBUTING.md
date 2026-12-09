@@ -61,7 +61,7 @@ npm run dev:web
 
 #### Site on Cloudflare (guild analyses)
 
-Analyses published for the guild ([design](designs/guild-share.md)) need the site on Cloudflare Pages, with the API in `functions/`. The first time, on a free Cloudflare account:
+Analyses published for the guild ([design](designs/guild-share.md), in Portuguese) need the site on Cloudflare Pages, with the API in `functions/`. The first time, on a free Cloudflare account:
 
 1. `npx wrangler login`, `npx wrangler d1 create wipe-cause` (its id goes in `database_id` in [wrangler.toml](../wrangler.toml)) and `npx wrangler kv namespace create wipe-cause-files` (its id goes in the `FILES_KV` `id`; `wrangler.toml` comes with the site account's ids). To keep the files in R2 (asks for a card on file): `npx wrangler r2 bucket create wipe-cause` and swap the KV block for the commented R2 block in `wrangler.toml`.
 2. `npx wrangler d1 execute wipe-cause --remote --file functions/schema.sql`.
