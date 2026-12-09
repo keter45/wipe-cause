@@ -28,7 +28,7 @@ async function tx<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRe
   const d = await db();
   return new Promise((resolve, reject) => {
     const t = d.transaction(STORE, mode);
-    const fail = () => reject(t.error ?? new Error('IndexedDB: transação abortada'));
+    const fail = () => reject(t.error ?? new Error('IndexedDB transaction aborted'));
     t.onabort = fail;
     t.onerror = fail;
     const req = run(t.objectStore(STORE));
