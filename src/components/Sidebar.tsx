@@ -123,7 +123,7 @@ export function Sidebar(props: Props) {
           )
         ) : hasBackend ? (
           <button className={`side-pill primary ${props.page === 'browse' ? 'active' : ''}`} onClick={props.onNew} aria-current={props.page === 'browse' ? 'page' : undefined}>
-            {t.newAnalysis}
+            <Plus size={16} strokeWidth={2} aria-hidden /> {t.newAnalysis}
           </button>
         ) : (
           <label className="side-pill primary">
@@ -139,18 +139,21 @@ export function Sidebar(props: Props) {
             />
           </label>
         )}
-        <button className={`side-pill ${props.page === 'trends' ? 'active' : ''}`} onClick={props.onTrends} aria-current={props.page === 'trends' ? 'page' : undefined}>
-          {t.trends}
-        </button>
-        {props.onTier && (
-          <button className={`side-pill ${props.page === 'tier' ? 'active' : ''}`} onClick={props.onTier} aria-current={props.page === 'tier' ? 'page' : undefined}>
-            {t.tier}
-          </button>
-        )}
         <button className="icon-btn sidebar-collapse" onClick={props.onCollapse} title={t.collapse} aria-label={t.collapse}>
           <ChevronLeft size={16} strokeWidth={1.5} aria-hidden />
         </button>
       </div>
+      {/* páginas do app em linhas de menu, separadas da lista de noites (não são abas da lista) */}
+      <nav className="side-nav" aria-label={t.pagesAria}>
+        <button className={`side-item ${props.page === 'trends' ? 'active' : ''}`} onClick={props.onTrends} aria-current={props.page === 'trends' ? 'page' : undefined}>
+          <TrendingUp size={16} strokeWidth={1.5} aria-hidden /> {t.trends}
+        </button>
+        {props.onTier && (
+          <button className={`side-item ${props.page === 'tier' ? 'active' : ''}`} onClick={props.onTier} aria-current={props.page === 'tier' ? 'page' : undefined}>
+            <Trophy size={16} strokeWidth={1.5} aria-hidden /> {t.tier}
+          </button>
+        )}
+      </nav>
 
       <div className="sidebar-scroll">
         {(current || history.length > 0) && (
