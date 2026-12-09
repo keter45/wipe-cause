@@ -177,7 +177,10 @@ fn post_token(form: &[(&str, &str)]) -> Result<serde_json::Value, String> {
 }
 
 /// Token do usuário logado (renovado se estiver para vencer). `None` = ninguém logado.
+/// Um de cada vez: as fatias de um fight baixam juntas, e o refresh token só vale uma renovação.
 pub fn user_token() -> Option<String> {
+    static REFRESH: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one_at_a_time = REFRESH.lock().unwrap_or_else(|e| e.into_inner());
     let s: Session = serde_json::from_str(&get_secret(SESSION_KEY)?).ok()?;
     if s.expires_at - now_ms() > 60_000 {
         return Some(s.access_token);

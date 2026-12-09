@@ -1,6 +1,7 @@
 //! Análise a partir do Warcraft Logs, sem o log no PC: baixa os eventos de cada fight de boss
-//! pela API e passa para o `WclAnalyzer` do núcleo, página a página (a noite inteira tem ~3
-//! milhões de eventos; nada disso fica inteiro na memória).
+//! pela API e passa para o `WclAnalyzer` do núcleo, um fight por vez (a noite inteira tem ~3
+//! milhões de eventos; nada disso fica inteiro na memória). Cada fight vem em fatias de tempo
+//! baixadas ao mesmo tempo, e o servidor já tira os tipos de evento que o motor não usa.
 //!
 //! Os eventos de fights já terminados não mudam: ficam no disco (gzip, só os campos que o
 //! motor usa) para que reanalisar — regra ajustada, corte de mortes — não gaste os pontos da
@@ -11,10 +12,12 @@ use flate2::{read::GzDecoder, write::GzEncoder, Compression};
 use serde_json::Value;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Manager};
 use wipe_core::rules::RuleBook;
-use wipe_core::wcl::{covered_by, is_short_wipe, raid_fights, slim_events, WclAnalyzer};
+use wipe_core::wcl::{covered_by, event_slices, events_filter, is_short_wipe, raid_fights, slim_slice_page, WclAnalyzer};
 use wipe_core::{merge_pulls, AnalyzeOptions, LogReport, Pull};
 use wipe_core::i18n::pick;
 
@@ -45,9 +48,9 @@ const REPORT_QUERY: &str = "query R($code: String!) {
   } }
 }";
 
-const EVENTS_QUERY: &str = "query E($code: String!, $fight: Int!, $start: Float!, $end: Float!) {
+const EVENTS_QUERY: &str = "query E($code: String!, $fight: Int!, $start: Float!, $end: Float!, $filter: String) {
   reportData { report(code: $code) {
-    events(fightIDs: [$fight], startTime: $start, endTime: $end, includeResources: true, limit: 10000) { data nextPageTimestamp }
+    events(fightIDs: [$fight], startTime: $start, endTime: $end, includeResources: true, limit: 10000, filterExpression: $filter) { data nextPageTimestamp }
   } }
 }";
 
@@ -70,10 +73,12 @@ fn write_cached(file: &Path, events: &[Value]) {
         return;
     }
     let tmp = file.with_extension("tmp");
+    // Com buffer: sem ele, o JSON chega ao gzip em milhões de pedaços minúsculos, e guardar um
+    // fight longo (~330 mil eventos) levava tanto quanto baixá-lo.
     let ok = std::fs::File::create(&tmp).ok().and_then(|f| {
-        let mut gz = GzEncoder::new(f, Compression::fast());
-        serde_json::to_writer(&mut gz, events).ok()?;
-        gz.finish().ok()?.flush().ok()
+        let mut out = std::io::BufWriter::with_capacity(1 << 20, GzEncoder::new(f, Compression::fast()));
+        serde_json::to_writer(&mut out, events).ok()?;
+        out.into_inner().ok()?.finish().ok()?.flush().ok()
     });
     if ok.is_some() {
         let _ = std::fs::rename(&tmp, file);
@@ -196,34 +201,96 @@ pub fn analyze(
 }
 
 /// Eventos de um fight para o analisador (depois do `begin_*`): do disco, se já foram baixados;
-/// senão da API, página a página (`on_page(páginas)`), guardando quando o fight não muda mais.
-fn feed_fight(app: &AppHandle, analyzer: &mut WclAnalyzer, code: &str, fight_id: i64, (start_time, end_time): (i64, i64), span: (i64, i64), mut on_page: impl FnMut(u64)) -> Result<(), String> {
+/// senão da API (`on_page(páginas)`), guardando quando o fight não muda mais.
+fn feed_fight(app: &AppHandle, analyzer: &mut WclAnalyzer, code: &str, fight_id: i64, (start_time, end_time): (i64, i64), span: (i64, i64), on_page: impl FnMut(u64)) -> Result<(), String> {
     let file = cache_dir(app, code).map(|d| d.join(format!("fight-{fight_id}.json.gz")));
     if let Some(events) = file.as_deref().and_then(read_cached) {
         analyzer.push_events(&events);
         return Ok(());
     }
-    let mut all = Vec::new();
-    let mut from = Some(start_time as f64);
-    let mut pages = 0u64;
-    while let Some(t) = from {
-        let vars = serde_json::json!({ "code": code, "fight": fight_id, "start": t, "end": end_time });
-        let mut page = api_query(EVENTS_QUERY, &vars)?;
-        let events = &mut page["reportData"]["report"]["events"];
-        from = events["nextPageTimestamp"].as_f64();
-        let data = slim_events(match events["data"].take() {
-            Value::Array(v) => v,
-            _ => Vec::new(),
-        });
-        analyzer.push_events(&data);
-        all.extend(data);
-        pages += 1;
-        on_page(pages);
-    }
+    let all = download_fight(code, fight_id, (start_time, end_time), |vars| api_query(EVENTS_QUERY, vars), on_page)?;
+    analyzer.push_events(&all);
     if let (Some(file), true) = (&file, fight_settled(span, end_time, now_ms())) {
         write_cached(file, &all);
     }
     Ok(())
+}
+
+/// Eventos enxutos de um fight, da API (`query(variáveis)` = resposta da `EVENTS_QUERY`).
+fn download_fight(
+    code: &str,
+    fight_id: i64,
+    (start_time, end_time): (i64, i64),
+    query: impl Fn(&Value) -> Result<Value, String> + Sync,
+    on_page: impl FnMut(u64),
+) -> Result<Vec<Value>, String> {
+    let filter = events_filter();
+    let fetch = |from: f64, to: i64| -> Result<(Vec<Value>, Option<f64>), String> {
+        let mut page = query(&serde_json::json!({ "code": code, "fight": fight_id, "start": from, "end": to, "filter": filter }))?;
+        let events = &mut page["reportData"]["report"]["events"];
+        let next = events["nextPageTimestamp"].as_f64();
+        Ok((match events["data"].take() {
+            Value::Array(v) => v,
+            _ => Vec::new(),
+        }, next))
+    };
+    download_slices(&event_slices(start_time, end_time), fetch, on_page)
+}
+
+/// Baixa as fatias de um fight ao mesmo tempo, cada uma página a página (`fetch(de, até)` =
+/// eventos e próxima página), e junta os eventos enxutos na ordem. Num erro, as outras param.
+fn download_slices(
+    slices: &[(i64, i64)],
+    fetch: impl Fn(f64, i64) -> Result<(Vec<Value>, Option<f64>), String> + Sync,
+    mut on_page: impl FnMut(u64),
+) -> Result<Vec<Value>, String> {
+    let stop = AtomicBool::new(false);
+    let (tx, rx) = mpsc::channel::<Result<(usize, Vec<Value>), String>>();
+    let mut parts: Vec<Vec<Value>> = vec![Vec::new(); slices.len()];
+    let mut error = None;
+    std::thread::scope(|s| {
+        for (i, &(start, end)) in slices.iter().enumerate() {
+            let (tx, fetch, stop) = (tx.clone(), &fetch, &stop);
+            let cut = (i + 1 < slices.len()).then_some(end);
+            s.spawn(move || {
+                let mut from = Some(start as f64);
+                while let Some(t) = from {
+                    if stop.load(Ordering::Relaxed) {
+                        return;
+                    }
+                    match fetch(t, end) {
+                        Ok((data, next)) => {
+                            from = next;
+                            let _ = tx.send(Ok((i, slim_slice_page(data, cut))));
+                        }
+                        Err(e) => {
+                            stop.store(true, Ordering::Relaxed);
+                            let _ = tx.send(Err(e));
+                            return;
+                        }
+                    }
+                }
+            });
+        }
+        drop(tx);
+        let mut pages = 0u64;
+        for msg in rx {
+            match msg {
+                Ok((i, data)) => {
+                    parts[i].extend(data);
+                    pages += 1;
+                    on_page(pages);
+                }
+                Err(e) => {
+                    error.get_or_insert(e);
+                }
+            }
+        }
+    });
+    match error {
+        Some(e) => Err(e),
+        None => Ok(parts.concat()),
+    }
 }
 
 /// Marca os reports como usados agora e apaga os eventos dos mais antigos.
@@ -287,5 +354,80 @@ mod tests {
         assert_eq!(codes_of("wcl:abc12345,def67890"), vec!["abc12345", "def67890"]);
         assert!(codes_of("wcl:").is_empty());
         assert!(codes_of("C:/logs/x.txt").is_empty());
+    }
+
+    /// API falsa: um evento por ms em [de, até] (o fim incluído, como no WCL), páginas de 7.
+    fn fake_api(from: f64, to: i64) -> Result<(Vec<Value>, Option<f64>), String> {
+        let from = from as i64;
+        let last = (from + 6).min(to);
+        let data = (from..=last).map(|t| serde_json::json!({ "type": "damage", "timestamp": t })).collect();
+        Ok((data, (last < to).then_some((last + 1) as f64)))
+    }
+
+    #[test]
+    fn slices_join_in_order_without_the_shared_instant() {
+        let mut pages = 0;
+        let all = download_slices(&[(0, 30), (30, 60), (60, 100)], fake_api, |p| pages = p).unwrap();
+        let ts: Vec<i64> = all.iter().map(|e| e["timestamp"].as_i64().unwrap()).collect();
+        assert_eq!(ts, (0..=100).collect::<Vec<_>>());
+        assert_eq!(pages, 5 + 5 + 6);
+    }
+
+    #[test]
+    fn an_error_in_one_slice_fails_the_fight() {
+        let fetch = |from: f64, to: i64| if from >= 50.0 { Err("429".to_string()) } else { fake_api(from, to) };
+        assert_eq!(download_slices(&[(0, 50), (50, 100)], fetch, |_| {}).unwrap_err(), "429");
+    }
+
+    /// Contra a API de verdade (gasta ~80 pontos): o download em fatias com filtro traz os mesmos
+    /// eventos, na mesma ordem, que o antigo (série, sem filtro, descarte depois).
+    ///   $env:WCL_CLIENT_ID="..."; $env:WCL_CLIENT_SECRET="..."; $env:WCL_REPORT="<código>"
+    ///   cargo test --lib wcl_source::tests::sliced_download_matches_the_serial_one -- --ignored --nocapture
+    #[test]
+    fn cached_events_read_back_the_same() {
+        let dir = std::env::temp_dir().join(format!("wipe-cache-test-{}", std::process::id()));
+        let file = dir.join("fight-1.json.gz");
+        let events: Vec<Value> = (0..20_000).map(|t| serde_json::json!({ "type": "damage", "timestamp": t, "amount": t * 7, "sourceID": t % 20 })).collect();
+        write_cached(&file, &events);
+        assert_eq!(read_cached(&file).unwrap(), events);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    #[ignore]
+    fn sliced_download_matches_the_serial_one() {
+        let env = |k: &str| std::env::var(k).unwrap_or_else(|_| panic!("defina {k}"));
+        let (id, secret, code) = (env("WCL_CLIENT_ID"), env("WCL_CLIENT_SECRET"), env("WCL_REPORT"));
+        let q = |query: &str, vars: &Value| crate::wcl::graphql(&id, &secret, query, vars);
+        let report = q(REPORT_QUERY, &serde_json::json!({ "code": code })).unwrap();
+        let fight = report["reportData"]["report"]["fights"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|f| f["encounterID"].as_i64() > Some(0))
+            .max_by_key(|f| f["endTime"].as_i64().unwrap() - f["startTime"].as_i64().unwrap())
+            .unwrap()
+            .clone();
+        let (fid, start, end) = (fight["id"].as_i64().unwrap(), fight["startTime"].as_i64().unwrap(), fight["endTime"].as_i64().unwrap());
+
+        let t = std::time::Instant::now();
+        let mut serial = Vec::new();
+        let mut from = Some(start as f64);
+        while let Some(at) = from {
+            let mut page = q(EVENTS_QUERY, &serde_json::json!({ "code": code, "fight": fid, "start": at, "end": end })).unwrap();
+            let events = &mut page["reportData"]["report"]["events"];
+            from = events["nextPageTimestamp"].as_f64();
+            serial.extend(wipe_core::wcl::slim_events(events["data"].take().as_array().cloned().unwrap_or_default()));
+        }
+        let serial_ms = t.elapsed().as_millis();
+
+        let t = std::time::Instant::now();
+        let mut pages = 0;
+        let sliced = download_fight(&code, fid, (start, end), |vars| q(EVENTS_QUERY, vars), |p| pages = p).unwrap();
+        let sliced_ms = t.elapsed().as_millis();
+
+        println!("fight {fid} ({}s): série {serial_ms} ms, {} eventos | fatias {sliced_ms} ms, {pages} páginas, {} eventos", (end - start) / 1000, serial.len(), sliced.len());
+        assert_eq!(serial.len(), sliced.len());
+        assert!(serial == sliced, "eventos diferentes");
     }
 }

@@ -2,7 +2,7 @@
 // página não travar. O log é lido aos pedaços direto do `File` (FileReaderSync só existe em
 // worker), então nada dele é copiado inteiro para a memória.
 
-import init, { analyzeFile, checkTuning, fightReplay, rulesBase, setEnglish, WclSession } from 'wipe-wasm/wipe_wasm.js';
+import init, { analyzeFile, checkTuning, eventSlices, eventsFilter, fightReplay, rulesBase, setEnglish, slimSlicePage, WclSession } from 'wipe-wasm/wipe_wasm.js';
 import wasmUrl from 'wipe-wasm/wipe_wasm_bg.wasm?url';
 
 declare const FileReaderSync: { new (): { readAsArrayBuffer(b: Blob): ArrayBuffer } };
@@ -39,13 +39,18 @@ const handlers: Record<string, (args: any[], progress: Progress) => unknown> = {
   wclAddReport: ([id, report]) => session(id).addReport(report),
   wclFights: ([id]) => session(id).fights(),
   wclBeginFight: ([id, report, fight]) => session(id).beginFight(report, fight),
-  /** Resposta crua da API (texto): lê aqui, fora da página. Devolve a próxima página e os eventos enxutos. */
-  wclPushResponse: ([id, text]) => {
+  wclSlices: ([start, end]) => eventSlices(start, end),
+  wclFilter: () => eventsFilter(),
+  /**
+   * Resposta crua da API (texto) de uma página de uma fatia: lê aqui, fora da página. Devolve a
+   * próxima página e os eventos enxutos; a página passa para a sessão depois, na ordem.
+   */
+  wclSlimResponse: ([text, sliceEnd]) => {
     const json = JSON.parse(text);
     const errors: string[] = (json.errors ?? []).map((e: any) => e.message).filter(Boolean);
     if (errors.length) return { errors };
     const events = json.data?.reportData?.report?.events ?? {};
-    const slim = session(id).pushPage(JSON.stringify(events.data ?? []));
+    const slim = slimSlicePage(JSON.stringify(events.data ?? []), sliceEnd);
     return { next: events.nextPageTimestamp ?? null, slim };
   },
   wclPushSlim: ([id, events]) => session(id).pushSlim(events),

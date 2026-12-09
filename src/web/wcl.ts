@@ -59,18 +59,21 @@ function saveSession(json: Record<string, unknown>, oldRefresh: string | null = 
   return s;
 }
 
+/** Renovação em andamento: as fatias de um fight pedem o token juntas e o refresh vale uma vez. */
+let refreshing: Promise<string | null> | null = null;
+
 /** Token do usuário logado, renovado quando está para vencer. */
 async function userToken(): Promise<string | null> {
   const s = lsGet<Session>('wcl-session');
   if (!s) return null;
   if (s.expiresAt - Date.now() > 60_000) return s.accessToken;
-  if (!s.refreshToken) return null;
-  try {
-    const json = await postToken({ grant_type: 'refresh_token', client_id: CLIENT_ID, refresh_token: s.refreshToken });
-    return saveSession(json, s.refreshToken).accessToken;
-  } catch {
-    return null;
-  }
+  const refreshToken = s.refreshToken;
+  if (!refreshToken) return null;
+  refreshing ??= postToken({ grant_type: 'refresh_token', client_id: CLIENT_ID, refresh_token: refreshToken })
+    .then((json) => saveSession(json, refreshToken).accessToken)
+    .catch(() => null)
+    .finally(() => (refreshing = null));
+  return refreshing;
 }
 
 const PROFILE_QUERY = 'query { userData { currentUser { id name guilds { id name server { slug name region { slug } } } } } }';
@@ -263,9 +266,9 @@ const REPORT_QUERY = `query R($code: String!) {
   } }
 }`;
 
-const EVENTS_QUERY = `query E($code: String!, $fight: Int!, $start: Float!, $end: Float!) {
+const EVENTS_QUERY = `query E($code: String!, $fight: Int!, $start: Float!, $end: Float!, $filter: String) {
   reportData { report(code: $code) {
-    events(fightIDs: [$fight], startTime: $start, endTime: $end, includeResources: true, limit: 10000) { data nextPageTimestamp }
+    events(fightIDs: [$fight], startTime: $start, endTime: $end, includeResources: true, limit: 10000, filterExpression: $filter) { data nextPageTimestamp }
   } }
 }`;
 
@@ -313,28 +316,44 @@ const joinPages = (pages: string[]) => `[${pages.map((p) => p.slice(1, -1)).filt
 
 /**
  * Eventos de um fight para o núcleo no worker (depois do `begin`): do IndexedDB, se já foram
- * baixados; senão da API, página a página, guardando quando o fight não muda mais.
+ * baixados; senão da API, em fatias de tempo baixadas ao mesmo tempo (cada uma página a página)
+ * e passadas ao núcleo na ordem, guardando quando o fight não muda mais. O mesmo que
+ * `download_slices` em wcl_source.rs.
  */
 async function feedFight(sid: number, code: string, f: { id: number; startTime: number; endTime: number }, span: [number, number], onPage?: (pages: number) => void) {
   const key = eventsKey(code, f.id);
   const cached = await idbGet<string>(key).catch(() => undefined);
   if (cached) return call('wclPushSlim', [sid, cached]);
-  const pages: string[] = [];
-  let from: number | null = f.startTime;
-  while (from != null) {
-    const text = await apiText(EVENTS_QUERY, { code, fight: f.id, start: from, end: f.endTime });
-    const r = await call<{ errors?: string[]; next?: number | null; slim?: string }>('wclPushResponse', [sid, text]);
-    if (r.errors?.length) throw m().wclQuery(r.errors.join('; '));
-    from = r.next ?? null;
-    pages.push(r.slim ?? '[]');
-    onPage?.(pages.length);
-  }
-  if (fightSettled(span, f.endTime, Date.now())) await idbSet(key, joinPages(pages)).catch(() => {});
+  const [slices, filter] = await Promise.all([call<string>('wclSlices', [f.startTime, f.endTime]).then((s) => JSON.parse(s) as [number, number][]), call<string>('wclFilter', [])]);
+  let pages = 0;
+  let failed = false;
+  const slice = async ([start, end]: [number, number], i: number) => {
+    const out: string[] = [];
+    const cut = i < slices.length - 1 ? end : null;
+    let from: number | null = start;
+    while (from != null && !failed) {
+      try {
+        const text = await apiText(EVENTS_QUERY, { code, fight: f.id, start: from, end, filter });
+        const r = await call<{ errors?: string[]; next?: number | null; slim?: string }>('wclSlimResponse', [text, cut]);
+        if (r.errors?.length) throw m().wclQuery(r.errors.join('; '));
+        from = r.next ?? null;
+        out.push(r.slim ?? '[]');
+        onPage?.(++pages);
+      } catch (e) {
+        failed = true;
+        throw e;
+      }
+    }
+    return out;
+  };
+  const all = joinPages((await Promise.all(slices.map(slice))).flat());
+  await call('wclPushSlim', [sid, all]);
+  if (fightSettled(span, f.endTime, Date.now())) await idbSet(key, all).catch(() => {});
 }
 
 /**
  * Analisa a noite dos reports: baixa os eventos de cada fight de boss e passa para o núcleo
- * no worker, página a página. Fights já baixados (e que não mudam mais) saem do IndexedDB.
+ * no worker, fight a fight. Fights já baixados (e que não mudam mais) saem do IndexedDB.
  */
 export async function analyzeReports(codes: string[], deathCutoff: number, tzHours: number, tunings: string, progress: (done: number, total: number) => void): Promise<{ report: LogReport; summary: Summary; size: number }> {
   const sid = await call<number>('wclNew', [deathCutoff, tzHours, tunings]);

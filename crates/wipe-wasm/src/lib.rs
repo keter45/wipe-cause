@@ -1,7 +1,7 @@
 //! O núcleo no navegador: a versão web do Wipe Cause roda a mesma análise do app, dentro de um
 //! Web Worker. O arquivo de log não sai do PC de quem usa: o worker lê pedaços do `File`
 //! escolhido (`read(pos, len)`, com `FileReaderSync`) e o Warcraft Logs é baixado pelo próprio
-//! navegador, página a página (`WclSession`).
+//! navegador, em fatias paralelas (`eventSlices`, `slimSlicePage`) que a `WclSession` lê em ordem.
 //!
 //! Tudo que vai e volta é JSON (o relatório já é serializável e a UI lê o mesmo formato do app).
 
@@ -12,7 +12,7 @@ use wasm_bindgen::prelude::*;
 use wipe_core::i18n::pick;
 use wipe_core::rules::{RuleBook, Tuning, TUNABLE_FIELDS};
 use wipe_core::summary::{best_hp, best_phase, has_raid, main_encounter, title_of};
-use wipe_core::wcl::{is_short_wipe, raid_fights, slim_events, WclAnalyzer};
+use wipe_core::wcl::{self, is_short_wipe, raid_fights, WclAnalyzer};
 use wipe_core::LogReport;
 
 fn err(e: impl std::fmt::Display) -> JsError {
@@ -133,7 +133,30 @@ pub fn check_tuning(tuning: &str) -> Result<(), JsError> {
 }
 
 /// Análise a partir do Warcraft Logs: o navegador baixa e entrega aqui, report a report e
-/// página a página (o mesmo caminho do `wcl_source` do app, sem os logs locais).
+/// fight a fight, em ordem (o mesmo caminho do `wcl_source` do app, sem os logs locais).
+/// Fatias de tempo de um fight para baixar ao mesmo tempo: JSON `[[início, fim], ...]`.
+#[wasm_bindgen(js_name = eventSlices)]
+pub fn event_slices(start: f64, end: f64) -> String {
+    json!(wcl::event_slices(start as i64, end as i64)).to_string()
+}
+
+/// `filterExpression` da consulta de eventos (o servidor tira o que o motor não usa).
+#[wasm_bindgen(js_name = eventsFilter)]
+pub fn events_filter() -> String {
+    wcl::events_filter()
+}
+
+/// Uma página de eventos de uma fatia (`events.data`): só o que o motor usa, em JSON.
+/// `slice_end` = fim de uma fatia que não é a última (o instante final vem na seguinte).
+#[wasm_bindgen(js_name = slimSlicePage)]
+pub fn slim_slice_page(events: &str, slice_end: Option<f64>) -> Result<String, JsError> {
+    let data = match serde_json::from_str::<Value>(events).map_err(err)? {
+        Value::Array(v) => wcl::slim_slice_page(v, slice_end.map(|e| e as i64)),
+        _ => Vec::new(),
+    };
+    serde_json::to_string(&data).map_err(err)
+}
+
 #[wasm_bindgen]
 pub struct WclSession {
     analyzer: Option<WclAnalyzer>,
@@ -177,18 +200,7 @@ impl WclSession {
         self.analyzer()?.begin_fight(report, fight_id as i64).map_err(err)
     }
 
-    /// Uma página de eventos da API (`events.data`). Devolve só o que o motor usa, para guardar.
-    #[wasm_bindgen(js_name = pushPage)]
-    pub fn push_page(&mut self, events: &str) -> Result<String, JsError> {
-        let data = match serde_json::from_str::<Value>(events).map_err(err)? {
-            Value::Array(v) => slim_events(v),
-            _ => Vec::new(),
-        };
-        self.analyzer()?.push_events(&data);
-        serde_json::to_string(&data).map_err(err)
-    }
-
-    /// Eventos já enxutos (guardados de uma análise anterior).
+    /// Eventos já enxutos (de `slimSlicePage`, ou guardados de uma análise anterior), em ordem.
     #[wasm_bindgen(js_name = pushSlim)]
     pub fn push_slim(&mut self, events: &str) -> Result<(), JsError> {
         let data: Vec<Value> = serde_json::from_str(events).map_err(err)?;
