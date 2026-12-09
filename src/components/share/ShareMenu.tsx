@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Clapperboard, Film, ClipboardCopy, FileCode, FileText, ImageDown, MessageSquare, Share2 } from 'lucide-react';
+import { Check, Clapperboard, Film, ClipboardCopy, FileCode, FileText, ImageDown, ListChecks, MessageSquare, Share2 } from 'lucide-react';
 import { canEdit, discordPost, hasBackend } from '../../lib/api';
 import { cardHtml, cardPng, copyPng, printPdf, saveClip, saveHtml, savePng } from '../../lib/share';
 import { postClip, postFile, sendPosts, withClasses, type SharePost } from '../../lib/sharePosts';
@@ -11,29 +11,17 @@ import { useMessages } from '../../i18n';
 import { shareMsg } from './share.i18n';
 import { Hint } from '../ui/Hint';
 
-type Action = 'copy' | 'png' | 'html' | 'pdf' | 'clip' | 'video' | 'discord' | 'discordText';
+export type Action = 'copy' | 'png' | 'html' | 'pdf' | 'clip' | 'video' | 'discord' | 'discordText';
 
 /**
- * "Compartilhar": os posts de `posts(detail)` (lib/sharePosts, os mesmos do Discord automático)
- * como imagem ou página, para quem não tem o app, em duas versões: o resumo (padrão) ou o
- * completo (tudo aberto). Imagem = o cartão principal (com `wholeImage`, todos); HTML/PDF = todos os cartões, um embaixo do
- * outro; Discord = uma mensagem por cartão, o wipe com o clipe dos erros.
- * `pdf`: oferece PDF (links clicáveis) também no resumo. `discord`: a mensagem de texto (resumo)
- * para o canal da raid; sem webhook, o menu leva às Configurações.
+ * Gera e entrega os posts: imagem (copiar/PNG), página (HTML/PDF), clipe, Discord. O menu e a barra
+ * de escolher cartões (PagePick) usam este.
  */
-export function ShareMenu({ posts: makePosts, pdf = false, discord, wholeImage = false }: { posts: (detail: CardDetail) => SharePost[]; pdf?: boolean; discord?: () => unknown; /** a imagem (copiar/PNG) com todos os cartões, um embaixo do outro: a página inteira (Tier) */ wholeImage?: boolean }) {
+export function useShareActions(posts: () => SharePost[], { discord, wholeImage = false }: { discord?: () => unknown; wholeImage?: boolean } = {}) {
   const t = useMessages(shareMsg);
-  const [detail, setDetail] = useState<CardDetail>('summary');
   const classes = usePlayerClasses();
-  const [open, setOpen] = useState(false);
-  const { status, openSettings } = useSetup();
-  const hasDiscord = !!status?.discord?.webhook;
   const [busy, setBusy] = useState<Action | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  // o completo leva "(completo)" no título e no nome do arquivo
-  const posts = () => makePosts(detail).map((p) => (detail === 'full' ? { ...p, title: t.fullTitle(p.title) } : p));
-  const hasClip = open && !!makePosts('summary')[0]?.clip;
-  const hasVideo = open && !!makePosts('summary')[0]?.video;
 
   async function run(a: Action) {
     setBusy(a);
@@ -67,6 +55,46 @@ export function ShareMenu({ posts: makePosts, pdf = false, discord, wholeImage =
       setBusy(null);
     }
   }
+  return { run, busy, msg, setMsg };
+}
+
+/**
+ * "Compartilhar": os posts de `posts(detail)` (lib/sharePosts, os mesmos do Discord automático)
+ * como imagem ou página, para quem não tem o app, em duas versões: o resumo (padrão) ou o
+ * completo (tudo aberto). Imagem = o cartão principal (com `wholeImage`, todos); HTML/PDF = todos os cartões, um embaixo do
+ * outro; Discord = uma mensagem por cartão, o wipe com o clipe dos erros.
+ * `pdf`: oferece PDF (links clicáveis) também no resumo. `discord`: a mensagem de texto (resumo)
+ * para o canal da raid; sem webhook, o menu leva às Configurações.
+ */
+export function ShareMenu({
+  posts: makePosts,
+  pdf = false,
+  discord,
+  wholeImage = false,
+  page,
+}: {
+  posts: (detail: CardDetail) => SharePost[];
+  pdf?: boolean;
+  discord?: () => unknown;
+  /** a imagem (copiar/PNG) com todos os cartões, um embaixo do outro: a página inteira (Tier) */
+  wholeImage?: boolean;
+  /**
+   * Tela com cartões para escolher (noite, boss; docs/designs/page-share.md): o seletor vira
+   * Marcados (N) / Página inteira (`summary` = os marcados, `full` = todos) e o menu ganha Escolher cartões.
+   */
+  page?: { marked: number; onChoose: () => void };
+}) {
+  const t = useMessages(shareMsg);
+  const [detail, setDetail] = useState<CardDetail>('summary');
+  const [open, setOpen] = useState(false);
+  const { status, openSettings } = useSetup();
+  const hasDiscord = !!status?.discord?.webhook;
+  // o completo leva "(completo)" no título e no nome do arquivo
+  const posts = () => makePosts(detail).map((p) => (detail === 'full' ? { ...p, title: page ? t.wholeTitle(p.title) : t.fullTitle(p.title) } : p));
+  const { run, busy, msg, setMsg } = useShareActions(posts, { discord, wholeImage });
+  const hasClip = open && !!makePosts('summary')[0]?.clip;
+  const hasVideo = open && !!makePosts('summary')[0]?.video;
+
 
   const actions: Action[] = [
     'copy',
@@ -98,8 +126,8 @@ export function ShareMenu({ posts: makePosts, pdf = false, discord, wholeImage =
       <div className="segmented sm share-detail" role="radiogroup" aria-label={t.versionAria}>
         {(
           [
-            ['summary', t.summary, t.summaryHint],
-            ['full', t.full, t.fullHint],
+            ['summary', page ? t.marked(page.marked) : t.summary, page ? t.markedHint : t.summaryHint],
+            ['full', page ? t.wholePage : t.full, page ? t.wholePageHint : t.fullHint],
           ] as const
         ).map(([k, label, hint]) => (
           <button key={k} role="radio" aria-checked={detail === k} className={detail === k ? 'active' : ''} title={hint} onClick={() => setDetail(k)}>
@@ -108,10 +136,22 @@ export function ShareMenu({ posts: makePosts, pdf = false, discord, wholeImage =
         ))}
       </div>
       <div className="share-actions">
+        {page && (
+          <button
+            className="btn ghost sm"
+            onClick={() => {
+              setOpen(false);
+              setMsg(null);
+              page.onChoose();
+            }}
+          >
+            <ListChecks size={14} strokeWidth={1.5} aria-hidden /> {t.choose}
+          </button>
+        )}
         {actions.map((a) => {
           const Icon = icons[a];
           return (
-            <button key={a} className="btn ghost sm" onClick={() => run(a)} disabled={busy != null}>
+            <button key={a} className="btn ghost sm" onClick={() => run(a)} disabled={busy != null || (page != null && detail === 'summary' && page.marked === 0)}>
               <Icon size={14} strokeWidth={1.5} aria-hidden /> {busy === a ? t.generating : t.label[a]}
             </button>
           );

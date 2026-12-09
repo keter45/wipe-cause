@@ -9,7 +9,7 @@ import type { Pull } from '../types';
 import type { Trends } from './trends';
 import { discordGetConfig, shareStatus } from './api';
 import { raidOnly } from './content';
-import { nightBossMetrics } from './bossMetrics';
+import { groupByBoss, summarizeNight } from './night';
 import { EMPTY_CLASSES, PlayerClassesContext, type PlayerClasses } from './players';
 import { cardPng, clipFileName, fileSlug, sendToDiscord } from './share';
 import { clipMoments, type ClipMoment } from './replayClip';
@@ -17,11 +17,13 @@ import { bossTitle, pullTitle } from './discord';
 import { messagesOf } from '../i18n';
 import { discordMsg } from './discord.i18n';
 import type { CardDetail } from '../components/share/common';
-import { dayMonth } from './format';
+import { clockOf, dayMonth, longDuration } from './format';
+import { intlLocale } from '../i18n';
+import { shareMsg } from '../components/share/share.i18n';
+import { pagePosts, pickedSections, type PageFrame } from './pageShare';
+import { bossSections, nightSections } from '../components/SummaryPanels';
+import { BossName } from '../components/Names';
 import { PullShareCard } from '../components/share/PullCard';
-import { BossShareCard } from '../components/share/BossCard';
-import { NightShareCard } from '../components/share/NightCard';
-import { MetricsShareCard } from '../components/share/MetricsCard';
 import { EvolutionShareCard } from '../components/share/EvolutionCard';
 import { TierShareCard, tierCardTitle, tierCards, type TierShareData } from '../components/share/TierCard';
 
@@ -35,6 +37,8 @@ export interface SharePost {
   linkHash?: string;
   /** um vídeo (WebP animado) que vai junto, gerado só quando pedem (o do Resumo do tier) */
   video?: (classes: PlayerClasses) => Promise<{ bytes: Uint8Array; name: string }>;
+  /** página alta: no Discord, vira estas imagens menores, uma por mensagem (lib/pageShare) */
+  split?: () => Promise<SharePost[]>;
 }
 
 /** O clipe demorou demais (algo travou): vai só o cartão. */
@@ -54,20 +58,60 @@ export function pullPosts(p: Pull, detail: CardDetail = 'summary'): SharePost[] 
   ];
 }
 
-/** Um boss na noite (todos os pulls dele). */
+/**
+ * Um boss na noite: os cartões do resumo do boss como estão na tela (docs/designs/page-share.md).
+ * `summary` = os marcados; `full` = a página inteira.
+ */
 export function bossPosts(key: string, pulls: Pull[], detail: CardDetail = 'summary'): SharePost[] {
-  return [{ title: bossTitle(key, pulls.some((p) => p.success)), card: <BossShareCard title={key} pulls={pulls} detail={detail} /> }];
+  const all = bossSections(pulls);
+  const sections = detail === 'full' ? all : pickedSections('boss', all);
+  return pagePosts(bossTitle(key, pulls.some((p) => p.success)), bossFrame(key, pulls), sections);
 }
 
-/** A noite (só raid) e, à parte, os cartões completos das Métricas do grupo de cada boss. */
-export function nightPosts(all: Pull[], detail: CardDetail = 'summary'): SharePost[] {
+/**
+ * A noite (só raid): os cartões da visão geral como estão na tela. `withBosses` (o fim da noite no ao
+ * vivo): também os marcados de cada boss sem kill, que não foram ao Discord no kill.
+ */
+export function nightPosts(all: Pull[], detail: CardDetail = 'summary', { withBosses = false }: { withBosses?: boolean } = {}): SharePost[] {
   const raid = raidOnly(all);
   if (!raid.length) return [];
-  const day = dayMonth(raid[0]);
-  return [
-    { title: msg().nightTitle(day), card: <NightShareCard pulls={all} detail={detail} /> },
-    ...(nightBossMetrics(raid).length ? [{ title: msg().metricsTitle(day), card: <MetricsShareCard pulls={all} /> }] : []),
-  ];
+  const sections = nightSections(all);
+  const night = pagePosts(msg().nightTitle(dayMonth(raid[0])), nightFrame(raid), detail === 'full' ? sections : pickedSections('night', sections));
+  if (!withBosses) return night;
+  const bosses = groupByBoss(raid)
+    .filter((b) => !b.pulls.some((p) => p.success))
+    .flatMap((b) => bossPosts(b.key, b.pulls, detail));
+  return [...night, ...bosses];
+}
+
+/** Cabeçalho da imagem da noite: data, horário, tempo de raid e kills. */
+function nightFrame(pulls: Pull[]): PageFrame {
+  const t = messagesOf(shareMsg);
+  const s = summarizeNight(pulls);
+  const first = s.pulls[0];
+  const end = new Date(s.endMs).toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' });
+  const combat = s.totalMs > 0 ? Math.round((s.combatMs / s.totalMs) * 100) : 0;
+  return {
+    tone: s.kills ? 'kill' : 'wipe',
+    title: t.nightTitle,
+    sub: t.nightSub(first ? `${dayMonth(first)} · ${clockOf(first)}–${end} · ` : '', longDuration(s.totalMs), combat, s.pulls.length),
+    big: t.kills(s.kills),
+    metricsTitle: t.groupMetrics,
+  };
+}
+
+/** Cabeçalho da imagem do boss: data, pulls, wipes e Kill ou melhor %. */
+function bossFrame(key: string, pulls: Pull[]): PageFrame {
+  const t = messagesOf(shareMsg);
+  const s = summarizeNight(pulls);
+  const first = s.pulls[0];
+  return {
+    tone: s.kills ? 'kill' : 'wipe',
+    title: <BossName encounterId={first?.encounterId} name={key} size={22} />,
+    sub: t.bossSub(first ? `${dayMonth(first)} · ` : '', s.pulls.length, s.wipes, s.kills),
+    big: s.kills ? 'Kill' : (s.best?.label ?? '—'),
+    metricsTitle: t.groupMetrics,
+  };
 }
 
 /** A Evolução de um boss entre as noites. */
@@ -118,7 +162,10 @@ export async function postClip(post: SharePost, classes: PlayerClasses = EMPTY_C
  * Manda os posts ao webhook, um por mensagem, na ordem. O clipe vai junto do cartão se o Discord
  * estiver com o clipe ligado; se não der para desenhar, vai só o cartão.
  */
-export async function sendPosts(posts: SharePost[], classes: PlayerClasses) {
+export async function sendPosts(input: SharePost[], classes: PlayerClasses) {
+  // página alta: cortada em imagens que o Discord mostra legíveis
+  const posts: SharePost[] = [];
+  for (const p of input) posts.push(...(p.split ? await p.split().catch(() => [p]) : [p]));
   const cfg = posts.some((p) => p.clip || p.video) ? await discordGetConfig().catch(() => null) : null;
   // com o link ligado, a mensagem leva o link direto na tela (o app não põe o link genérico de novo)
   const st = posts.some((p) => p.linkHash) ? await shareStatus().catch(() => null) : null;

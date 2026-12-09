@@ -12,6 +12,9 @@ import { readOnly } from '../lib/api';
 import { Hint } from './ui/Hint';
 import { Clamp } from './ui/Clamp';
 import { CollapseButton, useCollapsed } from './CollapsiblePanel';
+import { useStill } from './ui/Still';
+import { ShareSlot } from './share/ShareSlot';
+import { metricSectionId } from '../lib/pageShare';
 
 /** Quantas pessoas cada lista mostra antes do "+ N". */
 const TOP = 5;
@@ -146,7 +149,11 @@ export function BossMetrics({ pulls, onSelectPull }: { pulls: Pull[]; onSelectPu
       hint={t.hint}
       collapseKey="summary.boss-metrics"
       build={build}
-      card={(m, edit) => <MetricCard m={m} edit={edit} onSelectPull={onSelectPull} />}
+      card={(m, edit) => (
+        <ShareSlot id={metricSectionId(m.perPull[0]?.pull.encounterId ?? 0, m.key)}>
+          <MetricCard m={m} edit={edit} onSelectPull={onSelectPull} />
+        </ShareSlot>
+      )}
     />
   );
 }
@@ -220,7 +227,8 @@ export function AddMetric({ options, chosen, onToggle, pulls }: { options: Metri
 
 /**
  * Cartão de uma métrica. No resumo do boss, com os botões de ordem e de tirar (`edit`) e as barras
- * que abrem o pull; sem eles (imagem do Discord), só leitura, com as listas e a dica inteiras.
+ * que abrem o pull. No modo parado (compartilhar a página), sem botões, com as listas abertas só se o
+ * usuário abriu na tela.
  */
 export function MetricCard({
   m,
@@ -231,8 +239,14 @@ export function MetricCard({
   edit?: MetricEdit;
   onSelectPull?: (id: number) => void;
 }) {
-  const full = !edit;
+  const still = useStill();
+  if (still) {
+    edit = undefined;
+    onSelectPull = undefined;
+  }
   const t = useMessages(bossMetricsMsg);
+  // o "+N" aberto fica salvo por boss e métrica
+  const openKey = `${m.perPull[0]?.pull.encounterId ?? 0}.${m.key}`;
   const peak = Math.max(1, ...m.perPull.map((x) => x.failures));
   const stack = m.kind === 'stack_limit';
   const yd = m.unit === 'yd';
@@ -291,12 +305,12 @@ export function MetricCard({
       </div>
 
       {/* nas falhas do raid a lista é de quem foi atingido; em failure_event, de quem causou */}
-      {dmg && m.players.length > 0 && <PeopleList title={t.dmgWho} people={m.players} damageDone tone="good" full={full} />}
+      {dmg && m.players.length > 0 && <PeopleList title={t.dmgWho} people={m.players} openKey={`${openKey}.who`} damageDone tone="good" />}
       {!dmg && m.players.length > 0 && (
-        <PeopleList title={noDef ? t.whoNoDefensive : yd ? t.whoYards : m.collective && m.kind !== 'failure_event' ? t.hit : t.who} people={m.players} stack={stack} yards={yd} damage={m.damage != null} tone="bad" full={full} />
+        <PeopleList title={noDef ? t.whoNoDefensive : yd ? t.whoYards : m.collective && m.kind !== 'failure_event' ? t.hit : t.who} people={m.players} openKey={`${openKey}.who`} stack={stack} yards={yd} damage={m.damage != null} noDef={noDef} tone="bad" />
       )}
-      {m.helpers.length > 0 && <PeopleList title={noDef ? t.helpersNoDefensive : t.helpers} people={m.helpers} tone="good" full={full} />}
-      {tr(m.tip) && <p className="muted small metric-tip">{full ? tr(m.tip) : <Clamp>{tr(m.tip)}</Clamp>}</p>}
+      {m.helpers.length > 0 && <PeopleList title={noDef ? t.helpersNoDefensive : t.helpers} people={m.helpers} openKey={`${openKey}.helpers`} noDef={noDef} tone="good" />}
+      {tr(m.tip) && <p className="muted small metric-tip">{still ? tr(m.tip) : <Clamp>{tr(m.tip)}</Clamp>}</p>}
     </article>
   );
 }
@@ -338,25 +352,36 @@ export function MetricPeople<P extends Pick<MetricPlayer, 'guid' | 'name' | 'cla
   people,
   value,
   note,
+  spell,
   yards = false,
   damage = false,
   tone,
   full = false,
   still = false,
+  openKey,
 }: {
   title: string;
   people: P[];
   value: (p: P) => string;
   note: (p: P) => string;
+  /** a linha por extenso (tooltip e leitor de tela), quando `note` é curto como "14/14" */
+  spell?: (p: P) => string;
   yards?: boolean;
   damage?: boolean;
   tone: 'bad' | 'good';
   full?: boolean;
   /** sem botão (o cartão de compartilhar): os primeiros e "+N" */
   still?: boolean;
+  /** guarda o "+N" aberto (`summary.people.<boss>.<openKey>`), para a imagem da página abrir igual */
+  openKey?: string;
 }) {
   const t = useMessages(bossMetricsMsg);
-  const [open, setAll] = useState(false);
+  const [local, setLocal] = useState(false);
+  const [saved, toggleSaved] = useCollapsed(`summary.people.${openKey ?? ''}`, false, true);
+  const open = openKey ? saved : local;
+  const setAll = (v: boolean) => (openKey ? v !== saved && toggleSaved() : setLocal(v));
+  const stillMode = useStill();
+  still = still || stillMode;
   const all = open || full;
   const shown = all ? people : people.slice(0, TOP);
   return (
@@ -364,10 +389,11 @@ export function MetricPeople<P extends Pick<MetricPlayer, 'guid' | 'name' | 'cla
       <span className="tile-label">{title}</span>
       <ul className="plain">
         {shown.map((p) => (
-          <li key={p.guid}>
+          <li key={p.guid} title={spell?.(p)}>
             <PlayerName name={p.name} guid={p.guid} cls={p.class} />
             <strong className={`tabular ${tone}`}>{value(p)}</strong>
-            <span className="muted small">{note(p)}</span>
+            <span className="muted small tabular" aria-hidden={spell ? true : undefined}>{note(p)}</span>
+            {spell && <span className="sr-only">{spell(p)}</span>}
             {damage && <span className="muted small tabular">{t.playerDamage(num(p.damage ?? 0))}</span>}
             {p.items && p.items.length > 0 && <UnusedItems player={p} />}
           </li>
@@ -383,18 +409,34 @@ export function MetricPeople<P extends Pick<MetricPlayer, 'guid' | 'name' | 'cla
   );
 }
 
-function PeopleList({ title, people, stack = false, yards = false, damage = false, damageDone = false, tone, full = false }: { title: string; people: MetricPlayer[]; stack?: boolean; yards?: boolean; damage?: boolean; damageDone?: boolean; tone: 'bad' | 'good'; full?: boolean }) {
+function PeopleList({ title, people, openKey, stack = false, yards = false, damage = false, damageDone = false, noDef = false, tone }: { title: string; people: MetricPlayer[]; openKey: string; stack?: boolean; yards?: boolean; damage?: boolean; damageDone?: boolean; noDef?: boolean; tone: 'bad' | 'good' }) {
   const t = useMessages(bossMetricsMsg);
+  // "81× · 14/14": a base é quantos pulls da métrica a pessoa jogou (jardas ficam como antes)
+  const base = (p: MetricPlayer) => p.played ?? p.pulls;
   return (
     <MetricPeople
       title={title}
       people={people}
       tone={tone}
-      full={full}
+      openKey={openKey}
       yards={yards}
       damage={damage}
-      value={(p) => (damageDone ? num(p.count) : yards ? t.yards(p.count) : stack ? t.inPulls(p.count) : t.times(p.count))}
-      note={(p) => (damageDone ? t.dmgInPulls(p.pulls) : yards ? t.ghosts(p.max, p.count) : stack ? t.maxStacks(p.max) : t.inPulls(p.pulls))}
+      value={(p) => (damageDone ? num(p.count) : yards ? t.yards(p.count) : stack ? t.ofPlayed(p.count, base(p)) : t.times(p.count))}
+      note={(p) => (yards ? t.ghosts(p.max, p.count) : stack ? t.maxStacks(p.max) : t.ofPlayed(p.pulls, base(p)))}
+      spell={
+        yards
+          ? undefined
+          : (p) =>
+              damageDone
+                ? t.damageIn(p.pulls, base(p))
+                : stack
+                  ? t.stackIn(p.count, base(p), p.max)
+                  : noDef
+                    ? t.deathsIn(p.count, p.pulls, base(p))
+                    : tone === 'good'
+                      ? t.helpedIn(p.count, p.pulls, base(p))
+                      : t.hitsIn(p.count, p.pulls, base(p))
+      }
     />
   );
 }
