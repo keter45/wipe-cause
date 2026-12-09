@@ -18,6 +18,7 @@ import { startupMsg } from '../misc.i18n';
 import { WcrCloudForm } from './WcrCloudForm';
 import { ShareForm } from './ShareForm';
 import { GuildForm } from './GuildForm';
+import { defaultGuild, ensureSession, guildStatus } from '../../lib/guild';
 import { guildMsg } from '../../lib/guild.i18n';
 import { shareFormMsg } from './ShareForm.i18n';
 import { LOCALES, messagesOf, setLocale, systemLocale, useLocaleChoice, useMessages, type LocaleChoice } from '../../i18n';
@@ -102,6 +103,22 @@ export function SettingsView({ focus, report, appVersion, updateState, onCheckUp
   const ts = useMessages(shareFormMsg);
   const tg = useMessages(guildMsg);
   const [guildNights, setGuildNights] = useState<number | null>(null);
+  // status do cartão Guilda sem precisar abrir: quantas noites a guilda tem no site
+  const wclUser = status?.wcl?.user?.name ?? null;
+  useEffect(() => {
+    if (!wclUser || !hasBackend) return;
+    let live = true;
+    ensureSession()
+      .then((s) => {
+        const g = defaultGuild(s);
+        return g ? guildStatus(g.id) : null;
+      })
+      .then((st) => live && st && setGuildNights(st.nights.length))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [wclUser]);
   const [sharing, setSharing] = useState(false);
   // recursos experimentais: escondidos até destravar (7 toques na versão, em Sobre)
   const [experimental, setExperimental] = useState(false);
@@ -223,7 +240,7 @@ export function SettingsView({ focus, report, appVersion, updateState, onCheckUp
             tg.settingsTitle,
             tg.settingsDesc,
             guildNights ? 'ok' : 'off',
-            guildNights ? tg.settingsCount(guildNights) : tg.settingsOff,
+            !status?.wcl?.user ? tg.settingsNeedsWcl : guildNights ? tg.settingsCount(guildNights) : tg.settingsOff,
             hasBackend ? <GuildForm loggedIn={!!status?.wcl?.user} onCount={setGuildNights} /> : <OnlyInApp />,
           )}
           {card(

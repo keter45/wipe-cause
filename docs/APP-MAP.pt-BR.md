@@ -440,7 +440,7 @@ A tela tem quatro grupos: **Geral** (linhas com o controle à direita, que vale 
 | Ao vivo quando o WoW abrir (Geral) | Interruptor: abertura na bandeja e início do acompanhamento | Fluxo desktop automático |
 | Corte de mortes | Preferência para novas análises | Limites estatísticos de cada wipe |
 | Warcraft Logs | Login; conectado, a chave para ligar o ao vivo sozinho quando a guilda começa a raid (ligada por padrão). O cliente próprio da API fica em “Avançado”, ou é a única opção num build sem o login embutido | Noites remotas, complemento local/WCL, parses, tops e ao vivo da guilda |
-| Guilda | Link da guilda (copiar, abrir, **Gerar link novo** só para oficiais e GM), **Publicar sozinho no ao vivo** (só no desktop), as noites publicadas com o uso da guilda e **Noites do seu histórico** | Análises da guilda (3.25) |
+| Guilda | O status (noites publicadas, ou "Precisa do Warcraft Logs") vem sem abrir o cartão. Em blocos separados: link da guilda (copiar, abrir, **Gerar link novo** só para oficiais e GM), **Publicar sozinho no ao vivo** (interruptor que vale na hora, só no desktop), as noites publicadas com o uso da guilda e **Noites do seu histórico** | Análises da guilda (3.25) |
 | Vídeos do Warcraft Recorder | Pasta de vídeos e conta/nuvem da guilda, no desktop | POVs e atalhos temporais |
 | Discord | Webhook (com Salvar e teste) e os envios automáticos em interruptores que valem na hora (cada wipe, clipe, cada kill, resumo da noite) | Compartilhar no canal e autoenvio ao vivo |
 | IA | Provedor, URL, modelo, chave e teste | Dossiê e perguntas |

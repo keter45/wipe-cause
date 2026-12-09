@@ -264,7 +264,7 @@ Everything the app needs lives in **Settings** (bottom of the sidebar):
 
 - **General:** language, live when WoW opens (the app opens in the tray, already following the raid) and the default death cutoff for new logs. Each row has its control on the right and applies right away.
 - **WoW logs:** the WoW logs folder and the in-game combat log (`/combatlog` + Advanced Combat Logging — the app warns you if the open log was recorded without it).
-- **Integrations** (optional): Warcraft Logs, Discord, Warcraft Recorder videos and the "Ask the AI" provider, two per row.
+- **Integrations** (optional): Warcraft Logs, Guild (the nights on the guild's site; needs Warcraft Logs), Discord, Warcraft Recorder videos and the "Ask the AI" provider, two per row.
 - **About:** version, updates and the boss rules folder (`.yaml` files there replace the built-in rules).
 
 Each card shows its status next to the name (✓ ready, ! missing, ○ off) and a button that says what it does (**Set up**, **Edit**, **How to**); an open card takes the whole row. Switches, like Discord's automatic posts, apply right away; text fields, like the webhook, have a save button.
