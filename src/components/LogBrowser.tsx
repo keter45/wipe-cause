@@ -393,6 +393,7 @@ function WebOpenFile({ onOpen, onChooseFolder }: { onOpen: () => void; onChooseF
         <FileText size={16} strokeWidth={2} aria-hidden /> {t.webOpenButton}
       </button>
       <p className="muted small">{t.webDrop}</p>
+      <p className="muted small">{t.webFolderUnsupported}</p>
     </div>
   );
 }
