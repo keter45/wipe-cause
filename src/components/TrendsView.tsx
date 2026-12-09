@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { RotateCw } from 'lucide-react';
-import { historyTrends, type HistoryEntry } from '../lib/api';
+import { historyTrends, inWeb, type HistoryEntry } from '../lib/api';
+import { reanalyzeTargets } from '../lib/reanalyzeTargets';
 import { buildTrends, byGroup, trendBosses, type NightInput } from '../lib/trends';
 import { bossKey } from '../lib/night';
 import { withErrorBoundary } from './ErrorBoundary';
@@ -18,10 +19,10 @@ import { evolutionPosts } from '../lib/sharePosts';
 interface TrendsViewProps {
   /** noites salvas: o "Reanalisar as noites deste boss" usa o logPath de cada uma */
   history?: HistoryEntry[];
-  /** roda o lote do "Analisar todos" (só no app) */
+  /** roda o lote do "Analisar todos" (no app e no site) */
   onReanalyzeAll?: (paths: string[]) => Promise<void>;
   busy?: boolean;
-  /** false no navegador, onde os logs locais não ficam disponíveis para reanalisar */
+  /** false no link de visualização, que não analisa nada */
   canReanalyzeAll?: boolean;
 }
 
@@ -55,8 +56,8 @@ function TrendsViewInner({ history = [], onReanalyzeAll, busy = false, canReanal
   const busiest = [...bosses].sort((a, b) => b.pulls - a.pulls);
   const selected = boss ?? busiest.find((b) => b.nights >= 2)?.key ?? busiest[0]?.key ?? null;
   const bossName = bosses.find((b) => b.key === selected)?.name ?? selected ?? '';
-  // logs locais que sumiram do disco ficam de fora (a mesma regra dos outros botões de reanalisar);
-  // só entram as noites salvas que têm pulls do boss + dificuldade selecionados
+  // reports do WCL e logs que ainda dá para ler (no site, só os abertos na página); o resto fica de fora.
+  // Só entram as noites salvas que têm pulls do boss + dificuldade selecionados
   const reanalyze = useMemo(() => {
     const ids = new Set<string>();
     if (selected && nights) {
@@ -64,15 +65,9 @@ function TrendsViewInner({ history = [], onReanalyzeAll, busy = false, canReanal
         if (n.pulls.some((p) => bossKey(p) === selected)) ids.add(n.id);
       }
     }
-    const paths: string[] = [];
-    let skipped = 0;
-    for (const e of history) {
-      if (!ids.has(e.id)) continue;
-      if (e.logExists) paths.push(e.logPath);
-      else skipped++;
-    }
-    return { paths, skipped };
+    return reanalyzeTargets(history, ids);
   }, [history, nights, selected]);
+  const noneReadable = reanalyze.paths.length === 0;
   // uma linha por dificuldade (Mythic, Heroic...), cada uma na ordem da raide
   const rows = useMemo(() => {
     const out: { id: number; name: string; bosses: typeof bosses }[] = [];
@@ -91,12 +86,12 @@ function TrendsViewInner({ history = [], onReanalyzeAll, busy = false, canReanal
         <h2>{t.title}</h2>
         <span className="muted small">{t.subtitle}</span>
         <span className="topbar-spacer" />
-        {canReanalyzeAll && onReanalyzeAll && (
+        {canReanalyzeAll && onReanalyzeAll && (!noneReadable || reanalyze.skipped > 0) && (
           <button
             className="btn sm"
-            disabled={busy || reanalyze.paths.length === 0}
+            disabled={busy || noneReadable}
             onClick={() => setConfirming(true)}
-            title={t.reanalyzeBossTitle(bossName)}
+            title={noneReadable ? t.reanalyzeBossNone(reanalyze.skipped, inWeb) : t.reanalyzeBossTitle(bossName)}
           >
             <RotateCw size={14} strokeWidth={1.5} aria-hidden /> {t.reanalyzeBoss}
           </button>
@@ -111,7 +106,7 @@ function TrendsViewInner({ history = [], onReanalyzeAll, busy = false, canReanal
 
       {confirming && (
         <div className="night-confirm trends-reanalyze-confirm">
-          <p className="small">{t.reanalyzeBossConfirm(bossName, reanalyze.paths.length, reanalyze.skipped)}</p>
+          <p className="small">{t.reanalyzeBossConfirm(bossName, reanalyze.paths.length, reanalyze.skipped, inWeb)}</p>
           <div className="night-actions">
             <button className="btn primary sm" disabled={busy} onClick={reanalyzeAll}>
               <RotateCw size={14} strokeWidth={1.5} aria-hidden /> {t.reanalyzeAllConfirm}
