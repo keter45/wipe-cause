@@ -41,6 +41,12 @@ export const KEYS = {
   demoTuning: `${P}demo-tuning:`,
   wowhead: `${P}wowhead:`,
   viewerKey: `${P}viewer-key`,
+  /** sessão do site das análises da guilda (guild.ts) */
+  guildSession: `${P}guild-session`,
+  /** '0' = o ao vivo não publica sozinho para a guilda */
+  guildAutoLive: `${P}guild-auto-live`,
+  /** chave do link da guilda (`#k=`), guardada na aba */
+  guildKey: `${P}guild-key`,
 } as const;
 
 /** Prefixos que vão para o link de visualização (as escolhas de tela de quem compartilha). */

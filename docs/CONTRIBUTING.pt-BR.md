@@ -45,7 +45,7 @@ Subcomandos do `wipe-cli` (os scripts usam o build de release, `cargo build --re
 - `probe <medida> <log | pasta do WCL>[,...] --encounter <id> [--difficulty 16] [--json]`: as medidas do boss (`ids`, `units`, `falloff`, `pulse-radius`, `ahead`, `cone`, `wave-dir`, `pool`; opções de cada uma no topo de `crates/wipe-core/src/bin/wipe-cli.rs`).
 - `fight <arquivo> --pull <id>`: o replay completo de um pull.
 
-Versão web (o mesmo núcleo em WebAssembly, publicado no GitHub Pages):
+Versão web (o mesmo núcleo em WebAssembly, publicado no GitHub Pages ou, com a variável `CLOUDFLARE_PAGES_PROJECT`, no Cloudflare Pages):
 
 ```bash
 rustup target add wasm32-unknown-unknown
@@ -55,6 +55,18 @@ npm run dev:web
 ```
 
 O `npm run wasm` compila o `crates/wipe-wasm` em `src/web/pkg`; o `npm run build:web` gera o site.
+
+#### Site no Cloudflare (análises da guilda)
+
+As análises publicadas para a guilda ([design](designs/guild-share.md)) precisam do site no Cloudflare Pages, com a API em `functions/`. Na primeira vez, numa conta grátis do Cloudflare:
+
+1. `npx wrangler login`, `npx wrangler d1 create wipe-cause` (o id vai no `database_id` do [wrangler.toml](../wrangler.toml)) e `npx wrangler r2 bucket create wipe-cause` (o R2 pede cartão cadastrado; sem ele, use um KV com o binding `FILES_KV`, como explica o `wrangler.toml`).
+2. `npx wrangler d1 execute wipe-cause --remote --file functions/schema.sql`.
+3. `npx wrangler pages project create wipe-cause --production-branch main` e o segredo da sessão: `npx wrangler pages secret put SESSION_SECRET --project-name wipe-cause` (um texto aleatório longo; trocar desloga todos e muda os links das guildas).
+4. No Warcraft Logs, no cliente do login do site, acrescente o redirect `https://wipe-cause.pages.dev/oauth.html`.
+5. No GitHub, os segredos `CLOUDFLARE_API_TOKEN` (permissão Cloudflare Pages: Edit) e `CLOUDFLARE_ACCOUNT_ID`, e a variável `CLOUDFLARE_PAGES_PROJECT=wipe-cause`. A partir daí o workflow do site publica no Cloudflare, e o GitHub Pages vira um redirecionamento que guarda o caminho, a busca e o hash (`scripts/pages-redirect.mjs`).
+
+Para testar no PC: `npx wrangler d1 execute wipe-cause --local --file functions/schema.sql`, o site com `WEB_BASE=/` e `npx wrangler pages dev dist-web --binding SESSION_SECRET=teste` (porta 8788). O `WCL_API` troca a API do WCL que a sessão consulta, e o `GUILD_QUOTA_BYTES` o limite de cada guilda (padrão 1 GB). No app em debug, `WIPE_GUILD_SITE` troca o site das guildas; no site em desenvolvimento, `VITE_GUILD_SITE`.
 
 Para testar o ao vivo sem estar em raid: `node scripts/simulate-live.mjs <log antigo> <pasta Logs> [pulls=3] [segundos por pull=8]` escreve alguns pulls de um log real, aos poucos, num `WoWCombatLog` novo.
 

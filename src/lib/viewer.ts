@@ -7,7 +7,7 @@
 
 import { messagesOf } from '../i18n';
 import { viewerMsg } from './viewer.i18n';
-import { viewerGist } from './backend';
+import { viewerGist, viewerGuild } from './backend';
 import { applySharedPrefs } from './sharedPrefs';
 import { KEYS } from './storage';
 
@@ -101,6 +101,8 @@ export async function refreshSharedPrefs(): Promise<boolean> {
 }
 
 export async function viewerInvoke<T>(cmd: string, args: Record<string, unknown>): Promise<T> {
+  // noites da guilda: o mesmo modo, outra origem (as escolhas de tela também vêm do site)
+  if (import.meta.env.VITE_TARGET === 'web' && viewerGuild) return import('./guildView').then((m) => m.guildViewInvoke<T>(cmd, args));
   const answer = local[cmd];
   if (answer) return answer() as T;
   const { base, key } = await resolveTarget();

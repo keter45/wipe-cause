@@ -22,7 +22,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost https://nether.wowhead.com https://wow.zamimg.com https://assets.rpglogs.com data:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://wow.zamimg.com https://assets.rpglogs.com; media-src 'self' asset: http://asset.localhost https:",
+      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost https://wipe-cause.pages.dev https://nether.wowhead.com https://wow.zamimg.com https://assets.rpglogs.com data:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://wow.zamimg.com https://assets.rpglogs.com; media-src 'self' asset: http://asset.localhost https:",
       "assetProtocol": {
         "enable": true,
         "scope": []

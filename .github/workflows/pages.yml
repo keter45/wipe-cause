@@ -1,7 +1,11 @@
-name: Site (GitHub Pages)
+name: Site (GitHub Pages / Cloudflare Pages)
 
-# Versão web: o mesmo app, com o núcleo em WASM rodando no navegador de quem usa. Sem servidor:
-# o GitHub Pages só serve os arquivos estáticos de dist-web.
+# Versão web: o mesmo app, com o núcleo em WASM rodando no navegador de quem usa.
+#
+# Com a variável do repositório CLOUDFLARE_PAGES_PROJECT (e os segredos CLOUDFLARE_API_TOKEN e
+# CLOUDFLARE_ACCOUNT_ID), o site e a API das análises da guilda (functions/) vão para o Cloudflare
+# Pages, e o GitHub Pages vira só um redirecionamento para lá (docs/designs/guild-share.md). Sem a
+# variável, tudo continua como antes: o GitHub Pages serve os arquivos estáticos de dist-web.
 
 on:
   push:
@@ -37,6 +41,19 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build:web
+        env:
+          # no Cloudflare o site fica na raiz do endereço
+          WEB_BASE: ${{ vars.CLOUDFLARE_PAGES_PROJECT && '/' || '/wipe-cause/' }}
+      - name: Publicar no Cloudflare Pages (site e API)
+        if: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist-web --project-name=${{ vars.CLOUDFLARE_PAGES_PROJECT }} --branch=main
+      - name: GitHub Pages vira redirecionamento
+        if: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
+        run: rm -rf dist-web && node scripts/pages-redirect.mjs dist-web "https://${{ vars.CLOUDFLARE_PAGES_PROJECT }}.pages.dev"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist-web

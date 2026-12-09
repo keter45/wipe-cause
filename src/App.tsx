@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { publishLive } from './lib/guildLive';
 import { ChevronRight, Crosshair, Settings } from 'lucide-react';
 import type { LogReport, Pull } from './types';
 import { analyzeLog, historyDelete, historyDeleteUnpinned, historyList, historyLoad, historySetPinned, discordGetConfig, hasBackend, parseWclCode, pickLogFile, rememberFile, sameLog, sourceName, setBackendLocale, type HistoryEntry, inDesktop, inWeb, rememberDroppedFile, WCL_SOURCE, canEdit, readOnly } from './lib/api';
 import { viewerMsg } from './lib/viewer.i18n';
+import { guildMsg } from './lib/guild.i18n';
+import { viewerGuild } from './lib/backend';
 import { ViewerHome } from './components/viewer/ViewerHome';
 import { BossSummary, NightOverview } from './components/NightSummary';
 import { LogBrowser } from './components/LogBrowser';
@@ -44,6 +47,8 @@ type Page = 'home' | 'analysis' | 'browse' | 'trends' | 'tier' | 'settings';
 
 /** Link de visualização com `#tier` (a mensagem do Resumo do tier no Discord): abre direto no Tier. */
 const viewerStartsOnTier = () => typeof window !== 'undefined' && window.location.hash === '#tier';
+/** `?settings=guild`: abre direto numa seção das Configurações (vem do link da guilda trocado). */
+const settingsLink = () => (typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('settings') : null);
 
 type Status = { kind: 'idle' } | { kind: 'loading'; progress: number; path: string; batch?: { i: number; n: number } } | { kind: 'error'; message: string };
 
@@ -68,8 +73,11 @@ export default function App() {
   const [summary, setSummary] = useState<string | null>(NIGHT);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   // sem relatório aberto, 'analysis' mostra a lista de logs (tela inicial)
-  const [page, setPage] = useState<Page>(() => (readOnly ? (viewerStartsOnTier() ? 'tier' : 'home') : demoTrends ? 'trends' : demoSettings ? 'settings' : 'analysis'));
-  const [settingsFocus, setSettingsFocus] = useState<{ section: SettingsSection; n: number } | null>(null);
+  const [page, setPage] = useState<Page>(() => (readOnly ? (viewerStartsOnTier() ? 'tier' : 'home') : demoTrends ? 'trends' : demoSettings || settingsLink() ? 'settings' : 'analysis'));
+  const [settingsFocus, setSettingsFocus] = useState<{ section: SettingsSection; n: number } | null>(() =>
+    // "Entrar com Warcraft Logs" nas noites da guilda: abre Configurações → Guilda
+    !readOnly && settingsLink() === 'guild' ? { section: 'guild', n: 1 } : null,
+  );
   const setup = useSetupStatus();
   const openSettings = (section?: SettingsSection) => {
     setPage('settings');
@@ -149,6 +157,8 @@ export default function App() {
     setLiveToast({ pull: newest, discord: null });
     trackNight(r.pulls);
     postToDiscord(freshRaid, r.pulls);
+    // o pull novo vai sozinho para o site da guilda (docs/designs/guild-live-publish.md)
+    void publishLive(r);
   }
 
   /** Envia os pulls novos para o Discord, conforme a configuração (wipes e/ou kills). */
@@ -699,11 +709,18 @@ function Intro() {
 /** Link de visualização sem noite aberta. */
 function ViewerEmpty({ hasHistory, down }: { hasHistory: boolean; down: string | null }) {
   const t = useMessages(viewerMsg);
+  const tg = useMessages(guildMsg);
   return (
     <div className="empty">
       <Crosshair size={40} strokeWidth={1.5} className="empty-mark" aria-hidden />
       <h1>Wipe Cause</h1>
-      <p className="muted small" role="status">{down ?? (hasHistory ? t.pickNight : t.empty)}</p>
+      <p className="muted small" role="status">{down ?? (hasHistory ? t.pickNight : viewerGuild ? tg.noNights : t.empty)}</p>
+      {/* noites da guilda sem acesso (link trocado): quem é da guilda entra com o WCL no site normal */}
+      {viewerGuild && down && (
+        <a className="btn ghost sm" href={`${import.meta.env.BASE_URL}?settings=guild`}>
+          {tg.loginInstead}
+        </a>
+      )}
     </div>
   );
 }

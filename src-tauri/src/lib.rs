@@ -1,6 +1,7 @@
 mod ai;
 mod discord;
 mod extstats;
+mod guild;
 mod history;
 mod live;
 mod logs;
@@ -222,6 +223,7 @@ pub fn run() {
             share::share_status,
             share::share_new_link,
             share::share_prefs_set,
+            guild::guild_session,
             share_gist::share_github_get,
             share_gist::share_github_set,
             share::experimental_get,
