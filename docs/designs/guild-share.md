@@ -1,12 +1,13 @@
 # Análises da guilda no site (publicar uma vez, todo mundo vê)
 
 * **Author:** @keter45
-* **Status:** Proposed
+* **Status:** Approved
 * **Date:** 2026-12-09. Veio do pedido do desenvolvedor: "seria de suma importância se uma pessoa
   conseguisse fazer a análise e essa análise ficar disponível para as pessoas conseguirem acessar pela
   página", mostrando "somente para as pessoas da guilda", sem banco de dados e, se for o caso, saindo
   do GitHub Pages para o Cloudflare, sem que o fluxo seja "um impeditivo para o usuário casual, que só
-  quer entrar no site, ver as informações e fechar".
+  quer entrar no site, ver as informações e fechar". Aprovado em 2026-12-09 ("Approve, implement"),
+  com as propostas das Open Questions; a 2 foi resolvida pelo `Guild.currentUserRank` do WCL.
 
 Convenção: títulos do template em inglês; o resto, em português.
 
@@ -90,10 +91,10 @@ replay) e mais 3,5 MB da versão da Evolução.
    dá 1 GB (cerca de 120 noites grandes) e 1.000 gravações por dia (uma noite de 29 pulls são 31
    gravações). Proposta: R2, se o desenvolvedor aceitar cadastrar o cartão; senão, KV com um limite
    por guilda. A interface de armazenamento fica atrás de uma função só, para trocar depois.
-2. **Quem administra a guilda** (troca o link, apaga a noite dos outros). Proposta: quem tem um
-   personagem na guilda com `guildRank` 0 ou 1 no Warcraft Logs (GM e oficiais). Falta conferir se o
-   `currentUser.characters` devolve o rank com o escopo `view-user-profile`. Se não devolver: quem
-   publicou primeiro na guilda é o administrador e pode indicar outros.
+2. **Quem administra a guilda** (troca o link, apaga a noite dos outros). Resolvida em 2026-12-09:
+   o WCL tem `Guild.currentUserRank` (escopo `view-user-profile`, o mesmo do login de hoje), com os
+   valores `NonMember`, `Applicant`, `Recruit`, `Member`, `Officer` e `GuildMaster`. Membro é
+   `Recruit` ou acima; administrador é `Officer` ou `GuildMaster`.
 3. **Limite por guilda e o que acontece quando enche.** Proposta: 1 GB por guilda; ao passar, a
    publicação avisa e pede para apagar noites antigas. Nada é apagado sozinho.
 4. **Endereço.** `wipe-cause.pages.dev` (grátis) ou um domínio próprio (pago). Proposta:
@@ -185,12 +186,11 @@ g/<guildId>/prefs.json                     escolhas da tela de quem publicou (SH
 Os arquivos sobem já em gzip e saem com `Content-Encoding: gzip`, sem a Function abrir o JSON. Isso
 mantém cada requisição bem abaixo dos 10 ms de CPU.
 
-**D1, três tabelas:**
+**D1, duas tabelas:**
 
 - `nights`: guild_id, night_id, a entrada do histórico (`HistoryEntry` em JSON), quem publicou
   (id e nome do WCL), data, tamanho e a lista de pulls com replay.
 - `guilds`: id, nome, realm, região, o hash da chave do link e a data da chave.
-- `admins`: guild_id e user_id, só se a Open Question 2 cair no plano B.
 
 O `nightId` é o mesmo id estável do histórico (`entryId`, FNV-1a do caminho do log), então
 republicar substitui. Duas pessoas que publicam a mesma noite, cada uma com o seu log, geram duas
@@ -200,7 +200,7 @@ entradas: a lista mostra as duas, com quem publicou. Juntar as duas fica para de
 
 | Rota | Quem pode | O que faz |
 | :--- | :--- | :--- |
-| `POST /api/session` | quem tem o token do WCL | Chama `currentUser { id name guilds characters }` no WCL com o token (hoje o app e o site pedem só `id name guilds`; `characters` e o `guildRank` são pedidos novos, Open Question 2), devolve uma sessão assinada (HMAC, 24 h) com o id do usuário, as guildas e o rank. O token do WCL não fica guardado. |
+| `POST /api/session` | quem tem o token do WCL | Chama `currentUser { id name guilds { id name server currentUserRank } }` no WCL com o token (o `currentUserRank` é pedido novo; hoje o app e o site pedem só `id name guilds`), devolve uma sessão assinada (HMAC, 24 h) com o id do usuário, as guildas e o rank. O token do WCL não fica guardado. |
 | `POST /api/invoke` | chave da guilda (`x-wipe-guild-key`) ou sessão de membro | O mesmo contrato do link de visualização, para os comandos de leitura: `history_list`, `history_load`, `fight_replay`, `share_prefs_get` |
 | `PUT /api/g/<guild>/n/<night>/...` | sessão de membro da guilda | Grava um arquivo da noite; `POST .../commit` grava a linha no D1 por último, para uma noite pela metade nunca aparecer |
 | `DELETE /api/g/<guild>/n/<night>` | quem publicou ou administrador | Apaga a noite |
