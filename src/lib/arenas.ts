@@ -1,5 +1,6 @@
 // Arena de cada boss no replay: a imagem de fundo (raidplan.io) alinhada com o combat log e o chão
-// andável (data/arenas.json, calibrado por scripts/arena-fit.mjs).
+// andável (data/arenas.json, calibrado por scripts/arena-fit.mjs). A imagem fica no projeto
+// (public/arenas/<encounter>.webp) e vem da mesma origem do app e do site: o clipe pode desenhá-la no canvas.
 //
 // O replay desenha com o norte para cima, como o mapa do jogo, o raidplan e o Warcraft Logs: no
 // log, X aponta para o norte e Y para o oeste, então a posição no mapa é (-Y, X). A imagem do raidplan
@@ -17,7 +18,10 @@ interface ArenaMarkFile {
 }
 
 interface ArenaFile {
+  /** caminho em public/ (arenas/<encounter>.webp) */
   image: string;
+  /** URL do raidplan de onde a imagem veio (crédito; npm run arenas:images baixa de novo) */
+  source?: string;
   /** giro da imagem na tela, em graus (0 = norte para cima na imagem) */
   rotation?: number;
   marks?: ArenaMarkFile[];
@@ -31,6 +35,7 @@ interface ArenaFile {
 
 /** Arena em coordenadas do mapa (jardas, norte para cima). */
 export interface ArenaMap {
+  /** endereço da imagem no app ou no site (mesma origem) */
   image: string;
   /** onde fica o pixel (0, 0) da imagem (canto de cima à esquerda dela) e o tamanho dela (jardas) */
   x0: number;
@@ -65,7 +70,7 @@ export function arenaFor(encounterId: number): ArenaMap | undefined {
   const [U, V] = [-a.anchorPx[0] / s, -a.anchorPx[1] / s];
   const [x0, y0] = [mx + c * U - sn * V, my - sn * U - c * V];
   return {
-    image: a.image,
+    image: import.meta.env.BASE_URL + a.image,
     x0,
     y0,
     rotate,

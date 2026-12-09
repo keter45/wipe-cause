@@ -9,10 +9,8 @@
 import { createElement } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import { invoke } from './backend';
 import type { Death, Pull, ReplayRef } from '../types';
-import { inDesktop } from './api';
-import { decodeReplay, deathReplayExtras, type ReplayData, type ReplayHit } from './replay';
+import { decodeReplay, deathReplayExtras, type ReplayHit } from './replay';
 import { cascadeThreshold, deathsUntilCascade, wipeCause } from './verdict';
 import { clipBounds } from './clipFraming';
 import { fightView } from './fight';
@@ -162,18 +160,6 @@ export interface ClipOptions {
   onProgress?: (fraction: number) => void;
 }
 
-/** Arena: a imagem do raidplan vem pelo app (sem CORS, ela estragaria o canvas); no navegador, sem ela. */
-async function withArenaImage(data: ReplayData): Promise<ReplayData> {
-  if (!data.map) return data;
-  if (!inDesktop) return { ...data, map: { ...data.map, image: '' } };
-  try {
-    const image = await invoke<string>('fetch_image', { url: data.map.image });
-    return { ...data, map: { ...data.map, image } };
-  } catch {
-    return { ...data, map: { ...data.map, image: '' } };
-  }
-}
-
 /** O pull com o replay completo (relido no log), ou o próprio se não der. */
 async function fullOrSelf(pull: Pull): Promise<Pull> {
   if (!canLoadFull(pull)) return pull;
@@ -230,7 +216,8 @@ export async function replayClip(pull: Pull, list: ClipMoment | ClipMoment[], op
   const msg = messagesOf(clipLibMsg);
   // o mesmo mapa da aba Replay: o pull relido, com mortes, áreas, orbs, defensivos e debuffs na cabeça
   const src = await fullOrSelf(pull);
-  const data = await withArenaImage(decodeReplay(src));
+  // a arena (public/arenas/) é da mesma origem: o svgImage a embute como os ícones, sem sujar o canvas
+  const data = decodeReplay(src);
   const fv = fightView(src);
   const overlays = fv ? fightOverlays(src, fv, data) : null;
   const badge = fv ? headBadge(fv, prefs.hiddenHead(pull.encounterId)) : undefined;
@@ -579,7 +566,7 @@ const SVG_PROPS = [
   'display',
 ];
 
-/** Imagem (ícone do Wowhead) embutida como data URL, uma vez por endereço. */
+/** Imagem (ícone do Wowhead, arena do boss) embutida como data URL, uma vez por endereço. */
 function embed(url: string, cache: Map<string, Promise<string>>): Promise<string> {
   if (url.startsWith('data:')) return Promise.resolve(url);
   let p = cache.get(url);

@@ -278,6 +278,10 @@ function summarizeUnits(list) {
     add(s, 'REVISAR', `sem arena em data/arenas.json: ache a imagem no raidplan.io (editor do boss, recurso cdn.raidplan.io/raid/.../map/...jpg), marque o chão em scripts/arena-fit.mjs e rode \`ARENA=${encounterId} node scripts/arena-fit.mjs --write\` (skill replay-build, seção Arena).`);
   } else {
     s.lines.push(`- **Arena:** ${arena.name}, encaixe ${arena.fit ?? '?'}${arena.anchored ? ' (ancorada)' : ''}`);
+    // a imagem fica no projeto (public/arenas/), não no raidplan na hora de usar
+    if (/^https?:/.test(arena.image) || !fs.existsSync(path.join(ROOT, 'public', arena.image))) {
+      add(s, 'REVISAR', `a imagem da arena não está em public/arenas/: rode \`npm run arenas:images -- ${encounterId}\` (baixa do \`source\` e acerta data/arenas.json).`);
+    }
     if (runs('arena') && logs.length) {
       for (const log of logs) {
         const r = run('node', ['scripts/arena-check.mjs', log, String(encounterId), '--difficulty', String(gameDiff), '--draw', path.join(dir, `arena-${path.basename(log, '.txt')}.svg`)], { capture: true });

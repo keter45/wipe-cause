@@ -1,9 +1,10 @@
 {
- "_comment": "Arena de cada boss para o replay: imagem de fundo do raidplan.io (carregada na hora, como os ícones do Wowhead; não fica no repositório), alinhada com as coordenadas do combat log, e o chão andável. Norte para cima: na imagem, direita = -Y (leste) e baixo = -X (sul) do log. pxPerYd e anchor (o pixel anchorPx da imagem original fica no ponto anchorAt [x, y] do log) vêm de scripts/arena-fit.mjs, que encaixa onde os players pisaram (wipe-cli positions) no chão da imagem; fit = nota do encaixe (0-1). floor/holes: contorno do chão em coordenadas do log.",
+ "_comment": "Arena de cada boss para o replay: imagem de fundo do raidplan.io (image = public/arenas/<encounter>.webp, gravada pelo arena-fit --write ou pelo npm run arenas:images a partir de source, a URL do raidplan; o crédito ao RaidPlan.io fica no replay, no clipe e no README), alinhada com as coordenadas do combat log, e o chão andável. Norte para cima: na imagem, direita = -Y (leste) e baixo = -X (sul) do log. pxPerYd e anchor (o pixel anchorPx da imagem original fica no ponto anchorAt [x, y] do log) vêm de scripts/arena-fit.mjs, que encaixa onde os players pisaram (wipe-cli positions) no chão da imagem; fit = nota do encaixe (0-1). floor/holes: contorno do chão em coordenadas do log.",
  "arenas": {
   "3420": {
    "name": "Sszorak",
-   "image": "https://cdn.raidplan.io/raid/wow.venomabyss/map/05.sszorak-ort-v122.jpg",
+   "image": "arenas/3420.webp",
+   "source": "https://cdn.raidplan.io/raid/wow.venomabyss/map/05.sszorak-ort-v122.jpg",
    "size": [2448, 1371],
    "pxPerYd": 12.0043,
    "anchorPx": [1220.8, 682.7],
@@ -24,7 +25,8 @@
   "3421": {
    "name": "The Twin Fangs",
    "offFloor": [257361, 257368, 270898, 264023],
-   "image": "https://cdn.raidplan.io/raid/wow.venomabyss/map/06.twinfangs-ort-v140.jpg",
+   "image": "arenas/3421.webp",
+   "source": "https://cdn.raidplan.io/raid/wow.venomabyss/map/06.twinfangs-ort-v140.jpg",
    "size": [2448, 1371],
    "pxPerYd": 9.8022,
    "anchorPx": [1226.1, 808.2],
@@ -51,7 +53,8 @@
   },
   "3429": {
    "name": "The Coiled Altar",
-   "image": "https://cdn.raidplan.io/raid/wow.venomabyss/map/07.bargained-ort-v108.jpg",
+   "image": "arenas/3429.webp",
+   "source": "https://cdn.raidplan.io/raid/wow.venomabyss/map/07.bargained-ort-v108.jpg",
    "size": [2448, 1371],
    "pxPerYd": 12.7976,
    "anchorPx": [1227, 683],
@@ -68,7 +71,8 @@
   },
   "3445": {
    "name": "Entombed Sentinels",
-   "image": "https://cdn.raidplan.io/raid/wow.venomabyss/map/02.sentinels-ort-v108.jpg",
+   "image": "arenas/3445.webp",
+   "source": "https://cdn.raidplan.io/raid/wow.venomabyss/map/02.sentinels-ort-v108.jpg",
    "size": [2123, 1188],
    "pxPerYd": 12.2078,
    "anchorPx": [1055.2, 574.6],
@@ -92,7 +96,8 @@
   },
   "3455": {
    "name": "Vashnik the Malignant",
-   "image": "https://cdn.raidplan.io/raid/wow.venomabyss/map/03.vashnik-ort-enter-v180.jpg",
+   "image": "arenas/3455.webp",
+   "source": "https://cdn.raidplan.io/raid/wow.venomabyss/map/03.vashnik-ort-enter-v180.jpg",
    "size": [2448, 1371],
    "rotation": -58.37,
    "anchored": true,
@@ -110,7 +115,8 @@
   },
   "3470": {
    "name": "Nek'zali the Soulcoiler",
-   "image": "https://cdn.raidplan.io/raid/wow.venomabyss/map/01.nakzali-ort-v105.jpg",
+   "image": "arenas/3470.webp",
+   "source": "https://cdn.raidplan.io/raid/wow.venomabyss/map/01.nakzali-ort-v105.jpg",
    "size": [2181, 1221],
    "pxPerYd": 13.0891,
    "anchorPx": [1094.1, 630.8],
@@ -189,7 +195,8 @@
   },
   "3492": {
    "name": "Ula'tek",
-   "image": "https://cdn.raidplan.io/raid/wow.venomabyss/map/08.ulatek-ort-full-v185.jpg",
+   "image": "arenas/3492.webp",
+   "source": "https://cdn.raidplan.io/raid/wow.venomabyss/map/08.ulatek-ort-full-v185.jpg",
    "size": [2448, 1371],
    "rotation": 0,
    "anchored": true,
@@ -206,7 +213,8 @@
   },
   "3497": {
    "name": "The Lost Explorers",
-   "image": "https://cdn.raidplan.io/raid/wow.venomabyss/map/04.lostexplorers-ort-v112.jpg",
+   "image": "arenas/3497.webp",
+   "source": "https://cdn.raidplan.io/raid/wow.venomabyss/map/04.lostexplorers-ort-v112.jpg",
    "size": [2448, 1371],
    "pxPerYd": 17.4163,
    "anchorPx": [1251.2, 685.4],
@@ -226,7 +234,8 @@
   },
   "3513": {
    "name": "Kith'ix",
-   "image": "https://cdn.raidplan.io/raid/wow.kithix/map/01.kithix-ort-v176.jpg",
+   "image": "arenas/3513.webp",
+   "source": "https://cdn.raidplan.io/raid/wow.kithix/map/01.kithix-ort-v176.jpg",
    "size": [2123, 1188],
    "pxPerYd": 17.3455,
    "anchorPx": [1077.4, 600.5],

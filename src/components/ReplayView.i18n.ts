@@ -21,6 +21,8 @@ export const replayMsg = defineMessages(
     clockMasc: (ms: number, moment: string): string => (ms < 0 ? `${secPt(-ms)} antes do ${moment}` : ms === 0 ? moment : `${secPt(ms)} depois`),
     fightTime: 'Tempo de luta',
     distance: (yd: string) => `${yd} jd`,
+    /** crédito da imagem da arena, no canto do mapa */
+    mapCredit: 'Mapa: RaidPlan.io',
     hp: (pct: number) => `${pct}% de vida`,
     showOthers: 'Mostrar os outros',
     aria: (who: string) => `Replay das posições: ${who}`,
@@ -119,6 +121,7 @@ export const replayMsg = defineMessages(
     clockMasc: (ms: number, moment: string): string => (ms < 0 ? `${secEn(-ms)} before the ${moment}` : ms === 0 ? moment : `${secEn(ms)} after`),
     fightTime: 'Fight time',
     distance: (yd: string) => `${yd} yd`,
+    mapCredit: 'Map: RaidPlan.io',
     hp: (pct: number) => `${pct}% health`,
     showOthers: 'Show the others',
     aria: (who: string) => `Position replay: ${who}`,

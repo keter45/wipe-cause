@@ -167,7 +167,7 @@ The texts come out as templates ("X wasted: use it before it expires"), in both 
 <details>
 <summary><b>Building a boss's replay</b></summary>
 
-[Project rule 6](#project-rules): the boss's abilities always show on the replay (frontals as cones, things on the ground, areas around whoever carries something or around a boss unit, lines, soaks, explosions, orbs, adds) on top of the boss's arena (raidplan.io image aligned with the log's coordinates, `data/arenas.json`).
+[Project rule 6](#project-rules): the boss's abilities always show on the replay (frontals as cones, things on the ground, areas around whoever carries something or around a boss unit, lines, soaks, explosions, orbs, adds) on top of the boss's arena (raidplan.io image aligned with the log's coordinates, `data/arenas.json`; the image lives in `public/arenas/<encounter>.webp`, written by `arena-fit --write` or `npm run arenas:images`).
 
 `npm run replay:check -- <WoWCombatLog.txt | report.json | samples/wcl-<code>[,...]> [--boss "<name>"] [--difficulty Mythic] [--shape-pulls N]` (without them, the boss and difficulty with the most pulls) crosses the log with the boss rule and the arena and writes `samples/replay/<date>-<boss>-<difficulty>.md` (and `.json`): each enemy ability that hit players, the rule it is in and what it draws; the boss's casts no rule knows (frontals and lines often start there); units that deal damage and are not on the map; missing arena or a poor fit; the drawn shape measured against the log in the N longest pulls (default 6), the rule's ids by role and damage that falls off with distance. Needs `wipe-cli` built in release.
 

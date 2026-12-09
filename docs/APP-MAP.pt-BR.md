@@ -293,7 +293,7 @@ Há três usos relacionados, com necessidades diferentes:
 
 A tela integra `ReplayView`, quadros da raid (que podem ser recolhidos para deixar o mapa livre), vida dos bosses, medidores de dano/cura (também recolhíveis), linha do tempo com fases/mortes/falhas e painel de eventos da unidade selecionada. Há controles de reprodução, velocidade, zoom e visibilidade de chão, áreas, auras na cabeça, nomes e marcas; no teclado, Espaço toca ou pausa e ← → andam no tempo (com Shift, um passo maior).
 
-As sobreposições usam regras e dados de posição: frontais, áreas, soaks, explosões, orbs, adds/fantasmas, defensivos de área e marcas do grupo, conforme o boss e a captura. A arena é alinhada aos dados por `arenas.ts` e `data/arenas.json`. O próprio app informa que o replay está em construção e pode ter inconsistências.
+As sobreposições usam regras e dados de posição: frontais, áreas, soaks, explosões, orbs, adds/fantasmas, defensivos de área e marcas do grupo, conforme o boss e a captura. A arena é alinhada aos dados por `arenas.ts` e `data/arenas.json`; a imagem do raidplan.io fica no projeto (`public/arenas/`), com o crédito no canto do mapa. O próprio app informa que o replay está em construção e pode ter inconsistências.
 
 Entre a v0.38.0 e a v0.42.0 (notas da [0.38.0](releases/v0.38.0.md), [0.39.0](releases/v0.39.0.md), [0.41.0](releases/v0.41.0.md) e [0.42.0](releases/v0.42.0.md)), o motor do replay passou a desenhar, para qualquer boss cuja regra ou dado descreva a mecânica (os bosses citados são exemplos):
 

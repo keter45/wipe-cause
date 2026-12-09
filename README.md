@@ -121,3 +121,5 @@ On first launch, Windows may show “Windows protected your PC” because the ap
 Your combat log is analyzed on your PC. Optional integrations connect to their own services; **Ask the AI** sends the pull context, including player names, to your chosen provider.
 
 Need setup details or want to contribute? Read the **[user guide](docs/USAGE.md)** or **[development guide](docs/CONTRIBUTING.md)**.
+
+The arena maps in the replay come from [RaidPlan.io](https://raidplan.io).

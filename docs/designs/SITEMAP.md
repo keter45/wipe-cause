@@ -20,6 +20,7 @@ Quando usar o fluxo: seção "Fluxo de feature" do
 | [tier-review.md](tier-review.md) | Implemented | 2026-12-01 | @keter45 | `src/`, `src-tauri/`, `src/web/` | Resumo do tier: tempo do tier pelo WCL, colocação e pulls contra o realm pelo Raider.IO, faixa típica pelo progstats.io, cartão curto por boss com estrela e meme |
 | [tier-share.md](tier-share.md) | Implemented | 2026-12-01 | @keter45 | `src/` | Compartilhar o Resumo do tier: cartões por seção (resumo e completo), vídeo WebP dos cartões e a tela Tier no link de visualização (#tier) |
 | [tier-titles.md](tier-titles.md) | Implemented | 2026-12-01 | @keter45 | `src/` | Títulos do tier: um título para cada jogador da prog, escolhido pelo número em que mais se destaca, sem repetir |
+| [web-clip-arena.md](web-clip-arena.md) | Implemented | 2026-12-08 | @keter45 | `public/arenas/`, `data/arenas.json`, `scripts/`, `src/`, `src-tauri/` | Imagens das arenas no projeto, gravadas pelo `arena-fit --write` do fluxo do boss: arena no clipe da web, replay sem depender do raidplan e crédito ao RaidPlan.io |
 
 Status: Proposed → Approved → Implemented → Superseded by `<design>`.
 
