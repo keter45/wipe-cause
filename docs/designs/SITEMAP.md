@@ -25,6 +25,7 @@ Quando usar o fluxo: seção "Fluxo de feature" do
 | [guild-share.md](guild-share.md) | Implemented | 2026-12-09 | @keter45 | `functions/`, `src/`, `src/web/`, `src-tauri/`, `.github/workflows/` | Análises da guilda no site: publicar a noite com os replays no Cloudflare (Pages, R2, D1), link da guilda com chave para o casual e login do WCL para membro e para publicar |
 | [page-share.md](page-share.md) | Implemented | 2026-12-09 | @keter45 | `src/` | Compartilhar a noite e o boss como a própria página: cartões marcados ou a página inteira, e hits de cada um como "81× · 14/14" |
 | [guild-live-publish.md](guild-live-publish.md) | Implemented | 2026-12-10 | @keter45 | `functions/`, `src/` | Publicar para a guilda sozinho no ao vivo, um pull por vez; botão Guilda só nas noites passadas e no conflito de duas pessoas na mesma noite |
+| [web-first-run.md](web-first-run.md) | Proposed | 2026-12-09 | @keter45 | `src/components/`, `src/web/`, `src/lib/` | Primeira visita no site: o essencial em 2 passos (combat log no jogo e pasta Logs), o opcional numa linha, e uma linha de status depois de pronto |
 
 Status: Proposed → Approved → Implemented → Superseded by `<design>`.
 
