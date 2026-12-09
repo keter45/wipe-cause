@@ -4,6 +4,15 @@
 import { inViewer } from './backend';
 import { MemoryStorage } from './sharedPrefs';
 
+/** O localStorage de verdade, guardado antes da troca: a sessão da guilda (guild.ts) mora nele. */
+export const realLocalStorage: Storage | null = (() => {
+  try {
+    return typeof window !== 'undefined' ? window.localStorage : null;
+  } catch {
+    return null;
+  }
+})();
+
 if (inViewer && typeof window !== 'undefined') {
   const memory = new MemoryStorage();
   try {

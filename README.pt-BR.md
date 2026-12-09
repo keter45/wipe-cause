@@ -96,7 +96,7 @@ No **modo ao vivo**, veja a análise entre pulls e envie automaticamente o cart�
 | **Warcraft Logs** | Reúne logs locais e reports da guilda; baixa os pulls que faltam. |
 | **Warcraft Recorder** | Abre o vídeo no instante do erro e alterna entre POVs da guilda. |
 | **Interrupts e dispels** | Mostra cortes perdidos, escala de interrupts e o momento dos dispels. |
-| **Perguntar à IA** | Responde com as mortes, mecânicas e anotações do pull como contexto. |
+| **Perguntar à IA** | Responde com as mortes, mecânicas e anotações do pull como contexto (só no app). |
 | **Português e inglês** | Troca o idioma da interface, da análise e dos cartões juntos. |
 
 ## Comece aqui
@@ -108,6 +108,8 @@ No **modo ao vivo**, veja a análise entre pulls e envie automaticamente o cart�
 3. Escolha a noite, o boss e o pull. Conecte o Warcraft Logs para trazer os reports da guilda.
 
 O app adiciona monitoramento ao vivo, vídeos do Warcraft Recorder, posts automáticos no Discord e atualizações automáticas. **O navegador faz a mesma análise localmente**, sem instalar.
+
+**Para a guilda ver sem log:** com uma noite aberta, o botão **Guilda** no topo publica a análise e os replays no site (login do Warcraft Logs). Quem é da guilda abre pelo link da guilda, em *Configurações → Guilda*, sem instalar nem logar. Com o ao vivo ligado, cada pull vai para o site sozinho.
 
 Para linkar direto um pull, passe o report e o fight do Warcraft Logs: `https://keter45.github.io/wipe-cause/?report=<código>&fight=<id>` (com o Warcraft Logs conectado; sem `fight`, abre no resumo da noite).
 

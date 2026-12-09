@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Bot, Check, ChevronDown, CircleAlert, Eye, FolderOpen, Gamepad2, Info, MessageSquare, Power, RefreshCw, Skull, Trophy, Video, type LucideIcon } from 'lucide-react';
+import { Bot, Check, ChevronDown, CircleAlert, Eye, FolderOpen, Gamepad2, Info, MessageSquare, Power, RefreshCw, Skull, Trophy, Users, Video, type LucideIcon } from 'lucide-react';
 import type { LogReport } from '../../types';
 import { experimentalGet, experimentalSet, hasBackend, logsDetectDir, logsGetDir, logsList, logsSetDir, migrateWcrDir, revealInExplorer, rulesDir, wcrDetectDir, wcrGetDir, wcrSetDir, wcrVideos, inDesktop, inWeb } from '../../lib/api';
 import { PRESETS } from '../../lib/ai';
@@ -15,6 +15,8 @@ import { FirstSteps } from './FirstSteps';
 import { StartupForm } from './StartupForm';
 import { WcrCloudForm } from './WcrCloudForm';
 import { ShareForm } from './ShareForm';
+import { GuildForm } from './GuildForm';
+import { guildMsg } from '../../lib/guild.i18n';
 import { shareFormMsg } from './ShareForm.i18n';
 import { LOCALES, messagesOf, setLocale, systemLocale, useLocaleChoice, useMessages, type LocaleChoice } from '../../i18n';
 import { settingsMsg } from './SettingsView.i18n';
@@ -95,6 +97,8 @@ export function SettingsView({ focus, report, appVersion, updateState, onCheckUp
 
   const [cutoff, setCutoff] = useState(savedDeathCutoff);
   const ts = useMessages(shareFormMsg);
+  const tg = useMessages(guildMsg);
+  const [guildNights, setGuildNights] = useState<number | null>(null);
   const [sharing, setSharing] = useState(false);
   // recursos experimentais: escondidos até destravar (7 toques na versão, em Sobre)
   const [experimental, setExperimental] = useState(false);
@@ -205,6 +209,15 @@ export function SettingsView({ focus, report, appVersion, updateState, onCheckUp
           status?.wcl?.configured ? 'ok' : 'off',
           status?.wcl?.user ? t.wcl.connectedAs(status.wcl.user.name) : status?.wcl?.configured ? t.wcl.connected : t.wcl.notConnected,
           hasBackend ? <WclApiForm current={status?.wcl ?? null} onSaved={reload} /> : <OnlyInApp />,
+        )}
+        {card(
+          'guild',
+          Users,
+          tg.settingsTitle,
+          tg.settingsDesc,
+          guildNights ? 'ok' : 'off',
+          guildNights ? tg.settingsCount(guildNights) : tg.settingsOff,
+          hasBackend ? <GuildForm loggedIn={!!status?.wcl?.user} onCount={setGuildNights} /> : <OnlyInApp />,
         )}
         {!inWeb && card(
           'videos',

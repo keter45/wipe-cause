@@ -19,10 +19,19 @@ function db(): Promise<IDBDatabase> {
   return opened;
 }
 
+/**
+ * Uma operação numa transação. Também ouve a transação: um valor grande demais (o Chrome recusa
+ * acima de ~133 MB, como os eventos de um fight longo do WCL) aborta a transação sem nada no
+ * pedido, e a Promise ficaria parada para sempre (a análise parava em "100%").
+ */
 async function tx<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   const d = await db();
   return new Promise((resolve, reject) => {
-    const req = run(d.transaction(STORE, mode).objectStore(STORE));
+    const t = d.transaction(STORE, mode);
+    const fail = () => reject(t.error ?? new Error('IndexedDB transaction aborted'));
+    t.onabort = fail;
+    t.onerror = fail;
+    const req = run(t.objectStore(STORE));
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });

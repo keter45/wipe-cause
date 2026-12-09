@@ -96,7 +96,7 @@ In **Live** mode, see the analysis between pulls and automatically send the wipe
 | **Warcraft Logs** | Bring together local logs and guild reports; download missing pulls. |
 | **Warcraft Recorder** | Open the video at the mistake and switch between guild POVs. |
 | **Interrupts and dispels** | Review missed kicks, assignments and dispel timing. |
-| **Ask the AI** | Ask questions using the pull's deaths, mechanics and notes as context. |
+| **Ask the AI** | Ask questions using the pull's deaths, mechanics and notes as context (desktop app only). |
 | **English and Portuguese** | Switch the interface, analysis and share cards together. |
 
 ## Get started
@@ -108,6 +108,8 @@ In **Live** mode, see the analysis between pulls and automatically send the wipe
 3. Pick a night, a boss and a pull. Connect Warcraft Logs to bring in your guild's reports.
 
 The desktop app adds live monitoring, Warcraft Recorder videos, automatic Discord posts and automatic updates. **The browser runs the same analysis locally**, with no install.
+
+**For the guild to see it without the log:** with a night open, the **Guild** button at the top publishes the analysis and replays to the site (Warcraft Logs login). Guild members open it from the guild link, in *Settings → Guild*, with no install and no login. With live mode on, each pull goes to the site on its own.
 
 To link straight to a pull, add the Warcraft Logs report and fight: `https://keter45.github.io/wipe-cause/?report=<code>&fight=<id>` (Warcraft Logs has to be connected; without `fight` it opens the night summary).
 

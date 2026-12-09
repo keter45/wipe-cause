@@ -30,3 +30,6 @@ brag-output
 # núcleo em WASM da versão web (npm run wasm)
 src/web/pkg/
 dist-web/
+
+# estado local do `wrangler pages dev` / `d1 --local`
+.wrangler/
