@@ -1,7 +1,7 @@
 # Pasta de logs no site (escolher uma vez, o site acompanha)
 
 * **Author:** @keter45
-* **Status:** In Review (seção Firefox, 2026-12-09)
+* **Status:** Implemented
 * **Date:** 2026-12-10. Veio do pedido do desenvolvedor: "faltou no site [...] a gente conseguir
   ficar escutando a pasta de logs do usuário. Assim a gente conseguiria [...] simular o
   aplicativo [...] do que deixar o usuário colocando de log em log".
@@ -89,18 +89,22 @@ abrir de hoje.
 
 ### Base: o acesso guardado a arquivos
 
-A sessão que guarda o acesso a um log aberto (handles no IndexedDB em `src/web/files.ts`, ainda
-não no `main`) é a base desta feature: esta implementação começa depois dela entrar no `main`, para
-não mexer nos mesmos arquivos ao mesmo tempo.
+A sessão que guarda o acesso a um log aberto (handles no IndexedDB em `src/web/files.ts`,
+`log-handle:<nome>`) é a base desta feature: a implementação começou depois dela entrar no `main`,
+para não mexer nos mesmos arquivos ao mesmo tempo.
 
 ### Pasta (`src/web/folder.ts`, novo)
 
 - `chooseFolder()`: `showDirectoryPicker({ id: 'wow-logs', mode: 'read' })`, guarda o handle no
   IndexedDB (`log-folder`). Nome da pasta diferente de `Logs` gera um aviso, sem bloquear.
-- `folderAccess()`: `queryPermission`; `prompt` vira o botão do CUJ 2, que chama `requestPermission`.
-- `logs_list` no site passa a listar `WoWCombatLog*.txt` da pasta (e de `warcraftlogsarchive`),
-  com `size` e `lastModified`, no mesmo formato `LogsScan` do app. O "caminho" de cada log é
-  `pasta/nome`, e `reopenFile` o reabre pelo handle da pasta.
+- `access()` (interna): `queryPermission`; `prompt` volta no `LogsScan` como `access: 'prompt'` e
+  vira o botão do CUJ 2, que chama `allowFolder()` (`requestPermission`).
+- `logs_list` no site passa a listar os combat logs com o filtro do app (`WoWCombatLog*`,
+  `Archive-WoWCombatLog*` e `Split-*`), da pasta e das subpastas diretas (como
+  `warcraftlogsarchive`), com `size` e `lastModified`, no mesmo formato `LogsScan` do app. O
+  "caminho" de cada log é só o nome do arquivo, como num log aberto à mão (os dois jeitos caem na
+  mesma entrada do histórico), e `reopenFile` o relê da pasta pelo nome. O ao vivo segue só o
+  `WoWCombatLog*` mais novo da raiz.
 - `logs_peek` (os bosses de cada log): um `peekFile` novo no WASM com o mesmo `peek.rs` do app, lido
   em pedaços no worker como o `analyzeFile`.
 
@@ -125,8 +129,8 @@ uma linha a cada 5 s:
 | Arquivo arrastado sozinho | Tamanho congelado no momento do arrasto |
 | `<input webkitdirectory>` (Procurar) | Tamanho congelado; não vê arquivos novos |
 
-- No Firefox, Nova análise e o cartão das Configurações trocam o botão de escolher por "Arraste a
-  pasta Logs para esta página". Soltar uma pasta em qualquer lugar do site a usa; soltar um log
+- No Firefox, Nova análise e o cartão das Configurações trocam o botão de escolher pelo alvo "Solte
+  a pasta Logs em qualquer lugar da página". Soltar uma pasta em qualquer lugar do site a usa; soltar um log
   continua abrindo o log.
 - Sem botão de escolher no Firefox: o `<input webkitdirectory>` foi feito e tirado. Ele dá a lista,
   mas não o ao vivo, e dois jeitos com resultados diferentes confundem. Decisão do desenvolvedor:
@@ -139,8 +143,9 @@ uma linha a cada 5 s:
 
 ### Interface
 
-- Nova análise do site: a lista do app (`LogBrowser`) com os logs da pasta; o cartão "Abra o combat
-  log" fica para Firefox/Safari e como alternativa.
+- Nova análise do site: a lista do app (`LogBrowser`) com os logs da pasta. Sem pasta, o cartão
+  convida a escolher (Chrome/Edge) ou soltar (Firefox) a pasta, com o botão **Abrir combat log**
+  como alternativa; sem nenhuma das duas APIs, fica o cartão de abrir o log de hoje.
 - O botão **Acompanhar a raid** e o estado no topo reaproveitam os do app.
 - Textos novos em pt-BR e inglês.
 
@@ -163,7 +168,7 @@ uma linha a cada 5 s:
 
 ## Detailed Implementation Plan
 
-1. Esperar o acesso guardado a arquivos entrar no `main`.
+1. Esperar o acesso guardado a arquivos entrar no `main` (feito).
 2. `peekFile` no `crates/wipe-wasm` e no worker.
 3. `src/web/folder.ts` e `logs_list`/`logs_peek`/`reopenFile` pela pasta.
 4. `src/web/live.ts` com o contrato do ao vivo do app.
