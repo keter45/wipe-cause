@@ -24,7 +24,7 @@ import { findingMoment } from '../PullView';
 import { canLoadFull } from '../../lib/fullReplay';
 import { useMessages } from '../../i18n';
 import { viewerHomeMsg } from './ViewerHome.i18n';
-import { NoteCds, PlayAt, TryMetrics } from './ViewerPanels';
+import { PlayAt, TryMetrics } from './ViewerPanels';
 import { REPLAY_LEAD_MS } from '../../lib/replay';
 
 interface Props {
@@ -346,7 +346,7 @@ function TryReport({ pull, bossPulls, onOpen, onPlay }: { pull: Pull; bossPulls:
             <ul>
               {mistakes.map((m) => (
                 // a linha inteira leva ao replay (o ▶ no fim fica para o teclado)
-                <li key={m.spellId} className={`vh-row play ${onPlay && m.at != null ? 'clickable' : ''}`} onClick={onPlay && m.at != null ? () => onPlay(m.at!) : undefined}>
+                <li key={m.spellId} className={`vh-row with-play ${onPlay && m.at != null ? 'clickable' : ''}`} onClick={onPlay && m.at != null ? () => onPlay(m.at!) : undefined}>
                   <SpellName spellId={m.spellId} name={m.name} size={22} />
                   <span className="vh-row-bar" aria-hidden>
                     <span style={{ width: `${(m.times / maxTimes) * 100}%` }} />
@@ -363,7 +363,6 @@ function TryReport({ pull, bossPulls, onOpen, onPlay }: { pull: Pull; bossPulls:
       )}
 
       <TryMetrics pulls={bossPulls} pull={pull} />
-      <NoteCds pulls={bossPulls} pull={pull} onPlay={onPlay} />
 
       <div className="vh-actions">
         <button className="btn sm" onClick={onOpen}>

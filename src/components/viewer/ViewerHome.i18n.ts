@@ -38,11 +38,6 @@ export const viewerHomeMsg = defineMessages(
     firstToDie: 'Mais mortes que contaram',
     loading: 'Esperando o primeiro try…',
     metrics: G.pt.groupMetrics,
-    noteCds: 'CDs da note',
-    onTime: (n: number, total: number) => `${n}/${total} na hora`,
-    cdNotUsed: 'não usou',
-    cdDead: 'morto',
-    usedAt: (t: string) => `usou aos ${t}`,
   },
   {
     home: 'Home',
@@ -78,10 +73,5 @@ export const viewerHomeMsg = defineMessages(
     firstToDie: 'Most deaths that counted',
     loading: 'Waiting for the first try…',
     metrics: G.en.groupMetrics,
-    noteCds: 'Note CDs',
-    onTime: (n: number, total: number) => `${n}/${total} on time`,
-    cdNotUsed: 'not used',
-    cdDead: 'dead',
-    usedAt: (t: string) => `used at ${t}`,
   },
 );

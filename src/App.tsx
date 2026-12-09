@@ -632,7 +632,7 @@ export default function App() {
             <TierView guild={wclGuild ?? demoTierGuild} history={history} onAnalyzeAll={canEdit ? analyzeAll : null} busy={status.kind === 'loading'} />
           ) : page === 'trends' ? (
             solo ? (
-              <SoloTrendsView />
+              <SoloTrendsView history={history} />
             ) : (
               <TrendsView history={history} onReanalyzeAll={analyzeAll} busy={status.kind === 'loading'} canReanalyzeAll={canEdit} />
             )

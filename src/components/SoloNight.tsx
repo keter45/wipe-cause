@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { Repeat, Skull } from 'lucide-react';
 import type { Pull } from '../types';
 import { mmss, num, shortName } from '../lib/format';
 import { soloBosses, soloEvolution, soloNight, type SoloBoss } from '../lib/solo';
 import { setSoloCharacter, useSoloCharacter } from '../lib/mode';
-import { historyTrends } from '../lib/api';
+import type { HistoryEntry } from '../lib/api';
+import { loadNights, nightsKey, useCached, useKept, useSticky } from '../lib/pageCache';
 import { scoreTier } from '../lib/score';
 import { specLabel } from '../lib/specs';
 import { BossName, PlayerName } from './Names';
@@ -144,20 +145,19 @@ function SoloBossCard({ b, onSelectPull, open = false }: { b: SoloBoss; onSelect
 }
 
 /** Modo solo: a sua evolução num boss ao longo das noites salvas. */
-function SoloTrendsInner() {
+function SoloTrendsInner({ history = [] }: { history?: HistoryEntry[] }) {
   const t = useMessages(soloNightMsg);
   const chosen = useSoloCharacter();
-  const [nights, setNights] = useState<{ id: string; title: string; raidStartMs: number; pulls: Pull[] }[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [boss, setBoss] = useState<string | null>(null);
-  useEffect(() => {
-    historyTrends()
-      .then((xs) => setNights(xs.map((x) => ({ id: x.id, title: x.title, raidStartMs: x.raidStartMs ?? 0, pulls: x.report.pulls }))))
-      .catch((e) => setError(String(e)));
-  }, []);
-  const bosses = useMemo(() => (nights ? soloBosses(nights, chosen) : []), [nights, chosen]);
-  const selected = boss ?? bosses[0]?.key ?? null;
-  const points = useMemo(() => (nights && selected ? soloEvolution(nights, selected, chosen) : []), [nights, selected, chosen]);
+  // a mesma leitura guardada da Evolução da guilda (src/lib/pageCache.ts): relê só quando o histórico muda
+  const loaded = useCached(nightsKey(history), loadNights);
+  const nights = useKept('solo:nights', [loaded.data], () =>
+    loaded.data ? loaded.data.map((x): { id: string; title: string; raidStartMs: number; pulls: Pull[] } => ({ ...x, raidStartMs: x.raidStartMs ?? 0 })) : null,
+  );
+  const error = loaded.error;
+  const [boss, setBoss] = useSticky<string | null>('solo:boss', null);
+  const bosses = useKept('solo:bosses', [nights, chosen], () => (nights ? soloBosses(nights, chosen) : []));
+  const selected = (boss && bosses.some((b) => b.key === boss) ? boss : null) ?? bosses[0]?.key ?? null;
+  const points = useKept('solo:points', [nights, selected, chosen], () => (nights && selected ? soloEvolution(nights, selected, chosen) : []));
   const allPulls = useMemo(() => nights?.flatMap((n) => n.pulls) ?? [], [nights]);
 
   return (

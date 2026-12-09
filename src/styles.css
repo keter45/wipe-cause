@@ -9752,50 +9752,8 @@ button.vh-stat:hover {
   gap: 4px;
 }
 
-.vh-notecds {
-  display: grid;
-  gap: 8px;
-}
-.vh-notecds-head {
-  display: grid;
-  grid-template-columns: auto minmax(60px, 1fr) auto;
-  align-items: center;
-  gap: 12px;
-}
 .vh-row-bar.ok > span {
   background: var(--kill);
-}
-.vh-notecds ul {
-  display: grid;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.vh-cd {
-  display: grid;
-  grid-template-columns: 40px 20px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 8px;
-}
-.vh-cd-state {
-  padding: 2px 8px;
-  border-radius: var(--radius-pill);
-  font-size: 12px;
-  white-space: nowrap;
-  background: var(--panel-2);
-}
-.vh-cd-state.not_used {
-  color: var(--wipe);
-  background: color-mix(in srgb, var(--wipe) 14%, transparent);
-}
-.vh-cd-state.late,
-.vh-cd-state.early {
-  color: var(--major);
-  background: color-mix(in srgb, var(--major) 14%, transparent);
-}
-.vh-cd-state.dead {
-  color: var(--muted);
 }
 
 .vh-metric-name {
@@ -9818,7 +9776,7 @@ button.vh-stat:hover {
 .vh-play {
   color: var(--accent);
 }
-.vh-row.play {
+.vh-row.with-play {
   grid-template-columns: minmax(0, 1.2fr) minmax(60px, 1fr) auto 24px;
 }
 .vh-death-slot {
@@ -9839,20 +9797,15 @@ button.vh-stat:hover {
   outline: 2px solid var(--text);
   outline-offset: 1px;
 }
-.vh-cd {
-  grid-template-columns: 40px 20px minmax(0, 1fr) auto 24px;
-}
 
 /* linhas do try que levam ao replay: o fundo responde ao mouse */
-.vh-row.clickable,
-.vh-cd.clickable {
+.vh-row.clickable {
   cursor: pointer;
   margin: 0 -6px;
   padding: 2px 6px;
   border-radius: var(--radius-sm);
 }
-.vh-row.clickable:hover,
-.vh-cd.clickable:hover {
+.vh-row.clickable:hover {
   background: var(--panel-2);
 }
 

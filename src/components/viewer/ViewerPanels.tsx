@@ -6,11 +6,8 @@ import { useMemo } from 'react';
 import { Play, ShieldOff, Swords } from 'lucide-react';
 import type { Pull } from '../../types';
 import { metricNight, savedBossMetrics } from '../../lib/bossMetrics';
-import { noteFor, noteVersions, parseNote, type ParsedNote } from '../../lib/healNote';
-import { matchLines, phaseOffsets, type LineCheck } from '../../lib/healNoteCheck';
-import { classColor, mmss, num, shortName } from '../../lib/format';
-import { PlayerName } from '../Names';
-import { SpellIcon, SpellName } from '../SpellIcon';
+import { classColor, num, shortName } from '../../lib/format';
+import { SpellName } from '../SpellIcon';
 import { useMessages } from '../../i18n';
 import { viewerHomeMsg } from './ViewerHome.i18n';
 import { bossMetricsMsg } from '../BossMetrics.i18n';
@@ -118,74 +115,6 @@ export function TryMetrics({ pulls, pull }: { pulls: Pull[]; pull: Pull }) {
           </li>
         ))}
       </ul>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------- CDs da note de cura
-
-type Issue = { check: LineCheck; spellId: number | null; name: string; cls: string | null; guid: string | undefined };
-
-/**
- * CDs da note no try visto: quantos saíram na hora (barra) e, um por linha, quem não usou, usou
- * antes ou depois da hora, ou estava morto. Mesma conferência da aba CDs de cura.
- */
-export function NoteCds({ pulls, pull, onPlay }: { pulls: Pull[]; pull: Pull; onPlay?: (t: number, guid?: string) => void }) {
-  const t = useMessages(viewerHomeMsg);
-  const boss = pulls[0];
-  const { note, checks } = useMemo(() => {
-    if (!boss) return { note: null, checks: [] as LineCheck[] };
-    const versions = noteVersions(boss);
-    if (!versions.length) return { note: null, checks: [] as LineCheck[] };
-    const parsed = new Map(versions.map((v) => [v.savedAt, parseNote(v.text)]));
-    const noteOf = (p: Pull): ParsedNote | null => {
-      const v = noteFor(p, pulls, versions);
-      return v ? (parsed.get(v.savedAt) ?? null) : null;
-    };
-    const offsets = phaseOffsets(pulls, noteOf);
-    const all = matchLines(pulls, noteOf, offsets);
-    return { note: noteOf(pull), checks: all.get(pull.id) ?? [] };
-  }, [boss, pulls, pull]);
-
-  const judged = checks.filter((c) => ['on_time', 'early', 'late', 'dead', 'not_used'].includes(c.state));
-  if (!note || !judged.length) return null;
-  const onTime = judged.filter((c) => c.state === 'on_time').length;
-  const issues: Issue[] = judged
-    .filter((c) => c.state !== 'on_time')
-    .sort((a, b) => (a.expectedMs ?? 0) - (b.expectedMs ?? 0))
-    .map((c) => {
-      const line = note.lines[c.lineIndex];
-      const player = pull.players.find((p) => p.guid === c.guid);
-      return { check: c, spellId: line?.spellId ?? null, name: player?.name ?? line?.tag ?? '?', cls: player?.class ?? null, guid: c.guid };
-    });
-
-  const stateLabel = (c: LineCheck) =>
-    c.state === 'not_used' ? t.cdNotUsed : c.state === 'dead' ? t.cdDead : c.deltaMs != null ? (c.deltaMs > 0 ? `+${Math.round(c.deltaMs / 1000)}s` : `${Math.round(c.deltaMs / 1000)}s`) : c.state;
-
-  return (
-    <div className="vh-notecds">
-      <div className="vh-notecds-head">
-        <span className="muted small">{t.noteCds}</span>
-        <span className="vh-row-bar ok" aria-hidden>
-          <span style={{ width: `${(onTime / judged.length) * 100}%` }} />
-        </span>
-        <span className="tabular small">{t.onTime(onTime, judged.length)}</span>
-      </div>
-      {issues.length > 0 && (
-        <ul>
-          {issues.map(({ check: c, spellId, name, cls, guid }) => (
-            <li key={c.lineIndex} className={`vh-cd ${onPlay && c.expectedMs != null ? 'clickable' : ''}`} onClick={onPlay && c.expectedMs != null ? () => onPlay(c.expectedMs!, guid) : undefined}>
-              <span className="muted small tabular">{c.expectedMs != null ? mmss(c.expectedMs) : ''}</span>
-              {spellId != null ? <SpellIcon spellId={spellId} size={20} /> : <span />}
-              <PlayerName name={name} guid={guid} cls={cls} />
-              <span className={`vh-cd-state ${c.state}`} title={c.usedMs != null ? t.usedAt(mmss(c.usedMs)) : undefined}>
-                {stateLabel(c)}
-              </span>
-              {onPlay && c.expectedMs != null ? <PlayAt onPlay={() => onPlay(c.expectedMs!, guid)} stop /> : <span />}
-            </li>
-          ))}
-        </ul>
-      )}
     </div>
   );
 }
