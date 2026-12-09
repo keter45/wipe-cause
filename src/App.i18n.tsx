@@ -24,16 +24,17 @@ export const appMsg = defineMessages(
       </>
     ),
     orHistory: 'Ou abra uma análise salva na barra lateral.',
+    webIntro: 'O gatilho de cada wipe, as mortes e quem errou o quê.',
     webNote: () => (
       <>
-        Versão web: a análise roda no seu navegador e o log não sai do seu PC. No Chrome e no Edge, o ao vivo acompanha a pasta de logs com a aba aberta. Os vídeos do Warcraft Recorder e o envio automático ao Discord ficam no{' '}
+        Vídeos do Warcraft Recorder e Discord a cada pull:{' '}
         <a href="https://github.com/keter45/wipe-cause/releases/latest" target="_blank" rel="noreferrer">
           app para Windows
         </a>
         .
       </>
     ),
-    webIntegrations: 'integrações ligadas: Warcraft Logs, Discord e IA',
+    webIntegrations: 'opcionais ligados: Discord e IA',
   },
   {
     needsApp: "Logs can't be read in the browser: open the app (npm run tauri dev) or load a JSON report from the sidebar.",
@@ -58,15 +59,16 @@ export const appMsg = defineMessages(
       </>
     ),
     orHistory: 'Or open a saved analysis from the sidebar.',
+    webIntro: 'The trigger of each wipe, the deaths and who failed what.',
     webNote: () => (
       <>
-        Web version: the analysis runs in your browser and the log never leaves your PC. In Chrome and Edge, live mode follows the logs folder while the tab is open. Warcraft Recorder videos and automatic Discord posts are in the{' '}
+        Warcraft Recorder videos and Discord after each pull:{' '}
         <a href="https://github.com/keter45/wipe-cause/releases/latest" target="_blank" rel="noreferrer">
           Windows app
         </a>
         .
       </>
     ),
-    webIntegrations: 'integrations on: Warcraft Logs, Discord and AI',
+    webIntegrations: 'optional on: Discord and AI',
   },
 );

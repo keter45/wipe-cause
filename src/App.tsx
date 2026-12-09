@@ -38,7 +38,7 @@ import { SettingsView } from './components/settings/SettingsView';
 import { messagesOf, useLocale, useLocaleChoice, useMessages } from './i18n';
 import { appMsg } from './App.i18n';
 import { unifyPlayerGuids } from './lib/guids';
-import { SetupContext, optionalDone, useSetup, useSetupStatus, type SettingsSection } from './lib/setup';
+import { SetupContext, missingRequired, optionalDone, useSetup, useSetupStatus, type SettingsSection } from './lib/setup';
 import { KEYS, ls } from './lib/storage';
 
 /** O que ocupa a área principal: a análise aberta, a lista de logs, a evolução ou as configurações. */
@@ -708,9 +708,10 @@ function Intro() {
       <Crosshair size={32} strokeWidth={1.5} className="empty-mark" aria-hidden />
       <div>
         <h1>{t.title}</h1>
-        <p className="muted">{t.intro()}</p>
+        {/* site: uma linha; o passo a passo do essencial fica na Nova análise (FirstRun) */}
+        <p className="muted">{inWeb ? t.webIntro : t.intro()}</p>
         {inWeb && <p className="muted small">{t.webNote()}</p>}
-        {status && optional.done < optional.total && (
+        {status && !(inWeb && missingRequired(status)) && optional.done < optional.total && (
           <button className="intro-setup" onClick={() => openSettings()}>
             <Settings size={14} strokeWidth={1.5} aria-hidden />
             <span>
