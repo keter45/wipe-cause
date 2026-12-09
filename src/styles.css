@@ -8769,7 +8769,7 @@ button.kpi:hover {
 }
 
 /* ---------------------------------------------------------------- barra lateral: noites em árvore */
-/* topo: Nova análise e Evolução em pílula, recolher à direita */
+/* topo: Nova análise em botão largo, recolher à direita; embaixo, as páginas (Evolução, Tier) em linhas de menu */
 .sidebar-top {
   display: flex;
   align-items: center;
@@ -10062,10 +10062,6 @@ button.vh-stat:hover {
 }
 
 /* ---------------------------------------------------------------- Resumo do tier (docs/designs/tier-review.md) */
-/* três pílulas na linha de cima da barra lateral (Nova análise, Evolução, Tier) */
-.sidebar-top .side-pill {
-  padding: 0 10px;
-}
 .tier {
   gap: 36px;
 }
@@ -11137,4 +11133,17 @@ button.vh-stat:hover {
   padding: 8px 10px;
   border: 1px solid var(--border);
   border-radius: 8px;
+}
+/* barra lateral: Nova análise ocupa a linha; Evolução e Tier são menu, separados da lista de noites */
+.sidebar-top .side-pill.primary {
+  flex: 1;
+  gap: 6px;
+}
+.side-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 8px 8px;
+  margin: 0 4px;
+  border-bottom: 1px solid var(--border);
 }
