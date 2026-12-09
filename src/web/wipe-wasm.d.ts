@@ -8,12 +8,14 @@ declare module 'wipe-wasm/wipe_wasm.js' {
   export function fightReplay(name: string, size: number, read: (pos: number, len: number) => Uint8Array, offset: number, tunings: string): string;
   export function rulesBase(encounterId: number): string;
   export function checkTuning(tuning: string): void;
+  export function eventSlices(start: number, end: number): string;
+  export function eventsFilter(): string;
+  export function slimSlicePage(events: string, sliceEnd?: number | null): string;
   export class WclSession {
     constructor(deathCutoff: number, tzHours: number, tunings: string);
     addReport(report: string): void;
     fights(): string;
     beginFight(report: number, fightId: number): void;
-    pushPage(events: string): string;
     pushSlim(events: string): void;
     finish(file: string): string;
     beginReplay(report: number, fightId: number): void;

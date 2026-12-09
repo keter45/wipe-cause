@@ -756,6 +756,36 @@ pub fn slim_events(events: Vec<Value>) -> Vec<Value> {
         .collect()
 }
 
+/// Fatias de tempo em que os eventos de um fight são baixados em paralelo. A API atende umas 4
+/// consultas de cada vez por token: com 8, cada uma demora o dobro e o total não cai.
+pub const EVENT_SLICES: i64 = 4;
+/// Fatia mais curta que vale uma consulta a mais (fight curto vai numa fatia só).
+const MIN_SLICE_MS: i64 = 30_000;
+
+/// `(início, fim)` das fatias de um fight (tempos do report, ms), em ordem e sem buraco.
+pub fn event_slices(start: i64, end: i64) -> Vec<(i64, i64)> {
+    let n = ((end - start) / MIN_SLICE_MS).clamp(1, EVENT_SLICES);
+    let len = (end - start) / n;
+    (0..n).map(|i| (start + i * len, if i == n - 1 { end } else { start + (i + 1) * len })).collect()
+}
+
+/// `filterExpression` da consulta de eventos: o servidor já deixa de fora os tipos que
+/// `slim_events` descartaria (uns 20% dos eventos).
+pub fn events_filter() -> String {
+    let types: Vec<String> = SKIP_TYPES.iter().map(|t| format!("\"{t}\"")).collect();
+    format!("type not in ({})", types.join(","))
+}
+
+/// Uma página de uma fatia, só com o que interessa. `slice_end` = fim de uma fatia que não é a
+/// última: o `endTime` da API inclui o instante final, e a fatia seguinte começa nele.
+pub fn slim_slice_page(events: Vec<Value>, slice_end: Option<i64>) -> Vec<Value> {
+    let mut v = slim_events(events);
+    if let Some(end) = slice_end {
+        v.retain(|e| e["timestamp"].as_f64().is_some_and(|t| t < end as f64));
+    }
+    v
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1023,5 +1053,34 @@ mod tests {
         assert_eq!(v.len(), 2);
         assert_eq!(v[0], serde_json::json!({ "type": "damage", "timestamp": 2, "amount": 5 }));
         assert!(v[1].get("gear").is_some(), "combatantinfo fica inteiro");
+    }
+
+    #[test]
+    fn slices_cover_the_fight_without_gaps() {
+        assert_eq!(event_slices(1_000, 20_000), vec![(1_000, 20_000)], "fight curto: uma fatia");
+        assert_eq!(event_slices(0, 70_000), vec![(0, 35_000), (35_000, 70_000)]);
+        let s = event_slices(10_000, 474_003);
+        assert_eq!(s.len(), EVENT_SLICES as usize);
+        assert_eq!((s[0].0, s[s.len() - 1].1), (10_000, 474_003));
+        assert!(s.windows(2).all(|w| w[0].1 == w[1].0));
+        assert_eq!(event_slices(5, 5), vec![(5, 5)]);
+    }
+
+    #[test]
+    fn filter_lists_every_skipped_type() {
+        let f = events_filter();
+        assert!(f.starts_with("type not in (\"refreshbuff\","));
+        assert_eq!(f.matches('"').count(), SKIP_TYPES.len() * 2);
+    }
+
+    #[test]
+    fn slice_page_drops_the_last_instant_only_before_the_last_slice() {
+        let page = || vec![
+            serde_json::json!({ "type": "damage", "timestamp": 99 }),
+            serde_json::json!({ "type": "begincast", "timestamp": 99 }),
+            serde_json::json!({ "type": "heal", "timestamp": 100 }),
+        ];
+        assert_eq!(slim_slice_page(page(), Some(100)).len(), 1, "o instante 100 vem na fatia seguinte");
+        assert_eq!(slim_slice_page(page(), None).len(), 2);
     }
 }
