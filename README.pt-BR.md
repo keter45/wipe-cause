@@ -1,18 +1,18 @@
 <p align="center">
   <a href="https://github.com/keter45/wipe-cause/releases/latest/download/WipeCause_x64-setup.exe"><img src="https://img.shields.io/github/v/release/keter45/wipe-cause?style=for-the-badge&label=Baixar%20para%20Windows&logo=windows&logoColor=white&color=d4a54a" alt="Baixar para Windows" height="40"></a>
-  <a href="https://keter45.github.io/wipe-cause/"><img src="https://img.shields.io/badge/Usar%20online-sem%20instalar-4cc38a?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Usar online, sem instalar" height="40"></a>
+  <a href="https://wipe-cause.pages.dev/"><img src="https://img.shields.io/badge/Usar%20online-sem%20instalar-4cc38a?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Usar online, sem instalar" height="40"></a>
 </p>
 
 <p align="center">
   <img src="app-icon.svg" width="96" alt="Wipe Cause">
 </p>
 
-<h1 align="center">Wipe Cause</h1>
+<h1 align="center">Wipe Cause — Analisador de Raid e Combat Log para World of Warcraft</h1>
 
 <p align="center">
   <b>Transforme a próxima try em progresso.</b><br>
-  Veja o que causou o wipe, reveja o erro e saiba o que ajustar antes do próximo pull.<br>
-  Análise da raid para sua guilda. Evolução individual para seu personagem. Tudo a partir do combat log do WoW.
+  Analisador gratuito e open-source de combat log do WoW com replay 2D da luta, diagnóstico do wipe, detalhes de mortes e resumos ao vivo no Discord.<br>
+  Análise da raid para sua guilda e evolução Solo para seu personagem — a partir do <code>WoWCombatLog.txt</code> local ou do Warcraft Logs.
 </p>
 
 <p align="center">
@@ -22,6 +22,8 @@
 </p>
 
 <p align="center">
+  <a href="https://wipe-cause.pages.dev/pt-br/">Visão geral</a>
+  &nbsp;·&nbsp;
   <a href="https://github.com/keter45/wipe-cause/releases/latest">Novidades da versão</a>
   &nbsp;·&nbsp;
   <a href="README.md">English</a>

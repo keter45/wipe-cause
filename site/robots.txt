@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /oauth.html
+Disallow: /api/
+
+Sitemap: https://wipe-cause.pages.dev/sitemap.xml

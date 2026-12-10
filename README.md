@@ -1,18 +1,18 @@
 <p align="center">
   <a href="https://github.com/keter45/wipe-cause/releases/latest/download/WipeCause_x64-setup.exe"><img src="https://img.shields.io/github/v/release/keter45/wipe-cause?style=for-the-badge&label=Download%20for%20Windows&logo=windows&logoColor=white&color=d4a54a" alt="Download for Windows" height="40"></a>
-  <a href="https://keter45.github.io/wipe-cause/"><img src="https://img.shields.io/badge/Use%20online-no%20install-4cc38a?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Use online, no install" height="40"></a>
+  <a href="https://wipe-cause.pages.dev/"><img src="https://img.shields.io/badge/Use%20online-no%20install-4cc38a?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Use online, no install" height="40"></a>
 </p>
 
 <p align="center">
   <img src="app-icon.svg" width="96" alt="Wipe Cause">
 </p>
 
-<h1 align="center">Wipe Cause</h1>
+<h1 align="center">Wipe Cause — World of Warcraft Raid &amp; Combat Log Analyzer</h1>
 
 <p align="center">
   <b>Turn the next pull into progress.</b><br>
-  See what caused the wipe, replay the mistake and know what to fix before the next pull.<br>
-  Raid analysis for your guild. Personal coaching for your character. All from your WoW combat log.
+  Free, open-source WoW combat log analyzer with 2D fight replay, wipe trigger diagnosis, death breakdown, and live Discord recaps.<br>
+  Raid analysis for your guild and Solo coaching for your character — from your local <code>WoWCombatLog.txt</code> or Warcraft Logs.
 </p>
 
 <p align="center">
@@ -22,6 +22,8 @@
 </p>
 
 <p align="center">
+  <a href="https://wipe-cause.pages.dev/about/">Overview</a>
+  &nbsp;·&nbsp;
   <a href="https://github.com/keter45/wipe-cause/releases/latest">What's new</a>
   &nbsp;·&nbsp;
   <a href="README.pt-BR.md">Português</a>

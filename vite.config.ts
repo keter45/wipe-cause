@@ -84,11 +84,84 @@ function devSimc(): Plugin {
   };
 }
 
+/**
+ * Só no site (`--mode web`): copia as páginas estáticas de SEO (`site/`), o manifesto, sitemap,
+ * robots.txt, imagem Open Graph e os prints das landing pages para `dist-web`, sem pesar o app
+ * desktop (Tauri). Em `dev:web`, serve esses arquivos no próprio servidor do Vite.
+ */
+function webSiteAssets(enabled: boolean): Plugin {
+  const siteDir = path.resolve(import.meta.dirname, 'site');
+  const docsScreens = path.resolve(import.meta.dirname, 'docs/screenshots');
+  const landingScreens = ['replay-overview.webp', 'death.webp', 'solo.webp', 'share.webp'];
+  const mime = (p: string) =>
+    p.endsWith('.html')
+      ? 'text/html; charset=utf-8'
+      : p.endsWith('.css')
+        ? 'text/css; charset=utf-8'
+        : p.endsWith('.xml')
+          ? 'application/xml; charset=utf-8'
+          : p.endsWith('.txt')
+            ? 'text/plain; charset=utf-8'
+            : p.endsWith('.webmanifest')
+              ? 'application/manifest+json; charset=utf-8'
+              : p.endsWith('.png')
+                ? 'image/png'
+                : p.endsWith('.webp')
+                  ? 'image/webp'
+                  : 'application/octet-stream';
+
+  return {
+    name: 'web-site-assets',
+    transformIndexHtml(html) {
+      if (!enabled) return html;
+      return html.replace(
+        '<link rel="icon" type="image/svg+xml" href="./favicon.svg" />',
+        '<link rel="icon" type="image/svg+xml" href="./favicon.svg" />\n    <link rel="manifest" href="./site.webmanifest" />',
+      );
+    },
+    configureServer(server) {
+      if (!enabled) return;
+      server.middlewares.use((req, res, next) => {
+        const cleanUrl = (req.url ?? '').split('?')[0].replace(/^\/wipe-cause/, '');
+        const tryServe = (abs: string) => {
+          if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) return false;
+          res.setHeader('Content-Type', mime(abs));
+          fs.createReadStream(abs).pipe(res);
+          return true;
+        };
+        if (cleanUrl.startsWith('/screenshots/')) {
+          const rel = cleanUrl.slice('/screenshots/'.length);
+          const abs = path.resolve(docsScreens, rel);
+          if (abs.startsWith(docsScreens) && tryServe(abs)) return;
+        }
+        const direct = path.resolve(siteDir, cleanUrl.replace(/^\/+/, ''));
+        if (direct.startsWith(siteDir)) {
+          if (tryServe(direct)) return;
+          if (tryServe(path.join(direct, 'index.html'))) return;
+        }
+        next();
+      });
+    },
+    writeBundle(options) {
+      if (!enabled || !options.dir || !fs.existsSync(siteDir)) return;
+      fs.cpSync(siteDir, options.dir, { recursive: true });
+      for (const lang of ['en', 'pt']) {
+        const outLang = path.join(options.dir, 'screenshots', lang);
+        fs.mkdirSync(outLang, { recursive: true });
+        for (const file of landingScreens) {
+          const src = path.join(docsScreens, lang, file);
+          if (fs.existsSync(src)) fs.copyFileSync(src, path.join(outLang, file));
+        }
+      }
+    },
+  };
+}
+
 // Porta fixa: o Tauri aponta o devUrl para ela (src-tauri/tauri.conf.json).
 // `--mode web` (npm run dev:web / build:web) é o site: .env.web liga o VITE_TARGET, o build sai
 // em dist-web com o caminho do GitHub Pages, e o núcleo em WASM vem de src/web/pkg (npm run wasm).
 export default defineConfig(({ mode, command, isPreview }) => ({
-  plugins: [react(), devVideos(), devSimc()],
+  plugins: [react(), devVideos(), devSimc(), webSiteAssets(mode === 'web')],
   clearScreen: false,
   // versão mostrada no site (no app vem do Tauri)
   define: { __APP_VERSION__: JSON.stringify(JSON.parse(fs.readFileSync('package.json', 'utf8')).version) },

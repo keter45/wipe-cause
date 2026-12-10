@@ -13,6 +13,7 @@ if (!out || !target) {
 const to = JSON.stringify(target.replace(/\/$/, ''));
 const html = `<!doctype html>
 <meta charset="utf-8" />
+<meta name="google-site-verification" content="oMFeCBoT1KO8JlfRZKwT1k0vYpSq7QtejjdgPfSb2lc" />
 <title>Wipe Cause</title>
 <meta name="robots" content="noindex" />
 <script>
@@ -24,4 +25,9 @@ const html = `<!doctype html>
 `;
 fs.mkdirSync(out, { recursive: true });
 for (const f of ['index.html', '404.html']) fs.writeFileSync(path.join(out, f), html);
+if (fs.existsSync('site')) {
+  for (const f of fs.readdirSync('site')) {
+    if (/^google[a-f0-9]+\.html$/.test(f)) fs.copyFileSync(path.join('site', f), path.join(out, f));
+  }
+}
 console.log(`redirecionamento para ${target} em ${out}`);
