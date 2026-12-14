@@ -10,6 +10,8 @@ import { ViewerHome } from './components/viewer/ViewerHome';
 import { BossSummary, NightOverview } from './components/NightSummary';
 import { LogBrowser } from './components/LogBrowser';
 import { UpdateBanner } from './components/UpdateBanner';
+import { GuildLinkBanner } from './components/GuildPublish';
+import { useGuildAutoLink } from './lib/guildAutoLink';
 import { useUpdater, type UpdateState } from './lib/updater';
 import { listen } from './lib/backend';
 import { useLive } from './lib/live';
@@ -81,6 +83,12 @@ export default function App() {
     !readOnly && settingsLink() === 'guild' ? { section: 'guild', n: 1 } : null,
   );
   const setup = useSetupStatus();
+  const guildAuto = useGuildAutoLink({
+    setupReady: setup.status != null,
+    loggedIn: !!setup.status?.wcl?.user,
+    hasReport: report != null,
+    onSettings: page === 'settings',
+  });
   const openSettings = (section?: SettingsSection) => {
     setPage('settings');
     if (section) setSettingsFocus((f) => ({ section, n: (f?.n ?? 0) + 1 }));
@@ -551,6 +559,8 @@ export default function App() {
         onOpenEntry={openEntry}
         onBrowse={readOnly ? undefined : () => setPage('browse')}
         onHome={readOnly ? () => setPage('home') : undefined}
+        guildLink={guildAuto.link}
+        onOpenGuildView={guildAuto.openViewOnly}
       />
 
       {status.kind === 'loading' && (
@@ -564,6 +574,9 @@ export default function App() {
         </div>
       )}
       <UpdateBanner state={updateState} onInstall={updater.install} onDismiss={updater.dismiss} />
+      {!readOnly && guildAuto.showBanner && guildAuto.link && (
+        <GuildLinkBanner link={guildAuto.link} onOpen={guildAuto.openViewOnly} onDismiss={guildAuto.dismiss} />
+      )}
       <SpellHoverLayer />
       {status.kind === 'error' && <div className="error">Erro: {status.message}</div>}
       {readOnly && viewerDown && report && <div className="error">{messagesOf(viewerMsg).offlineStale}</div>}

@@ -49,6 +49,8 @@ export const KEYS = {
   guildAutoLive: `${P}guild-auto-live`,
   /** chave do link da guilda (`#k=`), guardada na aba */
   guildKey: `${P}guild-key`,
+  /** '1' = usuário saiu do modo visitante nesta aba e quer ficar no analisador completo */
+  guildStayFull: `${P}guild-stay-full`,
 } as const;
 
 /** Prefixos que vão para o link de visualização (as escolhas de tela de quem compartilha). */

@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Check, CircleAlert, Cloud, CloudOff, CloudUpload, Copy, LoaderCircle, Settings, Users } from 'lucide-react';
+import { Check, CircleAlert, Cloud, CloudOff, CloudUpload, Copy, Eye, LoaderCircle, Settings, Users, X } from 'lucide-react';
 import { Popover } from './Popover';
 import { useMessages } from '../i18n';
 import { guildMsg } from '../lib/guild.i18n';
 import { conflictOf, defaultGuild, ensureSession, findConflict, guildLink, guildStatus, publishNight, type Conflict, type GuildInfo, type GuildSession, type PublishedNight, type PublishStep } from '../lib/guild';
+import type { ActiveGuildLink } from '../lib/guildAutoLink';
 import { liveDeclined, resolveLive, retryLive, useGuildAutoLive, useGuildLive, type GuildLiveState } from '../lib/guildLive';
 import { sameLog, type HistoryEntry } from '../lib/api';
 import { copyText } from '../lib/share';
@@ -269,5 +270,28 @@ export function GuildBadge() {
         t.settingsTitle
       )}
     </span>
+  );
+}
+
+/** Faixa discreta abaixo do topo avisando que a guilda tem link de visualização ativo. */
+export function GuildLinkBanner({ link, onOpen, onDismiss }: { link: ActiveGuildLink; onOpen: () => void; onDismiss: () => void }) {
+  const t = useMessages(guildMsg);
+  return (
+    <div className="guild-link-banner" role="status">
+      <div className="guild-link-main">
+        <span className="status-dot on" aria-hidden />
+        <Eye size={15} strokeWidth={1.75} aria-hidden />
+        <strong>{t.activeLinkTitle(link.guildName)}</strong>
+        <span className="vh-meta-pill small muted tabular">{t.activeLinkNights(link.nightsCount)}</span>
+      </div>
+      <div className="guild-link-actions">
+        <button className="btn primary sm" onClick={onOpen}>
+          <Eye size={14} strokeWidth={1.75} aria-hidden /> {t.openViewOnly}
+        </button>
+        <button className="icon-btn sm" onClick={onDismiss} aria-label={t.dismissBanner} title={t.dismissBanner}>
+          <X size={14} strokeWidth={1.5} aria-hidden />
+        </button>
+      </div>
+    </div>
   );
 }

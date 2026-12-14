@@ -2285,6 +2285,33 @@ ul.plain {
   align-items: center;
   gap: 6px;
 }
+.guild-link-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 8px 16px;
+  background: color-mix(in srgb, var(--kill) 10%, var(--panel));
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+.guild-link-main {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.guild-link-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.guild-link-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
 .link-btn {
   padding: 0;
   border: none;
