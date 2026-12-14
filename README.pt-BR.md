@@ -98,12 +98,12 @@ No **modo ao vivo**, veja a análise entre pulls e envie automaticamente o cart�
 | **Warcraft Logs** | Reúne logs locais e reports da guilda; baixa os pulls que faltam. |
 | **Warcraft Recorder** | Abre o vídeo no instante do erro e alterna entre POVs da guilda. |
 | **Interrupts e dispels** | Mostra cortes perdidos, escala de interrupts e o momento dos dispels. |
-| **Perguntar à IA** | Responde com as mortes, mecânicas e anotações do pull como contexto (só no app). |
+| **Perguntar à IA** | Responde com as mortes, mecânicas e anotações do pull como contexto. |
 | **Português e inglês** | Troca o idioma da interface, da análise e dos cartões juntos. |
 
 ## Comece aqui
 
-**[Baixe para Windows](https://github.com/keter45/wipe-cause/releases/latest/download/WipeCause_x64-setup.exe)** ou **[abra no navegador](https://keter45.github.io/wipe-cause/)**.
+**[Baixe para Windows](https://github.com/keter45/wipe-cause/releases/latest/download/WipeCause_x64-setup.exe)** ou **[abra no navegador](https://wipe-cause.pages.dev/)**.
 
 1. No WoW, ative **Advanced Combat Logging** em *Opções → Rede* e digite `/combatlog` antes da raid.
 2. Abra o log no Wipe Cause. O app costuma encontrar a pasta de logs do WoW sozinho; no navegador, escolha a pasta `Logs` (no Firefox, arraste a pasta para a página) ou arraste o `WoWCombatLog.txt`.
@@ -111,9 +111,9 @@ No **modo ao vivo**, veja a análise entre pulls e envie automaticamente o cart�
 
 O app adiciona vídeos do Warcraft Recorder, posts automáticos no Discord, o ao vivo com a janela fechada e atualizações automáticas. **O navegador faz a mesma análise localmente**, sem instalar, e acompanha a raid com a aba aberta.
 
-**Para a guilda ver sem log:** com uma noite aberta, o botão **Guilda** no topo publica a análise e os replays no site (login do Warcraft Logs). Quem é da guilda abre pelo link da guilda, em *Configurações → Guilda*, sem instalar nem logar. Com o ao vivo ligado, cada pull vai para o site sozinho.
+**Para a guilda ver sem log:** com uma noite aberta, o botão **Guilda** no topo publica a análise e os replays no site (login do Warcraft Logs). Quem é da guilda abre pelo link da guilda, em *Configurações → Guilda*, sem instalar nem logar. No app desktop, com o ao vivo ligado, cada pull vai para o site sozinho.
 
-Para linkar direto um pull, passe o report e o fight do Warcraft Logs: `https://keter45.github.io/wipe-cause/?report=<código>&fight=<id>` (com o Warcraft Logs conectado; sem `fight`, abre no resumo da noite).
+Para linkar direto um pull, passe o report e o fight do Warcraft Logs: `https://wipe-cause.pages.dev/?report=<código>&fight=<id>` (com o Warcraft Logs conectado; sem `fight`, abre no resumo da noite).
 
 <details>
 <summary>Aviso na instalação do Windows</summary>
