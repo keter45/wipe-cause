@@ -75,20 +75,12 @@ export function Header(props: Props) {
       <LogGroup {...props} />
 
       <span className="topbar-spacer" />
-      {report && (
+      {report && !readOnly && (
         <>
           <CutoffStepper
             value={hasBackend ? props.deathCutoff : report.deathCutoff}
-            disabled={!hasBackend || readOnly || props.busy || !props.canReanalyze}
-            title={
-              readOnly
-                ? v.cutoff
-                : !props.canReanalyze
-                ? t.cutoffMissingLog
-                : hasBackend
-                  ? t.cutoffHint
-                  : t.cutoffBrowser
-            }
+            disabled={!hasBackend || props.busy || !props.canReanalyze}
+            title={!props.canReanalyze ? t.cutoffMissingLog : hasBackend ? t.cutoffHint : t.cutoffBrowser}
             onChange={props.onCutoff}
           />
           <span className="topbar-divider" aria-hidden />
@@ -200,13 +192,15 @@ function LogGroup({ report, busy, onReanalyze, canReanalyze, history, onOpenEntr
 
   const fileName = sourceName(report.file);
   const short = report.ignoredShortPulls;
-  const meta = [
-    t.pulls(report.pulls.length),
-    short > 0 ? t.shortIgnored(short) : null,
-    fileName + (report.localLogs?.length ? t.sources(report.pulls.length - (report.wclPulls ?? 0), report.wclPulls ?? 0) : ''),
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  const meta = readOnly
+    ? t.pulls(report.pulls.length)
+    : [
+        t.pulls(report.pulls.length),
+        short > 0 ? t.shortIgnored(short) : null,
+        fileName + (report.localLogs?.length ? t.sources(report.pulls.length - (report.wclPulls ?? 0), report.wclPulls ?? 0) : ''),
+      ]
+        .filter(Boolean)
+        .join(' · ');
   // o chip corta o texto: o tooltip mostra tudo, com o caminho do log
   const full = [`${logTitle(report.pulls)} · ${meta}`, report.file, ...(report.localLogs ?? [])].join('\n');
   const chipBody = (

@@ -23,7 +23,7 @@ import { NIGHT } from './components/PullList';
 import { bossKey } from './lib/night';
 import { savedDeathCutoff, saveDeathCutoff } from './lib/cutoff';
 import { fetchMissingKillParses } from './lib/wclParses';
-import { PullView } from './components/PullView';
+import { PullView, type PullTab } from './components/PullView';
 import { SpellHoverLayer } from './components/SpellHover';
 import { SoloBossView, SoloNightView, SoloTrendsView } from './components/SoloNight';
 import { useMode } from './lib/mode';
@@ -69,6 +69,8 @@ export default function App() {
   }, [locale, localeChoice]);
   const [report, setReport] = useState<LogReport | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
+  const [pullTabReq, setPullTabReq] = useState<{ tab: PullTab; n: number } | null>(null);
+  const [homePullId, setHomePullId] = useState<number | null>(null);
   // NIGHT = visão geral; chave de boss = resumo do boss; null = pull selecionado
   const [summary, setSummary] = useState<string | null>(NIGHT);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
@@ -507,10 +509,16 @@ export default function App() {
     }
   }, [report]);
 
-  const selectPull = (id: number) => {
+  const selectPull = (id: number, tab?: PullTab) => {
+    setHomePullId(id);
     setPage('analysis');
     setSelected(id);
     setSummary(null);
+    if (tab) setPullTabReq((prev) => ({ tab, n: (prev?.n ?? 0) + 1 }));
+  };
+  const backToHome = () => {
+    if (selected != null) setHomePullId(selected);
+    setPage('home');
   };
   const pulls = report?.pulls ?? [];
   const pull = useMemo(() => report?.pulls.find((p) => p.id === selected) ?? null, [report, selected]);
@@ -611,7 +619,7 @@ export default function App() {
         <main className="content" key={prefsVersion}>
           {page === 'home' && readOnly ? (
             report ? (
-              <ViewerHome pulls={pulls} live={hostLive} onOpenPull={selectPull} />
+              <ViewerHome pulls={pulls} live={hostLive} initialPullId={homePullId} onOpenPull={selectPull} />
             ) : (
               <ViewerEmpty hasHistory={history.length > 0} down={viewerDown} />
             )
@@ -670,6 +678,8 @@ export default function App() {
               nightPulls={pulls.filter((x) => bossKey(x) === bossKey(pull))}
               onRulesChanged={readOnly ? undefined : rulesChanged}
               live={live.status.active}
+              initialTab={pullTabReq}
+              onBackToHome={readOnly ? backToHome : undefined}
             />
           ) : (
             <p className="muted">{messagesOf(appMsg).noPulls}</p>

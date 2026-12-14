@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, ExternalLink, NotebookPen, Play, Sparkles, Star, Video, X } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ExternalLink, NotebookPen, Play, Sparkles, Star, Video, X } from 'lucide-react';
 import { useNote } from '../lib/notes';
 import { addMark, useMarks } from '../lib/marks';
 import { PullMarks } from './PullMarks';
 import { useWclParses } from '../lib/useWclParses';
 import { BossName, Colored } from './Names';
+import { Popover } from './Popover';
+import { useViewerPrefs } from '../lib/viewerPrefs';
 import type { Pull } from '../types';
 import { classColor, clockOf, mmss, pct, shortName } from '../lib/format';
 import { analyzePull, lowestBossHpAtEnd } from '../lib/verdict';
@@ -40,7 +42,8 @@ import { messagesOf, useMessages } from '../i18n';
 import { pullMsg } from './PullView.i18n';
 import { wipeCallText } from '../lib/wipeCall';
 
-type Tab = 'me' | 'mechanics' | 'deaths' | 'interrupts' | 'healcds' | 'players' | 'perf' | 'spells' | 'replay' | 'ask';
+export type PullTab = 'me' | 'mechanics' | 'deaths' | 'interrupts' | 'healcds' | 'players' | 'perf' | 'spells' | 'replay' | 'ask';
+type Tab = PullTab;
 
 /** Aba aberta por último em cada modo: continua nela ao trocar de pull ou voltar das Configurações. */
 const lastTab: Record<AppMode, Tab> = { guild: 'deaths', solo: 'me' };
@@ -60,6 +63,10 @@ interface Props {
   onRulesChanged?: () => void;
   /** o relatório está ao vivo (versão nova da note começa no pull seguinte) */
   live?: boolean;
+  /** aba inicial pedida por um atalho contextual do resumo */
+  initialTab?: { tab: PullTab; n: number } | null;
+  /** modo visitante: voltar ao resumo do início exatamente no try atual */
+  onBackToHome?: () => void;
 }
 
 /** HP de um boss: no corte ("ignorar após N mortes"), se houver. */
@@ -77,16 +84,24 @@ export function PullView(props: Props) {
   );
 }
 
-function PullViewInner({ pull, wclCode, povs, nightPulls, onRulesChanged, live = false }: Props) {
+function PullViewInner({ pull, wclCode, povs, nightPulls, onRulesChanged, live = false, initialTab, onBackToHome }: Props) {
   const t = useMessages(pullMsg);
   useMarks(pull);
   const replayData = useMemo(() => decodeReplay(pull), [pull]);
   const mode = useMode();
   const chosen = useSoloCharacter();
+  const viewerPrefs = useViewerPrefs();
   const solo = mode === 'solo';
-  const [tabState, setTabState] = useState<Tab>(lastTab[mode]);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [tabState, setTabState] = useState<Tab>(initialTab?.tab ?? lastTab[mode]);
   // trocou de modo: volta para a última aba daquele modo ("Você" não existe no modo guilda)
   useEffect(() => setTabState(lastTab[mode]), [mode]);
+  useEffect(() => {
+    if (!initialTab) return;
+    lastTab[mode] = initialTab.tab;
+    setTabState(initialTab.tab);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialTab?.n]);
   const tab: Tab = !solo && tabState === 'me' ? 'deaths' : tabState;
   // ▶ da note de CDs de cura: a aba Replay abre nesse instante; abrir o Replay pela aba começa do zero
   const [replayAt, setReplayAt] = useState(0);
@@ -173,12 +188,37 @@ function PullViewInner({ pull, wclCode, povs, nightPulls, onRulesChanged, live =
     { label: t.groups.fight, tabs: [{ key: 'replay', label: t.tabs.replay }, { key: 'spells', label: t.tabs.spells }] },
       ];
 
+  // no modo visitante ("Só para ver"), abas técnicas secundárias ficam recolhidas em "Mais ▾"
+  const secondaryKeys = useMemo((): Set<Tab> => {
+    if (!readOnly) return new Set();
+    if (solo) return new Set<Tab>(['interrupts', 'players', 'spells']);
+    const s = new Set<Tab>(['interrupts', 'spells']);
+    if (viewerPrefs.preset !== 'healer') s.add('healcds');
+    return s;
+  }, [solo, viewerPrefs.preset]);
+  const primaryGroups = useMemo(
+    () => tabGroups.map((g) => ({ ...g, tabs: g.tabs.filter((x) => !secondaryKeys.has(x.key)) })).filter((g) => g.tabs.length > 0),
+    [tabGroups, secondaryKeys],
+  );
+  const secondaryTabs = useMemo(
+    () => tabGroups.flatMap((g) => g.tabs).filter((x) => secondaryKeys.has(x.key)),
+    [tabGroups, secondaryKeys],
+  );
+  const activeSecondary = secondaryTabs.find((x) => x.key === tab) ?? null;
+
   const clipCtx = useMemo(() => ({ pull, title: `Pull ${pull.pullNumber} · ${pull.encounterName}` }), [pull]);
 
   return (
     <ClipPullContext.Provider value={clipCtx}>
     <SeekContext.Provider value={seek}>
     <div className="pull-view">
+      {onBackToHome && (
+        <div className="pull-back">
+          <button className="btn ghost sm" onClick={onBackToHome}>
+            <ArrowLeft size={14} strokeWidth={1.75} aria-hidden /> {t.backToHome(pull.pullNumber)}
+          </button>
+        </div>
+      )}
       <div className="pull-header">
         <div className="pull-heading">
           <h2>
@@ -300,16 +340,54 @@ function PullViewInner({ pull, wclCode, povs, nightPulls, onRulesChanged, live =
       )}
 
       <div className="tabs" role="tablist" aria-label={t.tabsAria}>
-        {tabGroups.map((g) => (
+        {primaryGroups.map((g) => (
           <div key={g.label} className="tab-group" role="presentation" aria-label={g.label}>
-            {g.tabs.map((t) => (
-              <button key={t.key} role="tab" aria-selected={tab === t.key} className={tab === t.key ? 'active' : ''} onClick={() => setTab(t.key)}>
-                {t.label}
-                {t.count != null && <span className="tab-count">{t.count}</span>}
+            {g.tabs.map((item) => (
+              <button key={item.key} role="tab" aria-selected={tab === item.key} className={tab === item.key ? 'active' : ''} onClick={() => setTab(item.key)}>
+                {item.label}
+                {item.count != null && <span className="tab-count">{item.count}</span>}
               </button>
             ))}
           </div>
         ))}
+        {secondaryTabs.length > 0 && (
+          <div className="tab-group" role="presentation">
+            <Popover
+              open={moreOpen}
+              onClose={() => setMoreOpen(false)}
+              label={t.moreTabsAria}
+              trigger={
+                <button
+                  role="tab"
+                  aria-selected={activeSecondary != null}
+                  aria-expanded={moreOpen}
+                  className={`tab-more-btn ${activeSecondary ? 'active' : ''}`}
+                  onClick={() => setMoreOpen((o) => !o)}
+                >
+                  {activeSecondary ? activeSecondary.label : t.moreTabs}
+                  <ChevronDown size={13} strokeWidth={1.75} aria-hidden />
+                </button>
+              }
+            >
+              <div className="tab-more-menu" role="menu">
+                {secondaryTabs.map((item) => (
+                  <button
+                    key={item.key}
+                    role="menuitem"
+                    className={`tab-more-item ${tab === item.key ? 'active' : ''}`}
+                    onClick={() => {
+                      setTab(item.key);
+                      setMoreOpen(false);
+                    }}
+                  >
+                    <span>{item.label}</span>
+                    {item.count != null && <span className="muted small tabular">{item.count}</span>}
+                  </button>
+                ))}
+              </div>
+            </Popover>
+          </div>
+        )}
         <span className="topbar-spacer" />
         {/* a IA usa a chave de quem compartilhou: fora do link de visualização */}
         {!readOnly && (

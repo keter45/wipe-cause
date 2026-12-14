@@ -52,6 +52,9 @@ export const pullMsg = defineMessages(
     noteAria: 'Anotação do pull',
     focus: G.pt.progressionFocus,
     focusMark: 'Foco',
+    backToHome: (n: number) => `Voltar ao resumo (Try #${n})`,
+    moreTabs: 'Mais',
+    moreTabsAria: 'Outras abas técnicas',
   },
   {
     errorScope: 'in this pull',
@@ -103,5 +106,8 @@ export const pullMsg = defineMessages(
     noteAria: 'Pull note',
     focus: G.en.progressionFocus,
     focusMark: 'Focus',
+    backToHome: (n: number) => `Back to summary (Try #${n})`,
+    moreTabs: 'More',
+    moreTabsAria: 'More technical tabs',
   },
 );
