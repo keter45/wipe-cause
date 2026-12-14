@@ -11,7 +11,11 @@ import { collectSharedPrefs } from './sharedPrefs';
 import { realLocalStorage } from './viewerStorage';
 import { KEYS } from './storage';
 import { entryId } from '../web/history';
-import type { LogReport, Pull } from '../types';
+import { encodeReplay, encodeReport, MAX_REPLAY_PACK_BYTES, medianMaxHp, packReplays, replayPart, roundNumbers, withReplay } from './guildCodec';
+import { compressZstd, decompressZstd, isZstd } from './guildZstd';
+import type { LogReport } from '../types';
+
+export { replayPart, roundNumbers, withReplay };
 
 /** O site com a API das guildas. `VITE_GUILD_SITE` troca (deploy de teste, `wrangler pages dev`). */
 export const GUILD_SITE: string = (import.meta.env.VITE_GUILD_SITE as string | undefined) ?? 'https://wipe-cause.pages.dev';
@@ -84,23 +88,73 @@ function errorText(code: string, detail: Record<string, unknown>): string {
   }
 }
 
-/** Chamada à API; erro vira `GuildError` com o texto traduzido. */
-export async function api<T>(path: string, init: { method?: string; body?: unknown; raw?: ArrayBuffer; headers?: Record<string, string> } = {}): Promise<T> {
-  let r: Response;
-  try {
-    r = await fetch(`${apiBase()}${path}`, {
-      method: init.method ?? 'POST',
-      headers: { ...(init.raw ? {} : { 'content-type': 'application/json' }), ...init.headers },
-      body: init.raw ?? (init.body === undefined ? undefined : JSON.stringify(init.body)),
-    });
-  } catch {
-    throw new GuildError('offline', errorText('offline', {}));
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+const RETRYABLE_STATUS = new Set([429, 502, 503, 504]);
+const MAX_RETRIES = 3;
+const RETRY_BASE_MS = 1_000;
+const MAX_RETRY_AFTER_MS = 15_000;
+
+function retryDelayMs(attempt: number, retryAfterHeader: string | null, baseMs: number): number {
+  const sec = retryAfterHeader ? Number(retryAfterHeader) : NaN;
+  if (Number.isFinite(sec) && sec > 0) return Math.min(MAX_RETRY_AFTER_MS, Math.round(sec * 1000));
+  const jitter = 0.8 + Math.random() * 0.4;
+  return Math.round(baseMs * 2 ** attempt * jitter);
+}
+
+/**
+ * Chamada à API com retry e backoff exponencial em erros transitórios (429 de rajada, 502/503/504
+ * e quedas momentâneas de rede). Erros definitivos (inclusive limite diário do KV) falham na hora.
+ */
+export async function api<T>(
+  path: string,
+  init: {
+    method?: string;
+    body?: unknown;
+    raw?: ArrayBuffer | Uint8Array;
+    headers?: Record<string, string>;
+    decode?: (buf: Uint8Array) => T;
+    /** só testes: substitui o atraso base do retry (ms) */
+    retryBaseMs?: number;
+  } = {},
+): Promise<T> {
+  const baseMs = init.retryBaseMs ?? RETRY_BASE_MS;
+  for (let attempt = 0; ; attempt++) {
+    let r: Response;
+    try {
+      const rawBody = init.raw instanceof Uint8Array ? new Blob([init.raw as Uint8Array<ArrayBuffer>]) : init.raw;
+      r = await fetch(`${apiBase()}${path}`, {
+        method: init.method ?? 'POST',
+        headers: { ...(init.raw ? {} : { 'content-type': 'application/json' }), ...init.headers },
+        body: rawBody ?? (init.body === undefined ? undefined : JSON.stringify(init.body)),
+      });
+    } catch {
+      if (attempt < MAX_RETRIES) {
+        await sleep(retryDelayMs(attempt, null, baseMs));
+        continue;
+      }
+      throw new GuildError('offline', errorText('offline', {}));
+    }
+    if (r.ok) {
+      const codec = r.headers.get('x-wipe-codec');
+      const ctype = r.headers.get('content-type') ?? '';
+      if (init.decode && (codec === 'zstd-v1' || codec === 'pack-v1' || ctype.includes('application/octet-stream'))) {
+        const packed = new Uint8Array(await r.arrayBuffer());
+        const raw = codec === 'zstd-v1' || (codec !== 'pack-v1' && isZstd(packed)) ? decompressZstd(packed) : packed;
+        return init.decode(raw);
+      }
+      return (await r.json()) as T;
+    }
+    const b = (await r.json().catch(() => null)) as ({ error?: string; daily?: boolean } & Record<string, unknown>) | null;
+    // limite diário do KV não resolve com retry; rate limit de rajada e 502/503/504 sim
+    if (RETRYABLE_STATUS.has(r.status) && !b?.daily && attempt < MAX_RETRIES) {
+      await sleep(retryDelayMs(attempt, r.headers.get('retry-after'), baseMs));
+      continue;
+    }
+    // limite grátis do Cloudflare (erro 1027 ou cota diária do KV) chega como 429 ou 503
+    const code = b?.error ?? (r.status === 429 || r.status === 503 ? 'limit' : 'server');
+    throw new GuildError(code, errorText(code, b ?? {}), b ?? {});
   }
-  if (r.ok) return (await r.json()) as T;
-  const b = (await r.json().catch(() => null)) as ({ error?: string } & Record<string, unknown>) | null;
-  // limite grátis do Cloudflare (erro 1027) chega como 429 ou 503 sem o nosso JSON
-  const code = b?.error ?? (r.status === 429 || r.status === 503 ? 'limit' : 'server');
-  throw new GuildError(code, errorText(code, b ?? {}), b ?? {});
 }
 
 // ---------------------------------------------------------------- sessão
@@ -160,31 +214,6 @@ export function publicReport(r: LogReport): LogReport {
   if (out.localLogs) out.localLogs = out.localLogs.map(publicPath);
   for (const p of out.pulls) if (p.logFile) p.logFile = publicPath(p.logFile);
   return out;
-}
-
-/**
- * Números com casas demais: 2 casas (abaixo de 1, 3 algarismos). Contas como `21.902677536010742`
- * são dezenas de milhares numa noite; arredondar deixa a análise ~7% menor no site.
- */
-export const roundNumbers = (_key: string, v: unknown) =>
-  typeof v === 'number' && Number.isFinite(v) && !Number.isInteger(v) ? (Math.abs(v) >= 1 ? Math.round(v * 100) / 100 : Number(v.toPrecision(3))) : v;
-
-/** O que o replay repete da análise da noite (mesmos campos e itens, só relidos sozinhos): não vai ao site. */
-const IN_REPORT = ['players', 'deaths', 'mechanics', 'enemySpells', 'enemyHits'] as const;
-
-/** O replay como vai para o site: só o que a análise da noite não tem (`fight`, as posições completas…). */
-export function replayPart(fight: Pull): Partial<Pull> {
-  const out: Partial<Pull> = { ...fight };
-  for (const k of IN_REPORT) delete out[k];
-  return out;
-}
-
-/** O replay de volta, no site: o pull da análise com a parte do replay por cima (as publicações antigas vêm inteiras). */
-export const withReplay = (pull: Pull, part: Partial<Pull>): Pull => ({ ...pull, ...part });
-
-async function gzip(text: string): Promise<ArrayBuffer> {
-  const stream = new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'));
-  return new Response(stream).arrayBuffer();
 }
 
 // ---------------------------------------------------------------- a mesma noite (docs/designs/guild-live-publish.md)
@@ -251,14 +280,15 @@ export async function publishNight(entry: HistoryEntry, guild: GuildInfo, onStep
   await api(`${base}/begin`, { body: { night: entry.id, size: 1, ...key }, headers: h });
 
   // o replay completo é relido do log (ou do WCL) no PC de quem publica: o visitante não tem o log
+  const maxHp = medianMaxHp(full);
   const pulls = full.pulls.filter((p) => p.logFile && p.logOffset != null && !already.has(pullName(p.logFile, p.logOffset)));
-  const replays: { name: string; bytes: ArrayBuffer }[] = [];
+  const replays: { name: string; bytes: Uint8Array }[] = [];
   const failed: string[] = [];
   onStep({ stage: 'replays', done: 0, total: pulls.length });
   for (const [i, p] of pulls.entries()) {
     try {
       const fight = await loadFight(p);
-      replays.push({ name: pullName(p.logFile!, p.logOffset!), bytes: await gzip(JSON.stringify(replayPart(fight), roundNumbers)) });
+      replays.push({ name: pullName(p.logFile!, p.logOffset!), bytes: await compressZstd(encodeReplay(fight, maxHp), 9) });
     } catch {
       // sem o log (ou sem o WCL) neste PC: a versão já publicada deste replay continua
       failed.push(pullName(p.logFile!, p.logOffset!));
@@ -266,32 +296,37 @@ export async function publishNight(entry: HistoryEntry, guild: GuildInfo, onStep
     onStep({ stage: 'replays', done: i + 1, total: pulls.length });
   }
 
-  const files: { part: string; bytes: ArrayBuffer }[] = [
+  // quando sobe a noite toda com 2+ replays novos (e cabe no limite de chave do KV), empacota todos
+  // em 1 único blob `replays` (WCK1): reduz ~20-30 gravações KV por noite para apenas 2
+  const replayBytes = replays.reduce((s, r) => s + r.bytes.byteLength, 0);
+  const usePack = replays.length >= 2 && already.size === 0 && replayBytes <= MAX_REPLAY_PACK_BYTES;
+  const files: { part: string; bytes: Uint8Array }[] = [
     // a versão da Evolução não vai mais: o site a calcula da análise (docs/designs/guild-share.md)
-    { part: 'report', bytes: await gzip(JSON.stringify(report, roundNumbers)) },
-    ...replays.map((r) => ({ part: `p/${r.name}`, bytes: r.bytes })),
+    { part: 'report', bytes: await compressZstd(encodeReport(report), 12) },
+    ...(usePack ? [{ part: 'replays', bytes: packReplays(replays) }] : replays.map((r) => ({ part: `p/${r.name}`, bytes: r.bytes }))),
   ];
   const total = files.reduce((s, f) => s + f.bytes.byteLength, 0);
   await api(`${base}/begin`, { body: { night: entry.id, size: total, ...key }, headers: h });
 
   let sent = 0;
   onStep({ stage: 'upload', sent, total });
-  const queue = [...files];
-  const worker = async () => {
-    for (let f = queue.shift(); f; f = queue.shift()) {
-      await api(`${base}/blob?night=${entry.id}&part=${encodeURIComponent(f.part)}`, { method: 'PUT', raw: f.bytes, headers: h });
-      sent += f.bytes.byteLength;
-      onStep({ stage: 'upload', sent, total });
-    }
-  };
-  await Promise.all([worker(), worker(), worker()]);
+  // envio sequencial evita rajadas simultâneas que disparam rate limit do Cloudflare no mass upload
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i];
+    await api(`${base}/blob?night=${entry.id}&part=${encodeURIComponent(f.part)}`, { method: 'PUT', raw: f.bytes, headers: h });
+    sent += f.bytes.byteLength;
+    onStep({ stage: 'upload', sent, total });
+    if (files.length > 2 && i + 1 < files.length) await sleep(150);
+  }
 
   const { logPath, ...rest } = entry;
   const res = await api<{ key: string }>(`${base}/commit`, {
     body: {
       night: entry.id,
       entry: { ...rest, logPath: publicPath(logPath) },
-      pulls: replays.map((r) => r.name),
+      pulls: usePack ? [] : replays.map((r) => r.name),
+      packed: usePack,
+      keepPack: !usePack && already.size > 0,
       keep: [...failed, ...already],
       size: total,
       prefs: store() ? collectSharedPrefs(store()!) : null,
