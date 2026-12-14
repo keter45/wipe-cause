@@ -28,7 +28,8 @@ O site sai do GitHub Pages para o **Cloudflare Pages**, com uma API própria (Pa
 redireciona para o novo.
 
 O envio sozinho no ao vivo e a mesma noite publicada por duas pessoas estão em
-[guild-live-publish.md](guild-live-publish.md).
+[guild-live-publish.md](guild-live-publish.md). O formato binário compacto com Zstd está em
+[guild-compact-storage.md](guild-compact-storage.md).
 
 ## The Problem
 

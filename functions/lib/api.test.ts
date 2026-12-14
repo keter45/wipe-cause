@@ -294,3 +294,101 @@ describe('versão da Evolução', () => {
     expect(await env.FILES.head(`g/${G}/n/abc123/report.json.gz`)).not.toBeNull();
   });
 });
+
+describe('formato compacto Zstd e compatibilidade com gzip antigo', () => {
+  it('detecta magic bytes Zstd (ArrayBuffer e ReadableStream fatiado) sem quebrar blobs gzip antigos', async () => {
+    const { session } = await login('tokMember');
+    const key = await publish(session, 'z1', ['aa-1']);
+    const h = auth(session);
+    const zstdBytes = new Uint8Array([0x28, 0xb5, 0x2f, 0xfd, 1, 2, 3, 4, 5]);
+    const gzBytes = new Uint8Array([0x1f, 0x8b, 0x08, 0x00, 9, 8, 7]);
+
+    await call('PUT', `/api/g/${G}/blob?night=z1&part=report`, { raw: zstdBytes.buffer, headers: h });
+    await call('PUT', `/api/g/${G}/blob?night=z1&part=${encodeURIComponent('p/aa-1')}`, { raw: gzBytes.buffer, headers: h });
+
+    const k = { 'x-wipe-guild-key': key };
+    const rZstd = await invoke('history_load', { id: 'z1' }, k);
+    expect(rZstd.headers.get('content-type')).toBe('application/octet-stream');
+    expect(rZstd.headers.get('x-wipe-codec')).toBe('zstd-v1');
+    expect(rZstd.headers.get('content-encoding')).toBeNull();
+    expect(new Uint8Array(await rZstd.arrayBuffer())).toEqual(zstdBytes);
+
+    const rGz = await invoke('fight_replay', { night: 'z1', pull: 'aa-1' }, k);
+    expect(rGz.headers.get('content-type')).toBe('application/json');
+    expect(rGz.headers.get('content-encoding')).toBe('gzip');
+    expect(rGz.headers.get('x-wipe-codec')).toBeNull();
+    expect(new Uint8Array(await rGz.arrayBuffer())).toEqual(gzBytes);
+
+    // ReadableStream em pedaços pequenos (como KV/R2) preserva todos os bytes
+    const origGet = env.FILES.get;
+    env.FILES.get = async (keyName) => {
+      const raw = (await origGet(keyName)) as ArrayBuffer | null;
+      if (!raw) return null;
+      const u = new Uint8Array(raw);
+      return new ReadableStream({
+        start(ctrl) {
+          ctrl.enqueue(u.subarray(0, 2));
+          ctrl.enqueue(u.subarray(2, 5));
+          ctrl.enqueue(u.subarray(5));
+          ctrl.close();
+        },
+      });
+    };
+    const rStream = await invoke('history_load', { id: 'z1' }, k);
+    expect(rStream.headers.get('x-wipe-codec')).toBe('zstd-v1');
+    expect(new Uint8Array(await rStream.arrayBuffer())).toEqual(zstdBytes);
+
+    // republicar uma noite antiga com Zstd via commit recalcula o tamanho e substitui no lugar
+    env.FILES.get = origGet;
+    await call('PUT', `/api/g/${G}/blob?night=z1&part=${encodeURIComponent('p/aa-1')}`, { raw: zstdBytes.buffer, headers: h });
+    const newSize = zstdBytes.byteLength * 2;
+    const commit = await call('POST', `/api/g/${G}/commit`, {
+      body: { night: 'z1', entry: { title: 'Ula\'tek Mythic', raidStartMs: 1000 }, pulls: ['aa-1'], size: newSize, guild: { name: 'Dynamic', serverName: 'Azralon', region: 'US' } },
+      headers: h,
+    });
+    expect(commit.status).toBe(200);
+    expect(env.DB.rows.find((n) => n.night_id === 'z1')?.size).toBe(newSize);
+    const rReplayZstd = await invoke('fight_replay', { night: 'z1', pull: 'aa-1' }, k);
+    expect(rReplayZstd.headers.get('x-wipe-codec')).toBe('zstd-v1');
+  });
+
+  it('suporta pack de replays (WCK1) num único blob, serve pack-v1 e apaga corretamente', async () => {
+    const { session } = await login('tokMember');
+    const h = auth(session);
+    const zstdBytes = new Uint8Array([0x28, 0xb5, 0x2f, 0xfd, 1, 2, 3]);
+    const packBytes = new Uint8Array([0x57, 0x43, 0x4b, 0x31, 0, 0]); // WCK1
+
+    expect((await call('PUT', `/api/g/${G}/blob?night=pk1&part=report`, { raw: zstdBytes.buffer, headers: h })).status).toBe(200);
+    expect((await call('PUT', `/api/g/${G}/blob?night=pk1&part=replays`, { raw: packBytes.buffer, headers: h })).status).toBe(200);
+    const c = await call('POST', `/api/g/${G}/commit`, {
+      body: { night: 'pk1', entry: { title: 'Coiled Altar', raidStartMs: 2000 }, pulls: [], packed: true, size: zstdBytes.byteLength + packBytes.byteLength, guild: { name: 'Dynamic', serverName: 'Azralon', region: 'US' } },
+      headers: h,
+    });
+    expect(c.status).toBe(200);
+    const { key } = (await c.json()) as { key: string };
+    const k = { 'x-wipe-guild-key': key };
+
+    const list = (await (await invoke('history_list', {}, k)).json()) as { id: string; packed?: boolean }[];
+    expect(list[0]).toMatchObject({ id: 'pk1', packed: true });
+
+    const rPack = await invoke('fight_replays', { night: 'pk1' }, k);
+    expect(rPack.status).toBe(200);
+    expect(rPack.headers.get('x-wipe-codec')).toBe('pack-v1');
+    expect(new Uint8Array(await rPack.arrayBuffer())).toEqual(packBytes);
+
+    // apagar limpa tanto report quanto replays sem deixar órfãos
+    expect((await call('DELETE', `/api/g/${G}/n/pk1`, { headers: h })).status).toBe(200);
+    expect(env.FILES.map.size).toBe(0);
+  });
+
+  it('sinaliza erro de limite diário do KV como 429 limit com daily: true', async () => {
+    const { session } = await login('tokMember');
+    const h = auth(session);
+    env.FILES.put = async () => {
+      throw new Error('KV put() limit exceeded for the day.');
+    };
+    const r = await call('PUT', `/api/g/${G}/blob?night=lim1&part=report`, { raw: bytes('x'), headers: h });
+    expect(r.status).toBe(429);
+    expect(await r.json()).toMatchObject({ error: 'limit', daily: true });
+  });
+});

@@ -46,6 +46,8 @@ export function GuildBulkPublish({ guild, published, onDone }: { guild: GuildInf
         const r = await publishNight(e, guild, (step) => setProgress({ i: i + 1, n: list.length, step }));
         failed += r.failedReplays;
         done++;
+        // pausa curta entre noites para evitar rajada contínua de requisições no Cloudflare
+        if (i + 1 < list.length) await new Promise((resolve) => setTimeout(resolve, 400));
       } catch (err) {
         // a mesma noite de outra pessoa: fica de fora, para a escolha no botão Guilda
         const c = conflictOf(err);
