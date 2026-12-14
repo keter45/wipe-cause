@@ -98,12 +98,12 @@ In **Live** mode, see the analysis between pulls and automatically send the wipe
 | **Warcraft Logs** | Bring together local logs and guild reports; download missing pulls. |
 | **Warcraft Recorder** | Open the video at the mistake and switch between guild POVs. |
 | **Interrupts and dispels** | Review missed kicks, assignments and dispel timing. |
-| **Ask the AI** | Ask questions using the pull's deaths, mechanics and notes as context (desktop app only). |
+| **Ask the AI** | Ask questions using the pull's deaths, mechanics and notes as context. |
 | **English and Portuguese** | Switch the interface, analysis and share cards together. |
 
 ## Get started
 
-**[Download for Windows](https://github.com/keter45/wipe-cause/releases/latest/download/WipeCause_x64-setup.exe)** or **[open in your browser](https://keter45.github.io/wipe-cause/)**.
+**[Download for Windows](https://github.com/keter45/wipe-cause/releases/latest/download/WipeCause_x64-setup.exe)** or **[open in your browser](https://wipe-cause.pages.dev/)**.
 
 1. In WoW, enable **Advanced Combat Logging** under *Options → Network* and type `/combatlog` before raiding.
 2. Open your log in Wipe Cause. The desktop app usually finds the WoW logs folder automatically; in the browser, choose the `Logs` folder (in Firefox, drag the folder onto the page) or drop `WoWCombatLog.txt`.
@@ -111,9 +111,9 @@ In **Live** mode, see the analysis between pulls and automatically send the wipe
 
 The desktop app adds Warcraft Recorder videos, automatic Discord posts, live monitoring with the window closed and automatic updates. **The browser runs the same analysis locally**, with no install, and follows the raid while the tab is open.
 
-**For the guild to see it without the log:** with a night open, the **Guild** button at the top publishes the analysis and replays to the site (Warcraft Logs login). Guild members open it from the guild link, in *Settings → Guild*, with no install and no login. With live mode on, each pull goes to the site on its own.
+**For the guild to see it without the log:** with a night open, the **Guild** button at the top publishes the analysis and replays to the site (Warcraft Logs login). Guild members open it from the guild link, in *Settings → Guild*, with no install and no login. In the desktop app with live mode on, each pull goes to the site on its own.
 
-To link straight to a pull, add the Warcraft Logs report and fight: `https://keter45.github.io/wipe-cause/?report=<code>&fight=<id>` (Warcraft Logs has to be connected; without `fight` it opens the night summary).
+To link straight to a pull, add the Warcraft Logs report and fight: `https://wipe-cause.pages.dev/?report=<code>&fight=<id>` (Warcraft Logs has to be connected; without `fight` it opens the night summary).
 
 <details>
 <summary>Windows installation notice</summary>

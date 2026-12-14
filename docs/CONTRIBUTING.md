@@ -14,10 +14,11 @@
 | `rotations/` | base rotation per spec (YAML), kept up to date by `npm run refresh` and the `rotation-refresh` skill |
 | `src/lib/simProfile.ts` | the fight model the SimulationCraft bot plays, checked per boss by `npm run sim:check` and the `sim-calibrate` skill |
 | `functions/` | the site API on Cloudflare Pages (`functions/api/[[route]].ts`, `functions/lib/`, `functions/schema.sql`), which keeps the guild analyses |
-| `public/` | files served as they are: the arenas (`public/arenas/*.webp`) and the login return page (`oauth.html`) |
+| `public/` | files served as they are: the arenas (`public/arenas/*.webp`), the icon (`favicon.svg`) and the login return page (`oauth.html`) |
+| `site/` | static overview/SEO pages (`about/`, `pt-br/`), `robots.txt`, `sitemap.xml`, `site.webmanifest`, `og-image.png` and Google verification, included only in the web build (`--mode web`) |
 | `scripts/` | the `npm run` commands (refresh, boss:new, replay:check, sim:check, release and others) |
 | `data/` | editable tables: defensives per class, consumables, interrupts, player utility such as CC (`utility.json`), the healing CDs of the [healing CD note](heal-cd-note.md) (in Portuguese) (`heal-cooldowns.json`) and the boss arenas (`arenas.json`) |
-| `docs/screenshots/` | screenshots and animated clips of the README and the user guide (`pt/` and `en/`) |
+| `docs/screenshots/` | screenshots and animated clips of the README, the user guide and the static pages in `site/` (`pt/` and `en/`) |
 | [`docs/designs/`](designs/SITEMAP.md) | design docs for big features (in Portuguese), indexed in `SITEMAP.md` |
 | [`docs/APP-MAP.pt-BR.md`](APP-MAP.pt-BR.md) | map of the screens and how they connect (in Portuguese) |
 
@@ -77,7 +78,7 @@ Other development tools:
 
 | Command | What |
 |---|---|
-| `npm test` | Vitest tests (interface, language guards, scripts) |
+| `npm test` | Vitest tests (interface, site API in `functions/`, language guards, scripts) |
 | `npm run typecheck` | TypeScript check without building |
 | `npm run dev` / `npm run build` / `npm run preview` | the interface in Vite without Tauri, the production build (CI runs it) and a preview of that build |
 | `cargo clippy -p wipe-core --all-targets -- -D warnings` | core lint; CI fails on any warning |

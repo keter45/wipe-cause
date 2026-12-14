@@ -14,10 +14,11 @@
 | `rotations/` | rotação base por spec (YAML), mantida pelo `npm run refresh` e pela skill `rotation-refresh` |
 | `src/lib/simProfile.ts` | o modelo da luta que o robô do SimulationCraft joga, conferido por boss pelo `npm run sim:check` e pela skill `sim-calibrate` |
 | `functions/` | a API do site no Cloudflare Pages (`functions/api/[[route]].ts`, `functions/lib/`, `functions/schema.sql`), que guarda as análises da guilda |
-| `public/` | arquivos servidos como estão: as arenas (`public/arenas/*.webp`) e o retorno do login (`oauth.html`) |
+| `public/` | arquivos servidos como estão: as arenas (`public/arenas/*.webp`), o ícone (`favicon.svg`) e o retorno do login (`oauth.html`) |
+| `site/` | páginas estáticas de apresentação/SEO (`about/`, `pt-br/`), `robots.txt`, `sitemap.xml`, `site.webmanifest`, `og-image.png` e verificação do Google, incluídas só no build web (`--mode web`) |
 | `scripts/` | os comandos `npm run` (refresh, boss:new, replay:check, sim:check, release e outros) |
 | `data/` | tabelas editáveis: defensivos por classe, consumíveis, interrupts, utilidade dos players como CC (`utility.json`), os CDs de cura da [note de CDs](heal-cd-note.md) (`heal-cooldowns.json`) e as arenas dos bosses (`arenas.json`) |
-| `docs/screenshots/` | prints e clipes animados do README e do guia de uso (`pt/` e `en/`) |
+| `docs/screenshots/` | prints e clipes animados do README, do guia de uso e das páginas estáticas de `site/` (`pt/` e `en/`) |
 | [`docs/designs/`](designs/SITEMAP.md) | design docs das features grandes, com índice no `SITEMAP.md` |
 | [`docs/APP-MAP.pt-BR.md`](APP-MAP.pt-BR.md) | mapa das telas e de como elas se ligam |
 
@@ -77,7 +78,7 @@ Outras ferramentas de desenvolvimento:
 
 | Comando | O quê |
 |---|---|
-| `npm test` | testes do Vitest (interface, guardas de idioma, scripts) |
+| `npm test` | testes do Vitest (interface, API do site em `functions/`, guardas de idioma, scripts) |
 | `npm run typecheck` | confere o TypeScript sem gerar build |
 | `npm run dev` / `npm run build` / `npm run preview` | a interface no Vite sem o Tauri, o build de produção (o CI roda) e uma prévia desse build |
 | `cargo clippy -p wipe-core --all-targets -- -D warnings` | lint do núcleo; o CI falha com qualquer aviso |
