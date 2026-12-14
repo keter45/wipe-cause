@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest';
-import { pendingNights, publicPath, publicReport, pullName, replayPart, roundNumbers, withReplay, type PublishedNight } from './guild';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { api, pendingNights, publicPath, publicReport, pullName, replayPart, roundNumbers, withReplay, type PublishedNight } from './guild';
+import { decodeReport, encodeReport } from './guildCodec';
+import { compressZstd } from './guildZstd';
 import type { HistoryEntry } from './api';
 import type { LogReport, Pull } from '../types';
 
@@ -66,5 +68,61 @@ describe('o que vai para o site fica menor', () => {
     expect(back.players).toBe(fromReport.players);
     expect(back.casts).toBe(part.casts);
     expect(back.tracks).toBe(part.tracks);
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('api() lê resposta Zstd binária (zstd-v1) e continua lendo JSON legado', async () => {
+    const report = {
+      file: 'WoWCombatLog.txt',
+      logVersion: 22,
+      advancedLogging: true,
+      lines: 100,
+      parseMs: 10,
+      pulls: [],
+      deathCutoff: 4,
+      ignoredShortPulls: 0,
+      ruleErrors: [],
+    } satisfies LogReport;
+    const packed = await compressZstd(encodeReport(report), 9);
+
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(
+          new Response(new Blob([packed as Uint8Array<ArrayBuffer>]), {
+            status: 200,
+            headers: { 'content-type': 'application/octet-stream', 'x-wipe-codec': 'zstd-v1' },
+          }),
+        )
+        .mockResolvedValueOnce(new Response(JSON.stringify(report), { status: 200, headers: { 'content-type': 'application/json' } })),
+    );
+
+    const fromZstd = await api<LogReport>('/api/invoke', { body: { cmd: 'history_load' }, decode: decodeReport });
+    expect(fromZstd).toEqual(report);
+
+    const fromJson = await api<LogReport>('/api/invoke', { body: { cmd: 'history_load' }, decode: decodeReport });
+    expect(fromJson).toEqual(report);
+  });
+
+  it('api() faz retry com backoff em 429 transitório e 503, mas não repete em limite diário do KV', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('rate limited', { status: 429 }))
+      .mockResolvedValueOnce(new Response('unavailable', { status: 503 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const res = await api<{ ok: boolean }>('/api/g/1/blob', { raw: new Uint8Array([1, 2]), retryBaseMs: 1 });
+    expect(res).toEqual({ ok: true });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+
+    const dailyMock = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify({ error: 'limit', daily: true }), { status: 429, headers: { 'content-type': 'application/json' } }));
+    vi.stubGlobal('fetch', dailyMock);
+    await expect(api('/api/g/1/blob', { raw: new Uint8Array([1, 2]), retryBaseMs: 1 })).rejects.toMatchObject({ code: 'limit' });
+    expect(dailyMock).toHaveBeenCalledTimes(1);
   });
 });

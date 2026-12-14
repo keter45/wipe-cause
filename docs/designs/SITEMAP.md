@@ -26,6 +26,7 @@ Quando usar o fluxo: seção "Fluxo de feature" do
 | [page-share.md](page-share.md) | Implemented | 2026-12-09 | @keter45 | `src/` | Compartilhar a noite e o boss como a própria página: cartões marcados ou a página inteira, e hits de cada um como "81× · 14/14" |
 | [guild-live-publish.md](guild-live-publish.md) | Implemented | 2026-12-10 | @keter45 | `functions/`, `src/` | Publicar para a guilda sozinho no ao vivo, um pull por vez; botão Guilda só nas noites passadas e no conflito de duas pessoas na mesma noite |
 | [web-first-run.md](web-first-run.md) | Implemented | 2026-12-09 | @keter45 | `src/components/`, `src/web/`, `src/lib/` | Primeira visita no site: o essencial em 3 passos (combat log no jogo, pasta Logs e Warcraft Logs), o opcional numa linha, e uma linha de status depois de pronto |
+| [guild-compact-storage.md](guild-compact-storage.md) | Approved | 2026-12-14 | @keter45 | `src/lib/`, `functions/`, `src-tauri/` | Armazenamento compacto da guilda: formato binário colunar e deduplicado (`WCR1`/`WCP1`) com Zstd descompactado no navegador (~3,6× menor e 3–10× mais rápido) |
 
 Status: Proposed → Approved → Implemented → Superseded by `<design>`.
 

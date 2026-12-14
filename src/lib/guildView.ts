@@ -6,6 +6,8 @@
 import { messagesOf } from '../i18n';
 import { guildMsg } from './guild.i18n';
 import { api, authHeader, GuildError, pullName, savedSession, withReplay } from './guild';
+import { decodeReplay, decodeReport, indexReplayPack } from './guildCodec';
+import { decompressZstd } from './guildZstd';
 import { viewerGuild } from './backend';
 import { KEYS } from './storage';
 import type { LogReport, Pull } from '../types';
@@ -39,12 +41,19 @@ function headers(): Record<string, string> {
   return h;
 }
 
-const call = <T>(cmd: string, args: Record<string, unknown> = {}) => api<T>('/api/invoke', { body: { cmd, args }, headers: headers() });
+const call = <T>(cmd: string, args: Record<string, unknown> = {}, decode?: (buf: Uint8Array) => T) =>
+  api<T>('/api/invoke', { body: { cmd, args }, headers: headers(), decode });
 
 /** Noite aberta agora: o replay completo de um pull é guardado junto da noite. */
 let currentNight = '';
 /** A análise da noite aberta: o replay no site leva só o que ela não tem, e volta junto com o pull dela. */
 let currentReport: Promise<LogReport> | null = null;
+/** Noites que têm pack único de replays (`WCK1`), conhecido pela `history_list`. */
+const packedNights = new Set<string>();
+let listLoaded = false;
+/** Cache em memória do pack da noite aberta: os demais pulls da noite abrem com 0 requests extras. */
+let packNight = '';
+let currentPack: Promise<Map<string, Uint8Array> | null> | null = null;
 
 interface Listed {
   id: string;
@@ -52,6 +61,29 @@ interface Listed {
   raidStartMs: number | null;
   savedAt: number;
   publishedAt: number;
+  packed?: boolean;
+}
+
+async function listNights(): Promise<Listed[]> {
+  const list = await call<Listed[]>('history_list');
+  packedNights.clear();
+  for (const e of list) if (e.packed) packedNights.add(e.id);
+  listLoaded = true;
+  return list;
+}
+
+function loadPack(night: string): Promise<Map<string, Uint8Array> | null> {
+  if (listLoaded && !packedNights.has(night)) return Promise.resolve(null);
+  if (packNight !== night || !currentPack) {
+    packNight = night;
+    currentPack = call<Map<string, Uint8Array>>('fight_replays', { night }, indexReplayPack).catch((err) => {
+      if (err instanceof GuildError && err.code === 'no_replay') return null;
+      // erro transitório: limpa para tentar de novo
+      if (packNight === night) currentPack = null;
+      throw err;
+    });
+  }
+  return currentPack;
 }
 
 /** Uma por vez em `n` filas: a Evolução de muitas noites não baixa todas as análises juntas. */
@@ -70,16 +102,16 @@ async function inQueues<T, R>(items: T[], n: number, run: (t: T) => Promise<R>):
  * publicadas antes vêm prontas (`guild_trend`); as outras, da análise, enxugada aqui.
  */
 async function trends() {
-  const list = await call<Listed[]>('history_list');
+  const list = await listNights();
   const { idbGet, idbSet } = await import('../web/store');
   const { compact } = await import('../web/history');
   const out = await inQueues(list, 3, async (e) => {
     const key = `guild-trend:${viewerGuild}:${e.id}:${e.publishedAt}`;
     let report = await idbGet<LogReport>(key).catch(() => undefined);
     if (!report) {
-      report = await call<LogReport>('guild_trend', { id: e.id }).catch(async (err) => {
+      report = await call<LogReport>('guild_trend', { id: e.id }, decodeReport).catch(async (err) => {
         if (!(err instanceof GuildError) || err.code !== 'gone') throw err;
-        return compact(await call<LogReport>('history_load', { id: e.id }));
+        return compact(await call<LogReport>('history_load', { id: e.id }, decodeReport));
       });
       await idbSet(key, report).catch(() => {});
     }
@@ -88,9 +120,14 @@ async function trends() {
   return out.sort((a, b) => (a.raidStartMs ?? 0) - (b.raidStartMs ?? 0));
 }
 
-/** O replay de um pull: a parte do site por cima do pull da análise. */
+/** O replay de um pull: lê do pack WCK1 da noite (se houver) ou do blob individual; mescla por cima do pull. */
 async function replay(path: string, offset: number) {
-  const part = await call<Partial<Pull>>('fight_replay', { night: currentNight, pull: pullName(path, offset) });
+  const name = pullName(path, offset);
+  const pack = await loadPack(currentNight);
+  const packed = pack?.get(name);
+  const part = packed
+    ? decodeReplay(decompressZstd(packed))
+    : await call<Partial<Pull>>('fight_replay', { night: currentNight, pull: name }, decodeReplay);
   const pull = (await currentReport?.catch(() => null))?.pulls.find((p) => p.logFile === path && p.logOffset === offset);
   return pull ? withReplay(pull, part) : (part as Pull);
 }
@@ -101,10 +138,14 @@ const WRITES = new Set(['history_set_pinned', 'history_delete', 'history_delete_
 export async function guildViewInvoke<T>(cmd: string, args: Record<string, unknown>): Promise<T> {
   switch (cmd) {
     case 'history_list':
-      return call<T>('history_list');
+      return (await listNights()) as T;
     case 'history_load':
       currentNight = String(args.id ?? '');
-      currentReport = call<LogReport>('history_load', { id: currentNight });
+      if (packNight !== currentNight) {
+        packNight = '';
+        currentPack = null;
+      }
+      currentReport = call<LogReport>('history_load', { id: currentNight }, decodeReport);
       return currentReport as Promise<T>;
     case 'fight_replay':
       return (await replay(String(args.path ?? ''), Number(args.offset))) as T;

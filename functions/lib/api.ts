@@ -44,6 +44,7 @@ const CORS = {
   // tokens vão no cabeçalho, nunca em cookie: liberar a origem não expõe credencial de ninguém
   'access-control-allow-origin': '*',
   'access-control-allow-headers': 'authorization, content-type, x-wipe-guild, x-wipe-guild-key',
+  'access-control-expose-headers': 'x-wipe-codec',
   'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS',
   'access-control-max-age': '86400',
 };
@@ -52,14 +53,65 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 /** Erro com um código que a tela traduz (`code`) e uma mensagem para o log. */
 const fail = (status: number, code: string, detail?: unknown) => json({ error: code, ...(detail && typeof detail === 'object' ? detail : {}) }, status);
 
-/** Arquivo gzip guardado: sai como está, e o navegador descomprime. */
-function gzipped(body: ReadableStream | ArrayBuffer, cache: string) {
+const isZstdHeader = (b: Uint8Array) => b.length >= 4 && b[0] === 0x28 && b[1] === 0xb5 && b[2] === 0x2f && b[3] === 0xfd;
+const isPackHeader = (b: Uint8Array) => b.length >= 4 && b[0] === 0x57 && b[1] === 0x43 && b[2] === 0x4b && b[3] === 0x31;
+
+/**
+ * Entrega o blob sem abrir o conteúdo: espia os 4 primeiros bytes para distinguir Zstd (`zstd-v1`),
+ * pack de replays (`pack-v1`) e gzip (noites antigas), mantendo CPU < 0,1 ms no Worker.
+ */
+async function serveBlob(body: ReadableStream | ArrayBuffer, cache: string): Promise<Response> {
+  let codec: 'zstd-v1' | 'pack-v1' | null = null;
+  let out: ReadableStream | ArrayBuffer = body;
+  const detect = (probe: Uint8Array) => (isZstdHeader(probe) ? 'zstd-v1' : isPackHeader(probe) ? 'pack-v1' : null);
+  if (body instanceof ArrayBuffer) {
+    codec = detect(new Uint8Array(body, 0, Math.min(4, body.byteLength)));
+  } else {
+    const reader = body.getReader();
+    const head: Uint8Array[] = [];
+    let got = 0;
+    while (got < 4) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (value && value.byteLength > 0) {
+        const chunk = value instanceof Uint8Array ? value : new Uint8Array(value);
+        head.push(chunk);
+        got += chunk.byteLength;
+      }
+    }
+    const probe = new Uint8Array(Math.min(4, got));
+    let off = 0;
+    for (const c of head) {
+      const take = Math.min(c.byteLength, probe.byteLength - off);
+      probe.set(c.subarray(0, take), off);
+      off += take;
+      if (off >= probe.byteLength) break;
+    }
+    codec = detect(probe);
+    let idx = 0;
+    out = new ReadableStream<Uint8Array>({
+      async pull(ctrl) {
+        if (idx < head.length) {
+          ctrl.enqueue(head[idx++]);
+          return;
+        }
+        const { value, done } = await reader.read();
+        if (done) ctrl.close();
+        else if (value) ctrl.enqueue(value instanceof Uint8Array ? value : new Uint8Array(value));
+      },
+      cancel(reason) {
+        return reader.cancel(reason);
+      },
+    });
+  }
   const init: ResponseInit & { encodeBody?: string } = {
-    headers: { 'content-type': 'application/json', 'content-encoding': 'gzip', 'cache-control': cache, ...CORS },
-    // sem isto o Worker comprimiria de novo o que já está em gzip
+    headers: codec
+      ? { 'content-type': 'application/octet-stream', 'x-wipe-codec': codec, 'cache-control': cache, ...CORS }
+      : { 'content-type': 'application/json', 'content-encoding': 'gzip', 'cache-control': cache, ...CORS },
+    // sem isto o Worker comprimiria de novo o que já está comprimido
     encodeBody: 'manual',
   };
-  return new Response(body, init);
+  return new Response(out, init);
 }
 
 // ---------------------------------------------------------------- assinatura
@@ -170,8 +222,8 @@ const PULL_NAME = /^[0-9a-z]{1,32}-\d{1,12}$/;
 const nightPrefix = (guild: number, night: string) => `g/${guild}/n/${night}/`;
 const blobKey = (guild: number, night: string, part: string) => `${nightPrefix(guild, night)}${part}.json.gz`;
 
-/** `report`, `trend` ou `p/<arquivo>-<offset>`: o resto é recusado. */
-const validPart = (part: string) => part === 'report' || part === 'trend' || (part.startsWith('p/') && PULL_NAME.test(part.slice(2)));
+/** `report`, `replays` (pack WCK1), `trend` ou `p/<arquivo>-<offset>`: o resto é recusado. */
+const validPart = (part: string) => part === 'report' || part === 'replays' || part === 'trend' || (part.startsWith('p/') && PULL_NAME.test(part.slice(2)));
 
 // ---------------------------------------------------------------- rotas
 
@@ -212,14 +264,15 @@ async function invoke(req: Request, env: Env): Promise<Response> {
     }
     case 'history_load':
     case 'guild_trend':
-    case 'fight_replay': {
+    case 'fight_replay':
+    case 'fight_replays': {
       if (!NIGHT_ID.test(night)) return fail(400, 'night');
-      const part = cmd === 'history_load' ? 'report' : cmd === 'guild_trend' ? 'trend' : `p/${String(args.pull ?? '')}`;
+      const part = cmd === 'history_load' ? 'report' : cmd === 'guild_trend' ? 'trend' : cmd === 'fight_replays' ? 'replays' : `p/${String(args.pull ?? '')}`;
       if (!validPart(part)) return fail(400, 'pull');
       const obj = await env.FILES.get(blobKey(guild, night, part));
-      if (!obj) return fail(404, cmd === 'fight_replay' ? 'no_replay' : 'gone');
+      if (!obj) return fail(404, cmd === 'fight_replay' || cmd === 'fight_replays' ? 'no_replay' : 'gone');
       // o arquivo muda quando alguém republica: o navegador pergunta de novo a cada vez
-      return gzipped(obj, 'private, no-cache');
+      return await serveBlob(obj, 'private, no-cache');
     }
     default:
       return fail(400, 'cmd');
@@ -243,6 +296,10 @@ interface CommitBody {
   pulls: string[];
   /** replays que não puderam ser gerados desta vez: a versão publicada antes fica */
   keep?: string[];
+  /** todos os replays desta publicação foram num único pack `replays` (WCK1) */
+  packed?: boolean;
+  /** manter o pack `replays` já publicado antes (ex.: ao vivo adicionando 1 pull avulso) */
+  keepPack?: boolean;
   size: number;
   prefs?: Record<string, string> | null;
   guild: { name: string; serverName: string; region: string };
@@ -288,15 +345,22 @@ function conflictOut(n: NightRow) {
 
 async function dropNight(env: Env, guild: number, row: NightRow) {
   const pulls = JSON.parse(row.pulls) as string[];
+  const entry = JSON.parse(row.entry) as { packed?: boolean };
   const night = row.night_id;
-  await env.FILES.delete([blobKey(guild, night, 'report'), blobKey(guild, night, 'trend'), ...pulls.map((p) => blobKey(guild, night, `p/${p}`))]);
+  // evita `delete` em chaves que não existem (no KV cada delete conta no limite diário de 1.000 gravações)
+  const keys = [blobKey(guild, night, 'report'), ...(entry.packed ? [blobKey(guild, night, 'replays')] : [blobKey(guild, night, 'trend')]), ...pulls.map((p) => blobKey(guild, night, `p/${p}`))];
+  await env.FILES.delete(keys);
   await env.DB.deleteNight(guild, night);
 }
 
-async function quotaLeft(env: Env, guild: number, night: string) {
+function quotaOf(env: Env, nights: NightRow[], skipNight: string) {
   const quota = Number(env.GUILD_QUOTA_BYTES) || DEFAULT_QUOTA;
-  const used = (await env.DB.nights(guild)).filter((n) => n.night_id !== night).reduce((s, n) => s + n.size, 0);
+  const used = nights.filter((n) => n.night_id !== skipNight).reduce((s, n) => s + n.size, 0);
   return { quota, used };
+}
+
+async function quotaLeft(env: Env, guild: number, night: string) {
+  return quotaOf(env, await env.DB.nights(guild), night);
 }
 
 /** Rotas de quem é da guilda (`/api/g/<guilda>/...`), sempre com a sessão. */
@@ -348,10 +412,12 @@ async function guildRoute(req: Request, env: Env, guild: number, rest: string[])
     const b = await body<CommitBody>(req);
     const keep = b?.keep ?? [];
     if (!b || !NIGHT_ID.test(b.night) || !Array.isArray(b.pulls) || !b.pulls.every((p) => PULL_NAME.test(p)) || !Array.isArray(keep) || !b.guild?.name || !validKey(b)) return fail(400, 'commit');
-    const { other, mine } = overlaps(await env.DB.nights(guild), s.u, b);
+    const nights = await env.DB.nights(guild);
+    const { other, mine } = overlaps(nights, s.u, b);
     if (other && b.replace !== other.night_id) return fail(409, 'conflict', { conflict: conflictOut(other) });
     if ((await env.FILES.head(blobKey(guild, b.night, 'report'))) == null) return fail(400, 'no_report');
-    const { quota, used } = await quotaLeft(env, guild, b.night);
+    if (b.packed && (await env.FILES.head(blobKey(guild, b.night, 'replays'))) == null) return fail(400, 'no_replay');
+    const { quota, used } = quotaOf(env, nights, b.night);
     if (used + b.size > quota) return fail(409, 'quota', { used, quota });
     const old = await env.DB.guild(guild);
     const row: GuildRow = {
@@ -368,23 +434,34 @@ async function guildRoute(req: Request, env: Env, guild: number, rest: string[])
     if (other && other.night_id !== b.night) await dropNight(env, guild, other);
     for (const n of mine) await dropNight(env, guild, n);
     // replays de uma publicação anterior da mesma noite que não vieram desta vez
-    const before = (await env.DB.nights(guild)).find((n) => n.night_id === b.night);
+    const before = nights.find((n) => n.night_id === b.night);
+    const beforeEntry = before ? (JSON.parse(before.entry) as { packed?: boolean }) : null;
     // (os que não puderam ser gerados desta vez, em `keep`, ficam com a versão anterior; da versão
     // de outra pessoa que esta substitui, nada fica)
     const prev = before ? (JSON.parse(before.pulls) as string[]) : [];
-    const kept = before?.publisher_id === s.u ? prev.filter((p) => keep.includes(p) && !b.pulls.includes(p)) : [];
+    const samePublisher = before?.publisher_id === s.u;
+    const kept = samePublisher ? prev.filter((p) => keep.includes(p) && !b.pulls.includes(p)) : [];
     const stale = prev.filter((p) => !b.pulls.includes(p) && !kept.includes(p));
+    const keepOldPack = !b.packed && !!b.keepPack && samePublisher && !!beforeEntry?.packed;
+    const hasPack = !!b.packed || keepOldPack;
     let keptSize = 0;
     for (const p of kept) keptSize += (await env.FILES.head(blobKey(guild, b.night, `p/${p}`))) ?? 0;
+    if (keepOldPack) keptSize += (await env.FILES.head(blobKey(guild, b.night, 'replays'))) ?? 0;
     const gone = stale.map((p) => blobKey(guild, b.night, `p/${p}`));
-    // a versão da Evolução não é mais enviada (o site a calcula da análise): sai a de antes
-    const trend = blobKey(guild, b.night, 'trend');
-    if ((await env.FILES.head(trend)) != null) gone.push(trend);
+    if (beforeEntry?.packed && !hasPack) gone.push(blobKey(guild, b.night, 'replays'));
+    // a versão da Evolução não é mais enviada (o site a calcula da análise): sai a de antes (só confere se a noite já existia sem pack)
+    if (before && !beforeEntry?.packed) {
+      const trend = blobKey(guild, b.night, 'trend');
+      if ((await env.FILES.head(trend)) != null) gone.push(trend);
+    }
     if (gone.length) await env.FILES.delete(gone);
+    const nextEntry: Record<string, unknown> = { ...b.entry, raidDay: b.raidDay ?? null, bosses: b.bosses ?? [] };
+    if (hasPack) nextEntry.packed = true;
+    else delete nextEntry.packed;
     await env.DB.putNight({
       guild_id: guild,
       night_id: b.night,
-      entry: JSON.stringify({ ...b.entry, raidDay: b.raidDay ?? null, bosses: b.bosses ?? [] }),
+      entry: JSON.stringify(nextEntry),
       pulls: JSON.stringify([...b.pulls, ...kept]),
       size: Math.round(b.size) + keptSize,
       publisher_id: s.u,
@@ -430,6 +507,11 @@ export async function handle(req: Request, env: Env): Promise<Response> {
     return fail(404, 'route');
   } catch (e) {
     console.error(e);
+    const msg = String(e).toLowerCase();
+    // limite diário de gravações do KV (1.000/dia): sinaliza como `daily` para o cliente não repetir em loop
+    if (msg.includes('limit exceeded') || msg.includes('too many requests')) {
+      return fail(429, 'limit', { daily: msg.includes('limit exceeded') });
+    }
     return fail(500, 'server');
   }
 }

@@ -23,6 +23,7 @@
     "docs:links": "node scripts/check-doc-links.mjs"
   },
   "dependencies": {
+    "@bokuweb/zstd-wasm": "^0.0.28",
     "@fontsource/instrument-sans": "^5.2.5",
     "@fontsource/unbounded": "^5.2.5",
     "@tauri-apps/api": "^2.12.0",
@@ -31,6 +32,7 @@
     "@tauri-apps/plugin-opener": "^2.6.0",
     "@tauri-apps/plugin-process": "^2.4.0",
     "@tauri-apps/plugin-updater": "^2.13.0",
+    "fzstd": "^0.1.1",
     "html-to-image": "^1.11.13",
     "lucide-react": "^1.48.0",
     "react": "^19.3.0",
