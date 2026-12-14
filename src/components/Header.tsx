@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { ChevronDown, CircleAlert, Crosshair, Eye, ExternalLink, Link2, MessageSquare, MessageSquareOff, RotateCw, Unlink, User, Users, Video } from 'lucide-react';
 import { GuildBadge, GuildPublishButton } from './GuildPublish';
-import { viewerGuild } from '../lib/backend';
+import { inWeb, viewerGuild } from '../lib/backend';
+import { fullAppUrl, type ActiveGuildLink } from '../lib/guildAutoLink';
+import { guildMsg } from '../lib/guild.i18n';
 import type { LogReport, Pull } from '../types';
 import { discordSetConfig, hasBackend, migrateWcrDir, openExternal, sameLog, savedWclAuto, savedWclLink, saveWclAuto, saveWclLink, sourceName, wcrCloudVideos, wcrVideos, type HistoryEntry, type LiveStatus, type WcrScan, type WcrVideo, inDesktop, readOnly } from '../lib/api';
 import { viewerMsg } from '../lib/viewer.i18n';
@@ -45,6 +47,10 @@ interface Props {
   onOpenEntry?: (e: HistoryEntry) => void;
   /** "Escolher outra noite": a lista de logs */
   onBrowse?: () => void;
+  /** link ativo da guilda detectado pelo login do WCL */
+  guildLink?: ActiveGuildLink | null;
+  /** abre o link ativo da guilda no modo só para ver */
+  onOpenGuildView?: () => void;
 }
 
 /**
@@ -56,6 +62,7 @@ export function Header(props: Props) {
   const { report } = props;
   const t = useMessages(headerMsg);
   const v = useMessages(viewerMsg);
+  const g = useMessages(guildMsg);
   return (
     <header className="topbar">
       {props.onHome ? (
@@ -71,6 +78,11 @@ export function Header(props: Props) {
       )}
       <ModeSwitch />
       {readOnly && (viewerGuild ? <GuildBadge /> : <ViewOnlyBadge />)}
+      {readOnly && viewerGuild && inWeb && (
+        <a className="btn ghost sm" href={fullAppUrl()} title={g.analyzeOwnTitle}>
+          {g.analyzeOwn}
+        </a>
+      )}
 
       <LogGroup {...props} />
 
@@ -88,6 +100,17 @@ export function Header(props: Props) {
       )}
       <div className="topbar-group" aria-label={t.tonight}>
         {readOnly && <LiveBadge status={props.live} />}
+        {!readOnly && props.guildLink && props.onOpenGuildView && (
+          <button
+            className="btn ghost"
+            onClick={props.onOpenGuildView}
+            title={g.openViewOnlyTitle(props.guildLink.guildName, props.guildLink.nightsCount)}
+          >
+            <Eye {...ICON} />
+            <span className="topbar-label">{g.viewOnlyPill}</span>
+            <span className="status-dot on" aria-hidden />
+          </button>
+        )}
         {props.showLive && <LiveButton status={props.live} error={props.liveError} onStart={props.onLiveStart} onStop={props.onLiveStop} />}
         {inDesktop && <DiscordAutoButton />}
         {report && !readOnly && <WclButton logFile={report.file} pulls={report.pulls} onWcl={props.onWcl} />}
