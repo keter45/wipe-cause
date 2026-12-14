@@ -7,8 +7,9 @@
 // botão do try novo; voltar ao último volta a acompanhar.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, ExternalLink, Radio } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Radio, SlidersHorizontal, Star, User, Users } from 'lucide-react';
 import type { Pull } from '../../types';
+import type { PullTab } from '../PullView';
 import type { LiveStatus } from '../../lib/api';
 import { analyzePull, lowestBossHp } from '../../lib/verdict';
 import { bossKey, summarizeNight } from '../../lib/night';
@@ -16,33 +17,56 @@ import { phaseCountOf, progressLabel, pullProgress, reachedPhase } from '../../l
 import { mechanicSpellId } from '../../lib/spells';
 import { wipeCallText } from '../../lib/wipeCall';
 import { raidOnly } from '../../lib/content';
-import { classColor, longDuration, mmss, shortName } from '../../lib/format';
+import { classColor, longDuration, mmss, ROLE_LABEL, shortName } from '../../lib/format';
+import { setMode, setSoloCharacter } from '../../lib/mode';
 import { BossIcon, BossName, PlayerName } from '../Names';
+import { Popover } from '../Popover';
 import { SpellIcon, SpellName } from '../SpellIcon';
 import { FightReplay, type ReplaySeek } from '../FightReplay';
 import { findingMoment } from '../PullView';
 import { canLoadFull } from '../../lib/fullReplay';
 import { useMessages } from '../../i18n';
 import { viewerHomeMsg } from './ViewerHome.i18n';
-import { PlayAt, TryMetrics } from './ViewerPanels';
+import { MyTryCard, PlayAt, TryMetrics } from './ViewerPanels';
 import { REPLAY_LEAD_MS } from '../../lib/replay';
+import {
+  resetViewerPrefs,
+  setViewerMe,
+  setViewerPreset,
+  toggleViewerSection,
+  useViewerPrefs,
+  VIEWER_SECTIONS,
+  type ViewerPreset,
+  type ViewerSection,
+} from '../../lib/viewerPrefs';
+
+const PRESET_ORDER: readonly ViewerPreset[] = ['essential', 'personal', 'healer', 'staff'];
+const ROLE_ORDER: Record<string, number> = { tank: 0, healer: 1, dps: 2 };
 
 interface Props {
   pulls: Pull[];
   live: LiveStatus;
-  /** abre a análise completa do try (a mesma tela do app) */
-  onOpenPull: (id: number) => void;
+  /** try lembrado ao voltar da análise completa */
+  initialPullId?: number | null;
+  /** abre a análise completa do try (opcionalmente já na aba pedida) */
+  onOpenPull: (id: number, tab?: PullTab) => void;
 }
 
-export function ViewerHome({ pulls: all, live, onOpenPull }: Props) {
+export function ViewerHome({ pulls: all, live, initialPullId, onOpenPull }: Props) {
   const t = useMessages(viewerHomeMsg);
+  const prefs = useViewerPrefs();
+  const [customOpen, setCustomOpen] = useState(false);
+  const [whoOpen, setWhoOpen] = useState(false);
   const pulls = useMemo(() => {
     const raid = raidOnly(all);
     return (raid.length ? raid : all).slice().sort((a, b) => a.startMs - b.startMs);
   }, [all]);
   const last = pulls[pulls.length - 1];
-  const [viewedId, setViewedId] = useState<number | null>(last?.id ?? null);
-  const [following, setFollowing] = useState(true);
+  const [viewedId, setViewedId] = useState<number | null>(() => {
+    if (initialPullId != null && pulls.some((p) => p.id === initialPullId)) return initialPullId;
+    return last?.id ?? null;
+  });
+  const [following, setFollowing] = useState(() => viewedId == null || viewedId === last?.id);
 
   // chegou try novo: quem acompanha vai para ele; o try visto sumiu (outra noite): volta ao último
   useEffect(() => {
@@ -97,6 +121,15 @@ export function ViewerHome({ pulls: all, live, onOpenPull }: Props) {
 
   if (!viewed) return <p className="muted viewer-home-empty">{t.loading}</p>;
   const newer = !following && last && last.id !== viewed.id ? last : null;
+  const roster = viewed.players
+    .slice()
+    .sort((a, b) => (ROLE_ORDER[a.role ?? 'dps'] ?? 2) - (ROLE_ORDER[b.role ?? 'dps'] ?? 2) || shortName(a.name).localeCompare(shortName(b.name)));
+  const mePlayer = prefs.me ? viewed.players.find((p) => p.name === prefs.me) ?? null : null;
+  const openSolo = (playerName: string) => {
+    setMode('solo');
+    setSoloCharacter(playerName);
+    onOpenPull(viewed.id, 'me');
+  };
 
   return (
     <div className="viewer-home">
@@ -143,11 +176,125 @@ export function ViewerHome({ pulls: all, live, onOpenPull }: Props) {
 
       <TryStrip pulls={bossPulls} viewedId={viewed.id} onView={view} />
 
-      <div className="vh-grid">
-        <TryReport pull={viewed} bossPulls={bossPulls} onOpen={() => onOpenPull(viewed.id)} onPlay={canLoadFull(viewed) ? play : undefined} />
-        <BossNight pulls={bossPulls} onView={view} />
+      <div className="vh-toolbar">
+        <div className="segmented sm" role="radiogroup" aria-label={t.viewAria}>
+          {PRESET_ORDER.map((key) => {
+            const active = prefs.preset === key;
+            return (
+              <button
+                key={key}
+                role="radio"
+                aria-checked={active}
+                className={active ? 'active' : ''}
+                onClick={() => setViewerPreset(key)}
+              >
+                {t.presets[key]}
+              </button>
+            );
+          })}
+        </div>
+        <Popover
+          open={whoOpen}
+          onClose={() => setWhoOpen(false)}
+          label={t.whoAria}
+          trigger={
+            <button
+              className={`btn sm ghost vh-who-btn ${prefs.me ? 'has-me' : ''}`}
+              aria-expanded={whoOpen}
+              onClick={() => setWhoOpen((o) => !o)}
+              title={t.whoAria}
+            >
+              {prefs.me ? <User size={14} strokeWidth={1.75} aria-hidden /> : <Users size={14} strokeWidth={1.75} aria-hidden />}
+              <span style={mePlayer ? { color: classColor(mePlayer.class), fontWeight: 600 } : undefined}>
+                {prefs.me ? shortName(prefs.me) : t.allStaff}
+              </span>
+              <ChevronDown size={13} strokeWidth={1.75} aria-hidden />
+            </button>
+          }
+        >
+          <div className="vh-who-pop">
+            <button
+              className={`vh-who-item ${prefs.me == null ? 'active' : ''}`}
+              onClick={() => {
+                setViewerMe(null);
+                setWhoOpen(false);
+              }}
+            >
+              <Users size={14} strokeWidth={1.75} aria-hidden />
+              <span>{t.allFullView}</span>
+            </button>
+            <div className="vh-who-sep" aria-hidden />
+            <div className="vh-who-list">
+              {roster.map((p) => {
+                const active = prefs.me === p.name;
+                return (
+                  <button
+                    key={p.guid}
+                    className={`vh-who-item ${active ? 'active' : ''}`}
+                    onClick={() => {
+                      setViewerMe(p.name);
+                      setWhoOpen(false);
+                    }}
+                  >
+                    <span className="vh-who-name" style={{ color: classColor(p.class) }}>
+                      {shortName(p.name)}
+                    </span>
+                    {p.role && <span className="muted small">{ROLE_LABEL[p.role] ?? p.role}</span>}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </Popover>
+        <Popover
+          open={customOpen}
+          onClose={() => setCustomOpen(false)}
+          label={t.customize}
+          trigger={
+            <button
+              className={`btn sm ghost vh-custom-btn ${prefs.preset === 'custom' ? 'active' : ''}`}
+              aria-expanded={customOpen}
+              onClick={() => setCustomOpen((o) => !o)}
+            >
+              <SlidersHorizontal size={14} strokeWidth={1.75} aria-hidden />
+              {t.customize}
+            </button>
+          }
+        >
+          <div className="vh-custom-pop">
+            <p className="vh-custom-title small muted">{t.customizeTitle}</p>
+            <div className="vh-custom-list">
+              {VIEWER_SECTIONS.map((sec) => (
+                <label key={sec} className="vh-custom-row">
+                  <input type="checkbox" checked={prefs.sections[sec]} onChange={() => toggleViewerSection(sec)} />
+                  <span>{t.sections[sec]}</span>
+                </label>
+              ))}
+            </div>
+            <div className="vh-custom-foot">
+              <button className="btn sm ghost" onClick={() => resetViewerPrefs()}>
+                {t.resetPrefs}
+              </button>
+            </div>
+          </div>
+        </Popover>
       </div>
-      {canLoadFull(viewed) && <ReplayCard key={viewed.id} pull={viewed} seek={seek?.pullId === viewed.id ? seek : null} cardRef={replayRef} />}
+
+      <div className={`vh-grid ${prefs.sections.night ? '' : 'single'}`}>
+        <TryReport
+          pull={viewed}
+          bossPulls={bossPulls}
+          sections={prefs.sections}
+          meName={prefs.me}
+          onPickMe={() => setWhoOpen(true)}
+          onClearMe={() => setViewerMe(null)}
+          onOpenSolo={openSolo}
+          onOpen={(tab) => onOpenPull(viewed.id, tab)}
+          onPlay={canLoadFull(viewed) && prefs.sections.replay ? play : undefined}
+        />
+        {prefs.sections.night && <BossNight pulls={bossPulls} onView={view} />}
+      </div>
+      {canLoadFull(viewed) && prefs.sections.replay && <ReplayCard key={viewed.id} pull={viewed} seek={seek?.pullId === viewed.id ? seek : null} cardRef={replayRef} />}
     </div>
   );
 }
@@ -192,10 +339,15 @@ function ReplayCard({ pull, seek, cardRef }: { pull: Pull; seek: ReplaySeek | nu
 /** Altura (em %) de cada faixa da linha do tempo das mortes. */
 const LANE_TOP = [50, 22, 78];
 
+type StripFilter = 'all' | 'best' | 'kills';
+
 /** Uma barra por try do boss: altura = quanto avançou na luta. Clicar abre o try. */
 function TryStrip({ pulls, viewedId, onView }: { pulls: Pull[]; viewedId: number; onView: (id: number) => void }) {
   const t = useMessages(viewerHomeMsg);
+  const [filter, setFilter] = useState<StripFilter>('all');
   const phases = phaseCountOf(pulls);
+  const hasKills = pulls.some((p) => p.success);
+  const effectiveFilter: StripFilter = filter === 'kills' && !hasKills ? 'all' : filter;
   // o try visto fica à vista (no celular a faixa rola): só de lado, dentro da faixa. scrollIntoView
   // também rolaria a página, e try novo chegando não pode tirar o leitor de onde ele está
   const ref = useRef<HTMLDivElement>(null);
@@ -207,33 +359,115 @@ function TryStrip({ pulls, viewedId, onView }: { pulls: Pull[]; viewedId: number
     const left = bar.offsetLeft;
     if (left < strip.scrollLeft) strip.scrollLeft = left - 8;
     else if (left + bar.offsetWidth > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = left + bar.offsetWidth - strip.clientWidth + 8;
-  }, [viewedId, pulls.length]);
+  }, [viewedId, pulls.length, effectiveFilter]);
   // altura relativa ao melhor try da noite: sem passar da P1, a luta toda deixaria as barras rentes
-  const best = Math.max(0.0001, ...pulls.map((p) => pullProgress(p, phases)));
+  const progresses = useMemo(() => pulls.map((p) => pullProgress(p, phases)), [pulls, phases]);
+  const best = Math.max(0.0001, ...progresses);
+  const bestId = useMemo(() => {
+    let bestIdx = 0;
+    for (let i = 1; i < progresses.length; i++) if (progresses[i] > progresses[bestIdx]) bestIdx = i;
+    return pulls[bestIdx]?.id ?? null;
+  }, [pulls, progresses]);
+  const visible = useMemo(() => {
+    if (effectiveFilter === 'kills') return pulls.filter((p) => p.success);
+    if (effectiveFilter === 'best') {
+      const topIds = new Set(
+        pulls
+          .map((p, i) => ({ id: p.id, prog: progresses[i] }))
+          .sort((a, b) => b.prog - a.prog)
+          .slice(0, 5)
+          .map((x) => x.id),
+      );
+      return pulls.filter((p) => topIds.has(p.id) || p.id === viewedId);
+    }
+    return pulls;
+  }, [pulls, progresses, effectiveFilter, viewedId]);
+
   return (
-    <div className="vh-strip" role="group" aria-label={t.stripAria} ref={ref}>
-      {pulls.map((p) => {
-        const progress = Math.max(0.04, pullProgress(p, phases) / best);
-        const result = p.success ? t.kill : progressLabel(p);
-        const on = p.id === viewedId;
-        return (
-          <button key={p.id} className={`vh-bar ${on ? 'on' : ''} ${p.success ? 'kill' : ''}`} aria-current={on ? 'true' : undefined} aria-label={t.tryAria(p.pullNumber, result)} title={t.tryAria(p.pullNumber, result)} onClick={() => onView(p.id)}>
-            <span className="vh-bar-fill" style={{ height: `${progress * 100}%` }} />
-            <span className="vh-bar-n tabular">{p.pullNumber}</span>
-          </button>
-        );
-      })}
+    <div className="vh-strip-wrap">
+      {pulls.length > 5 && (
+        <div className="vh-strip-bar">
+          <div className="segmented sm vh-filters" role="radiogroup" aria-label={t.filterAria}>
+            <button role="radio" aria-checked={effectiveFilter === 'all'} className={effectiveFilter === 'all' ? 'active' : ''} onClick={() => setFilter('all')}>
+              {t.filterAll}
+            </button>
+            <button role="radio" aria-checked={effectiveFilter === 'best'} className={effectiveFilter === 'best' ? 'active' : ''} onClick={() => setFilter('best')}>
+              {t.filterBest}
+            </button>
+            {hasKills && (
+              <button role="radio" aria-checked={effectiveFilter === 'kills'} className={effectiveFilter === 'kills' ? 'active' : ''} onClick={() => setFilter('kills')}>
+                {t.filterKills}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+      <div className="vh-strip" role="group" aria-label={t.stripAria} ref={ref}>
+        {visible.map((p) => {
+          const progress = Math.max(0.04, pullProgress(p, phases) / best);
+          const result = p.success ? t.kill : progressLabel(p);
+          const on = p.id === viewedId;
+          const isBest = p.id === bestId && pulls.length > 1;
+          return (
+            <button
+              key={p.id}
+              className={`vh-bar ${on ? 'on' : ''} ${p.success ? 'kill' : ''}`}
+              aria-current={on ? 'true' : undefined}
+              aria-label={t.tryAria(p.pullNumber, result)}
+              title={isBest ? `${t.tryAria(p.pullNumber, result)} · ${t.bestTryBadge}` : t.tryAria(p.pullNumber, result)}
+              onClick={() => onView(p.id)}
+            >
+              {isBest && <Star size={10} strokeWidth={2} className="vh-best-star" aria-hidden />}
+              <span className="vh-bar-fill" style={{ height: `${progress * 100}%` }} />
+              <span className="vh-bar-n tabular">{p.pullNumber}</span>
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
 
 /** O try da vez: resultado e barra de progresso, gatilho, mortes no tempo e os erros. */
-function TryReport({ pull, bossPulls, onOpen, onPlay }: { pull: Pull; bossPulls: Pull[]; onOpen: () => void; onPlay?: (t: number, guid?: string) => void }) {
+function TryReport({
+  pull,
+  bossPulls,
+  sections,
+  meName,
+  onPickMe,
+  onClearMe,
+  onOpenSolo,
+  onOpen,
+  onPlay,
+}: {
+  pull: Pull;
+  bossPulls: Pull[];
+  sections: Record<ViewerSection, boolean>;
+  meName: string | null;
+  onPickMe: () => void;
+  onClearMe: () => void;
+  onOpenSolo: (playerName: string) => void;
+  onOpen: (tab?: PullTab) => void;
+  onPlay?: (t: number, guid?: string) => void;
+}) {
   const t = useMessages(viewerHomeMsg);
   const verdict = useMemo(() => analyzePull(pull), [pull]);
-  const phases = phaseCountOf([pull]);
+  const phases = phaseCountOf(bossPulls);
   const phase = reachedPhase(pull);
   const hp = lowestBossHp(pull);
+  const isBestTry = useMemo(() => {
+    if (bossPulls.length <= 1) return false;
+    let bestId = bossPulls[0].id;
+    let bestProg = pullProgress(bossPulls[0], phases);
+    for (let i = 1; i < bossPulls.length; i++) {
+      const prog = pullProgress(bossPulls[i], phases);
+      if (prog > bestProg) {
+        bestProg = prog;
+        bestId = bossPulls[i].id;
+      }
+    }
+    return bestId === pull.id;
+  }, [bossPulls, phases, pull.id]);
   const call = wipeCallText(pull);
   const callTrigger = call ? pull.wipeCall?.trigger : undefined;
   const trigger = callTrigger?.spellId != null
@@ -281,13 +515,23 @@ function TryReport({ pull, bossPulls, onOpen, onPlay }: { pull: Pull; bossPulls:
       <div className="vh-result">
         <span className={`vh-pct ${pull.success ? 'kill' : ''}`}>{pull.success ? t.kill : phase ? `${phase.short} ${hp != null ? `${hp.toFixed(1)}%` : ''}` : `${(hp ?? 100).toFixed(1)}%`}</span>
         <span className="muted tabular vh-dur">{mmss(pull.durationMs)}</span>
+        {isBestTry && (
+          <span className="vh-best-pill small">
+            <Star size={12} strokeWidth={2} aria-hidden /> {t.bestTryBadge}
+          </span>
+        )}
+        {pull.cutoffT != null && !pull.success && <span className="vh-meta-pill small muted tabular">{t.cutoffNote(mmss(pull.cutoffT))}</span>}
       </div>
       <div className="vh-progress" aria-hidden>
         <span className={`vh-progress-fill ${pull.success ? 'kill' : ''}`} style={{ width: `${pullProgress(pull, phases) * 100}%` }} />
         {phases > 1 && Array.from({ length: phases - 1 }, (_, i) => <span key={i} className="vh-progress-tick" style={{ left: `${((i + 1) / phases) * 100}%` }} />)}
       </div>
 
-      {!pull.success && (trigger || first) && (
+      {sections.me && (
+        <MyTryCard pull={pull} meName={meName} onPick={onPickMe} onClear={onClearMe} onOpenSolo={onOpenSolo} onPlay={onPlay} />
+      )}
+
+      {sections.why && !pull.success && (trigger || first) && (
         <div className="vh-why">
           {trigger && (
             <div className="vh-why-item">
@@ -313,9 +557,14 @@ function TryReport({ pull, bossPulls, onOpen, onPlay }: { pull: Pull; bossPulls:
         </div>
       )}
 
-      {deaths.length > 0 && (
+      {sections.deaths && deaths.length > 0 && (
         <div className="vh-deaths">
-          <span className="muted small">{t.deaths(deaths.length)}</span>
+          <div className="vh-section-head">
+            <span className="muted small">{t.deaths(deaths.length)}</span>
+            <button className="vh-link small" onClick={() => onOpen('deaths')}>
+              {t.seeDeaths} →
+            </button>
+          </div>
           <div className="vh-timeline" role="list" aria-label={t.deathsAria}>
             {pull.cutoffT != null && <span className="vh-cut" style={{ left: `${(pull.cutoffT / span) * 100}%` }} title={t.wipeCall} />}
             {deaths.map((d, i) => {
@@ -332,14 +581,36 @@ function TryReport({ pull, bossPulls, onOpen, onPlay }: { pull: Pull; bossPulls:
           </div>
           <div className="vh-axis muted small tabular" aria-hidden>
             <span>0:00</span>
+            <span className="vh-legend">
+              <span className="vh-legend-item">
+                <span className="vh-legend-dot big" /> {t.legendDecisive}
+              </span>
+              {deaths.length > verdict.decisiveDeaths.length && (
+                <span className="vh-legend-item">
+                  <span className="vh-legend-dot" /> {t.legendAfter}
+                </span>
+              )}
+              {pull.cutoffT != null && (
+                <span className="vh-legend-item">
+                  <span className="vh-legend-cut" /> {t.legendCut}
+                </span>
+              )}
+            </span>
             <span>{mmss(pull.durationMs)}</span>
           </div>
         </div>
       )}
 
-      {!pull.success && (
+      {sections.mistakes && !pull.success && (
         <div className="vh-mistakes">
-          <span className="muted small">{t.mistakes}</span>
+          <div className="vh-section-head">
+            <span className="muted small">{t.mistakes}</span>
+            {mistakes.length > 0 && (
+              <button className="vh-link small" onClick={() => onOpen('mechanics')}>
+                {t.seeMechanics} →
+              </button>
+            )}
+          </div>
           {mistakes.length === 0 ? (
             <span className="muted small">{t.noMistakes}</span>
           ) : (
@@ -362,10 +633,10 @@ function TryReport({ pull, bossPulls, onOpen, onPlay }: { pull: Pull; bossPulls:
         </div>
       )}
 
-      <TryMetrics pulls={bossPulls} pull={pull} />
+      {sections.metrics && <TryMetrics pulls={bossPulls} pull={pull} />}
 
       <div className="vh-actions">
-        <button className="btn sm" onClick={onOpen}>
+        <button className="btn sm" onClick={() => onOpen()}>
           {t.open} <ExternalLink size={14} strokeWidth={1.5} aria-hidden />
         </button>
       </div>

@@ -5385,6 +5385,28 @@ td.warn {
 .tabs .tab-ask.active svg {
   color: inherit;
 }
+.tabs .tab-more-menu {
+  display: grid;
+  gap: 2px;
+  min-width: 190px;
+  padding: 4px;
+}
+.tabs button.tab-more-item {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  justify-content: space-between;
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 400;
+}
+.tabs button.tab-more-item:hover,
+.tabs button.tab-more-item.active {
+  background: var(--panel-2);
+  color: var(--text);
+  font-weight: 600;
+}
 
 /* topo estreito: primeiro somem os estados ("pausado", "seguindo…"); depois os rótulos, e os
    botões ficam só com o ícone (o nome continua no aria-label / title) */
@@ -9421,6 +9443,92 @@ button.kpi:hover {
 }
 
 /* faixa de tries: uma barra por try, altura = quanto avançou */
+.vh-strip-wrap {
+  display: grid;
+  gap: 6px;
+}
+.vh-strip-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.vh-best-star {
+  position: absolute;
+  top: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--accent);
+}
+.vh-meta-pill {
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--panel-2);
+}
+.vh-best-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in oklch, var(--accent) 16%, transparent);
+  color: var(--accent);
+  font-weight: 600;
+}
+.vh-legend {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.vh-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.vh-legend-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted);
+  opacity: 0.65;
+}
+.vh-legend-dot.big {
+  width: 10px;
+  height: 10px;
+  background: var(--text);
+  opacity: 0.9;
+}
+.vh-legend-cut {
+  width: 2px;
+  height: 10px;
+  background: var(--wipe);
+  border-radius: 1px;
+}
+.vh-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.vh-link {
+  border: 0;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font: inherit;
+}
+.vh-link:hover {
+  background: var(--panel-2);
+  color: var(--text);
+}
+.pull-back {
+  display: flex;
+  align-items: center;
+  margin-bottom: -6px;
+}
 .vh-strip {
   position: relative;
   display: flex;
@@ -9489,6 +9597,161 @@ button.kpi:hover {
   grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr);
   gap: 16px;
   align-items: start;
+}
+.vh-grid.single {
+  grid-template-columns: minmax(0, 1fr);
+}
+.vh-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.vh-custom-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.vh-custom-pop {
+  display: grid;
+  gap: 10px;
+  min-width: 240px;
+  padding: 4px;
+}
+.vh-custom-title {
+  margin: 0;
+}
+.vh-custom-list {
+  display: grid;
+  gap: 4px;
+}
+.vh-custom-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-size: 13px;
+}
+.vh-custom-row:hover {
+  background: var(--panel-2);
+}
+.vh-custom-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+.vh-who-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.vh-who-pop {
+  display: grid;
+  gap: 4px;
+  min-width: 230px;
+  padding: 4px;
+}
+.vh-who-list {
+  display: grid;
+  gap: 2px;
+  max-height: 280px;
+  overflow-y: auto;
+}
+.vh-who-sep {
+  height: 1px;
+  background: var(--border);
+  margin: 4px 0;
+}
+.vh-who-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.vh-who-item:hover,
+.vh-who-item.active {
+  background: var(--panel-2);
+}
+.vh-who-name {
+  font-weight: 600;
+}
+.vh-me {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--panel-2);
+}
+.vh-me-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.vh-me-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.vh-me-who {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.vh-me-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.vh-me-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.vh-me-chip {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: var(--radius-pill);
+  font-size: 12.5px;
+  background: var(--bg);
+}
+.vh-me-chip.ok {
+  color: var(--kill);
+}
+.vh-me-chip.bad {
+  color: var(--wipe);
+}
+.vh-me-chip.warn {
+  color: var(--minor);
+}
+.vh-me-chip.neutral {
+  color: var(--text);
+}
+.vh-me-mech {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text);
 }
 @media (max-width: 1000px) {
   .vh-grid {
