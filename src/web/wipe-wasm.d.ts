@@ -9,6 +9,7 @@ declare module 'wipe-wasm/wipe_wasm.js' {
   export function peekFile(size: number, read: (pos: number, len: number) => Uint8Array): string;
   export function rulesBase(encounterId: number): string;
   export function checkTuning(tuning: string): void;
+  export function rulesViewBase(): string;
   export function eventSlices(start: number, end: number): string;
   export function eventsFilter(): string;
   export function slimSlicePage(events: string, sliceEnd?: number | null): string;

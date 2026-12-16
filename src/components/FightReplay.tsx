@@ -7,7 +7,10 @@ import { aurasAt, bossHpAt, crucialAt, crucialSpells, deadAt, EV, eventsBetween,
 import { canLoadFull, fightOverlays, headBadge, loadFullPull } from '../lib/fullReplay';
 import { nextCast, UPCOMING_MS } from '../lib/replayTimers';
 import { useTimeWindow, ZOOM_MIN_MS } from '../lib/useTimeWindow';
-import { clusterDeaths, defaultWeight, fightMoments, isPrimary, weighLanes, weightOf, WEIGHT_RANK, WEIGHTS, type MechanicWeight, type Moment, type WeightedLane } from '../lib/timelineMoments';
+import { clusterDeaths, fightMoments, isCollapsed, isPrimary, weighLanes, weightOf, WEIGHT_RANK, WEIGHTS, type MechanicWeight, type Moment, type WeightedLane } from '../lib/timelineMoments';
+import { baseMechanic, defaultSeverity, displayName, levelPatch, setMechanicView, useMechanicViewVersion, useViewedPull, viewTuning } from '../lib/mechanicView';
+import { levelMsg } from '../lib/mechanicLevels';
+import { reportError } from '../lib/errors';
 import { useMessages } from '../i18n';
 import * as prefs from '../lib/replayPrefs';
 import { fightMsg } from './FightReplay.i18n';
@@ -47,6 +50,8 @@ export function FightReplay({ pull, startAt = 0, seekTo }: { pull: Pull; startAt
   const t = useMessages(fightMsg);
   const canLoad = canLoadFull(pull);
   const [full, setFull] = useState<Pull | null>(pull.fight ? pull : null);
+  // nível, apelido e escondidas de cada mecânica (lib/mechanicView)
+  const shown = useViewedPull(full);
   const [error, setError] = useState<string | null>(null);
   const [tries, setTries] = useState(0);
   useEffect(() => {
@@ -71,11 +76,12 @@ export function FightReplay({ pull, startAt = 0, seekTo }: { pull: Pull; startAt
         </button>
       </p>
     );
-  if (!full?.fight) return <p className="muted pad">{t.loading}</p>;
-  return <FightReplayInner pull={full} startAt={startAt} seekTo={seekTo ?? null} />;
+  if (!full?.fight || !shown) return <p className="muted pad">{t.loading}</p>;
+  return <FightReplayInner pull={shown} raw={full} startAt={startAt} seekTo={seekTo ?? null} />;
 }
 
-function FightReplayInner({ pull, startAt, seekTo }: { pull: Pull; startAt: number; seekTo: ReplaySeek | null }) {
+/** `pull`: como o usuário quer ver (nível, apelido, sem as escondidas); `raw`: o relido do log (para reexibir as escondidas no menu). */
+function FightReplayInner({ pull, raw, startAt, seekTo }: { pull: Pull; raw: Pull; startAt: number; seekTo: ReplaySeek | null }) {
   const data = useMemo(() => decodeReplay(pull), [pull]);
   const view = useMemo(() => fightView(pull)!, [pull]);
   const classes = useMemo(() => new Map(pull.players.map((p) => [p.guid, p.class] as const)), [pull]);
@@ -105,13 +111,38 @@ function FightReplayInner({ pull, startAt, seekTo }: { pull: Pull; startAt: numb
     const from = Math.min(Math.max(0, pb.now - w * 0.1), duration - w);
     setWin([from, from + w]);
   }, [pb.now, pb.playing, win, duration]);
-  // peso de cada mecânica na linha do tempo (por boss): o do usuário por cima do da regra
-  const [weights, setWeightsState] = useState(() => prefs.mechanicWeights(pull.encounterId));
-  const setWeights = (w: Record<string, MechanicWeight>) => {
-    prefs.setMechanicWeights(pull.encounterId, w);
-    setWeightsState(w);
+  // nível de cada mecânica na linha do tempo: o mesmo do app inteiro (lib/mechanicView); só a faixa
+  // dos orbs no chão, que não é uma mecânica, fica nas preferências do replay
+  const enc = pull.encounterId;
+  const mv = useMechanicViewVersion();
+  const [orbs, setOrbs] = useState<MechanicWeight | undefined>(() => prefs.mechanicWeights(enc).orbs);
+  const weights = useMemo(() => {
+    const o: Record<string, MechanicWeight> = {};
+    if (orbs) o.orbs = orbs;
+    for (const m of raw.mechanics) if (viewTuning(enc, m.key)?.hidden) o[m.key] = 'hidden';
+    return o;
+  }, [raw, enc, orbs, mv]); // eslint-disable-line react-hooks/exhaustive-deps
+  const setWeight = (key: string, w: MechanicWeight | null) => {
+    if (key === 'orbs') {
+      const next = { ...prefs.mechanicWeights(enc) };
+      if (w == null || w === 'major') delete next.orbs;
+      else next.orbs = w;
+      prefs.setMechanicWeights(enc, next);
+      setOrbs(next.orbs);
+      return;
+    }
+    // null: volta ao padrão do boss
+    setMechanicView(enc, key, w == null ? { severity: undefined, hidden: undefined } : levelPatch(w), pull.encounterName).catch((e) => reportError(e));
   };
-  const lanes = useMemo(() => weighLanes(mechanicLanes(pull), weights), [pull, weights]);
+  const lanes = useMemo(() => {
+    const shownLanes = mechanicLanes(pull);
+    const keys = new Set(shownLanes.map((l) => l.key));
+    // as escondidas continuam no menu, para dá-las de volta
+    const hidden = mechanicLanes(raw)
+      .filter((l) => !keys.has(l.key))
+      .map((l) => ({ ...l, name: displayName(enc, l.key, l.name).name }));
+    return weighLanes([...shownLanes, ...hidden], weights);
+  }, [pull, raw, enc, weights]);
   const moments = useMemo(() => fightMoments(pull, lanes), [pull, lanes]);
   const seek = (tt: number, guid?: string) => {
     pb.setPlaying(false);
@@ -174,7 +205,7 @@ function FightReplayInner({ pull, startAt, seekTo }: { pull: Pull; startAt: numb
         range={win}
         aboveDock={<MomentChips moments={moments} now={pb.now} onSeek={seek} classes={classes} win={win} duration={duration} onWin={setWin} />}
         belowMap={
-          <FightTimeline pull={pull} view={view} now={pb.now} duration={duration} win={win} onWin={setWin} selected={selected} classes={classes} onSeek={seek} lanes={lanes} weights={weights} onWeights={setWeights} />
+          <FightTimeline pull={pull} view={view} now={pb.now} duration={duration} win={win} onWin={setWin} selected={selected} classes={classes} onSeek={seek} lanes={lanes} weights={weights} onWeight={setWeight} />
         }
       />
       </ClipPullContext.Provider>
@@ -422,7 +453,7 @@ function FightTimeline({
   onSeek,
   lanes,
   weights,
-  onWeights,
+  onWeight,
 }: {
   pull: Pull;
   view: FightView;
@@ -437,7 +468,8 @@ function FightTimeline({
   /** faixas por mecânica com o peso valendo (o do usuário por cima do da regra) */
   lanes: WeightedLane[];
   weights: Record<string, MechanicWeight>;
-  onWeights: (w: Record<string, MechanicWeight>) => void;
+  /** muda o nível de uma faixa (null = padrão do boss) */
+  onWeight: (key: string, w: MechanicWeight | null) => void;
 }) {
   const t = useMessages(fightMsg);
   const [w0, w1] = win;
@@ -494,7 +526,7 @@ function FightTimeline({
   const [byMechanic, setByMechanic] = useState(prefs.mechanicLanes);
   const [showMinor, setShowMinor] = useState(prefs.minorLanes);
   const primary = lanes.filter((l) => isPrimary(l.weight));
-  const minor = lanes.filter((l) => l.weight === 'minor');
+  const minor = lanes.filter((l) => isCollapsed(l.weight));
   const failed = primary.reduce((n, l) => n + l.failures, 0);
   const lane = (kind: FightMarker['kind']) => markers.filter((m) => m.kind === kind && inWin(m.t));
   const phases = pull.phaseMarks ?? [];
@@ -687,7 +719,7 @@ function FightTimeline({
             {t.lanes.mechanics}
             {!byMechanic && failed > 0 && <span className="num fight-lane-fails">{failed}</span>}
           </button>
-          <WeightMenu lanes={lanes} weights={weights} onChange={onWeights} />
+          <WeightMenu pull={pull} lanes={lanes} onSet={onWeight} />
         </div>
       )}
       {/* as faixas rolam sozinhas: a linha do tempo não empurra o mapa para fora da tela */}
@@ -721,20 +753,16 @@ function FightTimeline({
   );
 }
 
-/** Peso de cada habilidade na linha do tempo: o usuário escolhe; o padrão vem da regra do boss. */
-function WeightMenu({ lanes, weights, onChange }: { lanes: WeightedLane[]; weights: Record<string, MechanicWeight>; onChange: (w: Record<string, MechanicWeight>) => void }) {
+/** Nível de cada mecânica, direto da linha do tempo: vale no app inteiro; o padrão vem da regra do boss. */
+function WeightMenu({ pull, lanes, onSet }: { pull: Pull; lanes: WeightedLane[]; onSet: (key: string, w: MechanicWeight | null) => void }) {
   const t = useMessages(fightMsg);
+  const lv = useMessages(levelMsg);
   const [open, setOpen] = useState(false);
-  // por severidade do boss (fixa: a linha não pula ao mudar o peso) e, dentro dela, pelo nome
+  const def = (l: WeightedLane): MechanicWeight => (l.key === 'orbs' ? 'major' : defaultSeverity(baseMechanic(pull.encounterId, l.key), pull.difficultyId, l.severity));
+  // pelo padrão do boss (fixo: a linha não pula ao mudar o nível) e, dentro dele, pelo nome
   const nameOf = (l: WeightedLane) => (l.key === 'orbs' ? t.lanes.orbs : l.name);
-  const list = [...lanes].sort((a, b) => WEIGHT_RANK[defaultWeight(a.key, a.severity)] - WEIGHT_RANK[defaultWeight(b.key, b.severity)] || nameOf(a).localeCompare(nameOf(b)));
-  const set = (key: string, w: MechanicWeight, def: MechanicWeight) => {
-    const next = { ...weights };
-    if (w === def) delete next[key];
-    else next[key] = w;
-    onChange(next);
-  };
-  const changed = Object.keys(weights).length;
+  const list = [...lanes].sort((a, b) => WEIGHT_RANK[def(a)] - WEIGHT_RANK[def(b)] || nameOf(a).localeCompare(nameOf(b)));
+  const changed = lanes.filter((l) => l.weight !== def(l));
   return (
     <span className="weight-menu">
       <Popover
@@ -745,14 +773,14 @@ function WeightMenu({ lanes, weights, onChange }: { lanes: WeightedLane[]; weigh
           <button className={`btn sm ghost ${open ? 'pressed' : ''}`} aria-expanded={open} onClick={() => setOpen(!open)} title={t.weightsTitle}>
             <SlidersHorizontal size={13} strokeWidth={1.75} aria-hidden />
             {t.weights}
-            {changed > 0 && <span className="num muted">{changed}</span>}
+            {changed.length > 0 && <span className="num muted">{changed.length}</span>}
           </button>
         }
       >
         <div className="map-filter-head small">
           <span className="muted">{t.weightsTitle}</span>
-          {changed > 0 && (
-            <button className="link small" onClick={() => onChange({})}>
+          {changed.length > 0 && (
+            <button className="link small" onClick={() => changed.forEach((l) => onSet(l.key, null))}>
               {t.weightsReset}
             </button>
           )}
@@ -760,21 +788,22 @@ function WeightMenu({ lanes, weights, onChange }: { lanes: WeightedLane[]; weigh
         <p className="small muted weight-help">{t.weightsHelp}</p>
         <ul className="plain weight-list">
           {list.map((l) => {
-            const def = defaultWeight(l.key, l.severity);
-            const name = l.key === 'orbs' ? t.lanes.orbs : l.name;
+            const d = def(l);
+            const name = nameOf(l);
             return (
               <li key={l.key} className="weight-row">
                 {l.spellId != null ? <SpellName spellId={l.spellId} name={name} size={16} /> : <span className="spell-name-text">{name}</span>}
-                <span className="segmented sm" role="group" aria-label={name}>
+                <span className="segmented sm" role="radiogroup" aria-label={name}>
                   {WEIGHTS.map((w) => (
                     <button
                       key={w}
-                      aria-pressed={l.weight === w}
-                      className={`${l.weight === w ? 'active' : ''} ${w === def ? 'default' : ''}`}
-                      title={w === def ? t.weightDefault(t.weight[def]) : undefined}
-                      onClick={() => set(l.key, w, def)}
+                      role="radio"
+                      aria-checked={l.weight === w}
+                      className={`level-${w} ${l.weight === w ? 'active' : ''} ${w === d ? 'default' : ''}`}
+                      title={w === d ? lv.defaultIs(lv.level[d]) : lv.levelHelp[w]}
+                      onClick={() => onSet(l.key, w === d ? null : w)}
                     >
-                      {t.weight[w]}
+                      {lv.level[w]}
                     </button>
                   ))}
                 </span>

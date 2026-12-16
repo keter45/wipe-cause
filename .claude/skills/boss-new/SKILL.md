@@ -31,7 +31,10 @@ mecânica é, **quem leva a culpa**, **que forma** ela tem no replay e se o núm
    **tire o cabeçalho ao começar a editar à mão**. Para cada uma, com a skill
    `boss-rules`: confirme o id pelo papel (`wipe-cli probe ids <fonte> --encounter <id>`: cast, aura em
    player, dano em player), escolha o `type` pela pergunta "que evento prova que alguém errou?", escreva
-   `tip`/`message` nas duas línguas e tire o `needs_id`. Spell do Journal que é só estado ou outro id da
+   `tip`/`message` nas duas línguas e tire o `needs_id`. A linha `# callout:` de cada mecânica é o apelido
+   padrão: preencha `callout: { pt, en }` quando o nome do jogo não diz o que é ("Fantasmas se encostando")
+   ou apague a linha; a `severity` é o nível padrão (wipe, major, minor, none = Só dados), que o usuário muda
+   depois. Spell do Journal que é só estado ou outro id da
    mesma habilidade: junte na mecânica certa ou apague. Complete `phases` (gatilho e `hp`). Se a regra já
    existia, o script grava `<boss>.draft.yaml` ao lado: compare e traga o que faltar, depois apague o draft.
 3. **Medição.** A tabela "Medidas" tem um candidato por forma que a regra já tem (raio por pulso, frontal,

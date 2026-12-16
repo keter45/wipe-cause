@@ -5,6 +5,7 @@ import { mmss, num, shortName } from '../lib/format';
 import { soloBosses, soloEvolution, soloNight, type SoloBoss } from '../lib/solo';
 import { setSoloCharacter, useSoloCharacter } from '../lib/mode';
 import type { HistoryEntry } from '../lib/api';
+import { useViewedNights } from '../lib/mechanicView';
 import { loadNights, nightsKey, useCached, useKept, useSticky } from '../lib/pageCache';
 import { scoreTier } from '../lib/score';
 import { specLabel } from '../lib/specs';
@@ -150,8 +151,9 @@ function SoloTrendsInner({ history = [] }: { history?: HistoryEntry[] }) {
   const chosen = useSoloCharacter();
   // a mesma leitura guardada da Evolução da guilda (src/lib/pageCache.ts): relê só quando o histórico muda
   const loaded = useCached(nightsKey(history), loadNights);
-  const nights = useKept('solo:nights', [loaded.data], () =>
-    loaded.data ? loaded.data.map((x): { id: string; title: string; raidStartMs: number; pulls: Pull[] } => ({ ...x, raidStartMs: x.raidStartMs ?? 0 })) : null,
+  const viewed = useViewedNights(loaded.data);
+  const nights = useKept('solo:nights', [viewed], () =>
+    viewed ? viewed.map((x): { id: string; title: string; raidStartMs: number; pulls: Pull[] } => ({ ...x, raidStartMs: x.raidStartMs ?? 0 })) : null,
   );
   const error = loaded.error;
   const [boss, setBoss] = useSticky<string | null>('solo:boss', null);

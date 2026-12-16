@@ -46,6 +46,10 @@ export interface MechanicTuning {
   tip?: string;
   message?: string;
   focus?: boolean;
+  /** apelido da mecânica (só a tela; o núcleo ignora) */
+  alias?: string;
+  /** Escondida: o dado continua sendo medido, mas não aparece (só a tela) */
+  hidden?: boolean;
 }
 
 export interface Tuning {
@@ -72,7 +76,8 @@ function demoRules(pull: Pull): BossRules {
     file: pull.rulesFile ?? null,
     mechanics: pull.mechanics
       .filter((m) => !m.custom)
-      .map((m) => ({ key: m.key, name: m.name, type: m.kind, severity: m.severity, tip: tr(m.tip) })),
+      // o pull pode vir com a camada de leitura: o nome do jogo e o nível guardado
+      .map((m) => ({ key: m.key, name: m.originalName ?? m.name, callout: m.callout, type: m.kind, severity: m.severity, tip: tr(m.tip) })),
     tuning,
   };
 }

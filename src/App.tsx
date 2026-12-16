@@ -42,6 +42,9 @@ import { appMsg } from './App.i18n';
 import { unifyPlayerGuids } from './lib/guids';
 import { SetupContext, missingRequired, optionalDone, useSetup, useSetupStatus, type SettingsSection } from './lib/setup';
 import { KEYS, ls } from './lib/storage';
+import { loadMechanicViews, mechanicViewsChanged, useViewedPull, useViewedPulls } from './lib/mechanicView';
+
+const NO_PULLS: Pull[] = [];
 
 /** O que ocupa a área principal: a análise aberta, a lista de logs, a evolução ou as configurações. */
 /** `home`: início do link de visualização (o try da vez e o resumo do boss). */
@@ -62,6 +65,10 @@ const onboarded = () => ls.getBool(KEYS.onboarded, false);
 const markOnboarded = () => ls.setBool(KEYS.onboarded, true);
 
 export default function App() {
+  // padrões das regras e ajustes de cada mecânica (nível, apelido): uma vez, ao abrir
+  useEffect(() => {
+    void loadMechanicViews();
+  }, []);
   // trocar o idioma remonta as telas (textos montados em memória saem de novo), sem perder o log aberto
   const locale = useLocale();
   const localeChoice = useLocaleChoice();
@@ -222,7 +229,10 @@ export default function App() {
       if (!alive) return;
       setHostLive(lv);
       // escolhas de quem compartilhou (note de cura, métricas, cards): mudou, redesenha o conteúdo
-      if (h && (await import('./lib/viewer').then((m) => m.refreshSharedPrefs()).catch(() => false)) && alive) setPrefsVersion((v) => v + 1);
+      if (h && (await import('./lib/viewer').then((m) => m.refreshSharedPrefs()).catch(() => false)) && alive) {
+        setPrefsVersion((v) => v + 1);
+        mechanicViewsChanged();
+      }
       setViewerDown(h ? null : down);
       if (h) {
         setHistory(h);
@@ -528,8 +538,9 @@ export default function App() {
     if (selected != null) setHomePullId(selected);
     setPage('home');
   };
-  const pulls = report?.pulls ?? [];
-  const pull = useMemo(() => report?.pulls.find((p) => p.id === selected) ?? null, [report, selected]);
+  // nível, apelido e escondidas de cada mecânica (lib/mechanicView): só na tela, nada muda no histórico
+  const pulls = useViewedPulls(report?.pulls ?? NO_PULLS);
+  const pull = useViewedPull(useMemo(() => report?.pulls.find((p) => p.id === selected) ?? null, [report, selected]));
   const entry = report ? history.find((e) => sameLog(e.logPath, report.file)) : undefined;
   // análise do histórico cujo log sumiu: dá para ver, mas não para reanalisar
   const logMissing = entry != null && !entry.logExists;
@@ -681,7 +692,7 @@ export default function App() {
             solo ? (
               <SoloBossView key={summary} title={summary} pulls={pulls.filter((p) => bossKey(p) === summary)} onSelectPull={selectPull} />
             ) : (
-              <BossSummary key={summary} title={summary} pulls={pulls.filter((p) => bossKey(p) === summary)} onSelectPull={selectPull} live={live.status.active} />
+              <BossSummary key={summary} title={summary} pulls={pulls.filter((p) => bossKey(p) === summary)} onSelectPull={selectPull} live={live.status.active} onRulesChanged={readOnly ? undefined : rulesChanged} />
             )
           ) : pull ? (
             <PullView

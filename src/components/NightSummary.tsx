@@ -15,6 +15,9 @@ import { PickContext, ShareSlot, usePagePick } from './share/ShareSlot';
 import { PagePicker } from './share/PagePicker';
 import type { PageSection } from '../lib/pageShare';
 import { BOSS_METRICS_EVENT } from '../lib/bossMetrics';
+import { BossMechanics } from './BossMechanics';
+import { readOnly } from '../lib/api';
+import { SlidersHorizontal } from 'lucide-react';
 
 interface Props {
   pulls: Pull[];
@@ -71,8 +74,9 @@ function NightOverviewInner({ pulls: allPulls, onSelectPull, onSelectBoss }: Pro
   );
 }
 
-/** Resumo de um boss: stats, maior causa, progresso, vilões/mocinhos, downtime e placar. */
-function BossSummaryInner({ title, pulls, onSelectPull, live }: Props & { title: string }) {
+/** Resumo de um boss: stats, maior causa, progresso, vilões/mocinhos, downtime e placar. `onRulesChanged`: o Avançado das mecânicas mudou a análise. */
+function BossSummaryInner({ title, pulls, onSelectPull, live, onRulesChanged }: Props & { title: string; onRulesChanged?: () => void }) {
+  const [mechanics, setMechanics] = useState(false);
   const s = useMemo(() => summarizeNight(pulls), [pulls]);
   const locale = useLocale();
   // a escolha de métricas muda as seções: o painel avisa e a lista é refeita
@@ -88,6 +92,7 @@ function BossSummaryInner({ title, pulls, onSelectPull, live }: Props & { title:
 
   if (!pulls.length) return <p className="muted pad">{t.noBossPulls(title)}</p>;
   const slot = slotOf(sections);
+  if (mechanics) return <BossMechanics pulls={pulls} onReanalyze={onRulesChanged} onClose={() => setMechanics(false)} />;
 
   return (
     <PickContext.Provider value={pick}>
@@ -97,6 +102,11 @@ function BossSummaryInner({ title, pulls, onSelectPull, live }: Props & { title:
             <BossName encounterId={pulls[0]?.encounterId} name={title} size={26} />
           </h2>
           <span className="head-actions">
+            {!readOnly && (
+              <button className="btn sm" onClick={() => setMechanics(true)} title={t.mechanicsTitle}>
+                <SlidersHorizontal size={14} strokeWidth={1.5} aria-hidden /> {t.mechanics}
+              </button>
+            )}
             <ShareMenu discord={() => bossPayload(title, s)} posts={(detail) => bossPosts(title, pulls, detail)} page={{ marked: pick.marked.length, onChoose: () => pick.setActive(true) }} />
           </span>
         </header>

@@ -21,7 +21,7 @@ use wipe_core::i18n::pick;
 use crate::{history, rule_tuning, settings, share_gist, simc, talents, wcl_source};
 
 /// Comandos que o visitante pode chamar: todos só leem.
-const READ_ONLY: &[&str] = &["share_prefs_get", "live_status", "history_list", "history_load", "history_trends", "fight_replay", "rules_get", "talent_tree", "simc_saved_get", "ext_stats"];
+const READ_ONLY: &[&str] = &["share_prefs_get", "live_status", "history_list", "history_load", "history_trends", "fight_replay", "rules_get", "rules_view_base", "talent_tree", "simc_saved_get", "ext_stats"];
 
 struct Running {
     server: Arc<Server>,
@@ -555,6 +555,7 @@ fn invoke(app: &AppHandle, body: &Value) -> Result<Value, String> {
             json(block(crate::fight_replay(app, path, n("offset")?, tz)))
         }
         "rules_get" => json(Ok(rule_tuning::rules_get(app, n("encounterId")? as u32, s("name").unwrap_or_default()))),
+        "rules_view_base" => json(Ok(rule_tuning::rules_view_base(app))),
         "talent_tree" => json(block(talents::talent_tree(app, n("specId")? as u32))),
         "simc_saved_get" => json(simc::simc_saved_get(app, s("key")?)),
         "ext_stats" => block(crate::extstats::ext_stats(app, s("source")?, args.get("params").cloned().unwrap_or(Value::Null))),

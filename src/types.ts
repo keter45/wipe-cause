@@ -645,7 +645,12 @@ export type MechanicSeverity = 'wipe' | 'major' | 'minor' | 'none';
 
 export interface MechanicResult {
   key: string;
+  /** nome para mostrar: com a camada de leitura (lib/mechanicView), o apelido valendo */
   name: string;
+  /** apelido padrão da regra do boss (`callout` no YAML) */
+  callout?: Loc;
+  /** nome da regra (a spell), quando `name` é um apelido; preenchido pela camada de leitura */
+  originalName?: string;
   /** spell que representa a mecânica (para o ícone) */
   spellId: number | null;
   kind: string;

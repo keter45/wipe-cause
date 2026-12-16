@@ -51,7 +51,8 @@ phases:
 mechanics:
   # ---------- Ovos: o centro da luta ----------
   - key: viper_hatched
-    name: "Putrid Membrane (Viper hatched)"
+    name: "Putrid Membrane"
+    callout: { pt: "Ovo chocou uma Viper", en: "Egg hatched a Viper" }
     type: failure_event
     source_unit: blightscale_viper
     severity: major
@@ -76,7 +77,8 @@ mechanics:
     message: { pt: "Malignant Shell", en: "Malignant Shell" }
 
   - key: falling_eggs
-    name: "Blightscale Clutch (falling eggs)"
+    name: "Blightscale Clutch"
+    callout: { pt: "Ovos caindo", en: "Falling eggs" }
     type: avoidable_damage
     source_unit: ulatek
     severity: minor
@@ -149,7 +151,8 @@ mechanics:
     message: { pt: "Mother's Wrath", en: "Mother's Wrath" }
 
   - key: mothers_wrath_raid
-    name: "Mother's Wrath (raid-wide)"
+    name: "Mother's Wrath"
+    callout: { pt: "Mother's Wrath no raid", en: "Mother's Wrath on the raid" }
     type: failure_event
     source_unit: ulatek
     severity: major
@@ -420,7 +423,8 @@ mechanics:
     notes: "Medido em 10/11 nos reports míticos kW7y, BPR9, DVYR e pRJD (853 saídas do Noxious Shell): Spectral Coils no portador = Rawling 647/647; Caustic Waves no portador = Viper 8/8; Noxious Splash = Viper 5/7; portador morto com o ovo = Viper 31/47. Outros golpes não chocam o ovo (1132 Mephitic Thrash em portadores, 2 ovos perdidos)."
 
   - key: egg_pickup_with_yolk
-    name: "Noxious Shell (picked up with Rancid Yolk)"
+    name: "Noxious Shell"
+    callout: { pt: "Pegou ovo com Rancid Yolk", en: "Egg picked up with Rancid Yolk" }
     type: avoidable_damage
     severity: major
     difficulty: [mythic]
@@ -479,7 +483,8 @@ mechanics:
     message: { pt: "Noxious Shell", en: "Noxious Shell" }
 
   - key: serpents_bite_circle
-    name: "Serpent's Bite (circle)"
+    name: "Serpent's Bite"
+    callout: { pt: "Círculo do Serpent's Bite", en: "Serpent's Bite circle" }
     type: info
     source_unit: ulatek
     severity: none
@@ -490,7 +495,8 @@ mechanics:
     notes: "Só para o replay mostrar os círculos em toda dificuldade (o serpents_bite_soakers é só do mítico)."
 
   - key: serpents_bite_soakers
-    name: "Serpent's Bite (soakers)"
+    name: "Serpent's Bite"
+    callout: { pt: "Soakers do Serpent's Bite", en: "Serpent's Bite soakers" }
     type: info
     severity: wipe
     difficulty: [mythic]
@@ -501,7 +507,8 @@ mechanics:
 
   # ---------- Pós-nerf (07/11): o que apareceu nos logs e não tinha regra ----------
   - key: boiled_adds
-    name: "Boiling Venom (Acidic Expulsion)"
+    name: "Boiling Venom"
+    callout: { pt: "Adds ferveram (Acidic Expulsion)", en: "Adds boiled over (Acidic Expulsion)" }
     type: failure_event
     source_unit: blightscale_rawling
     severity: major
@@ -516,7 +523,8 @@ mechanics:
     notes: "Log mítico 07-08/11: Rawling ganha 1313758 ao nascer (timer) e 1313757 aos 25s (ferveu); 47 de 147 ferveram, a maioria morreu em 1-4s, e 14 soltaram Acidic Expulsion (~10s depois). Shrieker: 1315342 ao nascer. Por isso a falha é o Expulsion, não a fervura. Nos 6 wipes os Expulsions de Rawling vieram só nos últimos ~10s (raide já caindo); no kill, 2 do Shrieker na P3. Sem culpado individual: quem devia matar ou dar stun não sai do log."
 
   - key: doomscale_hatched
-    name: "Hatching Doom (Ravenous Doomscale)"
+    name: "Hatching Doom"
+    callout: { pt: "Ravenous Doomscale chocou", en: "Ravenous Doomscale hatched" }
     type: failure_event
     source_unit: ravenous_doomscale
     severity: major
@@ -527,7 +535,8 @@ mechanics:
     notes: "Log mítico 07/11 (WCL DVYR): Hatching Doom 1306862 é o cast do ovo (npc 268164); o Ravenous Doomscale (263900) só apareceu em 2 wipes, nos últimos 2s (raide já morta), com Dread Roar 1305775 em players (dano + debuff); o motor não contou nenhum porque veio depois do fim. Falta ver um caso no meio da P2 para confirmar."
 
   - key: toxic_incubation_block
-    name: "Toxic Incubation (blocking the beam)"
+    name: "Toxic Incubation"
+    callout: { pt: "Bloqueando o raio", en: "Blocking the beam" }
     type: unavoidable
     source_unit: spectral_ulatek
     severity: none

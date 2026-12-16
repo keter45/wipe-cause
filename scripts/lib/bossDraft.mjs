@@ -14,6 +14,8 @@ export function slug(text) {
 const snake = (t) => slug(t).replace(/-/g, '_');
 const q = (s) => JSON.stringify(String(s)); // texto YAML entre aspas
 const REVIEW = '{ pt: "A revisar", en: "To review" }';
+/** Linha do apelido a decidir: vira `callout: { pt, en }` ou sai (o nome do jogo já diz o que é). */
+export const CALLOUT_TODO = '# callout: { pt: "", en: "" }   # apelido padrão: preencher ou apagar';
 const num = (n) => String(Math.round(n * 100) / 100).replace('.', ',');
 const SHAPE_PT = { sphere: 'esfera', box: 'caixa', polygon: 'polígono', cylinder: 'cilindro', disk: 'disco' };
 
@@ -176,6 +178,8 @@ export function draftRule({ journal, bigwigs = null, ids = null }, opts = {}) {
     if (sp?.description) L.push(`  # Journal: ${oneLine(sp.description)}`);
     L.push(`  - key: ${key}`);
     L.push(`    name: ${q(name)}`);
+    // apelido padrão (o que a mecânica é, nas palavras do raid): a skill preenche ou apaga a linha
+    L.push(`    ${CALLOUT_TODO}`);
     L.push(`    type: ${interrupt ? 'interrupt' : 'info'}`);
     if (tank) L.push('    roles: [tank]');
     L.push(`    severity: ${sev}`);

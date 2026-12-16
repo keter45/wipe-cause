@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { EnemySpell, MechanicSeverity, Pull } from '../types';
-import { rulesGet, rulesSaveTuning, type RuleMechanic } from '../lib/rules';
+import { rulesGet, type RuleMechanic } from '../lib/rules';
+import { loadMechanicViews, saveTuning, tuningOf } from '../lib/mechanicView';
 import { num } from '../lib/format';
 import { messagesOf, useMessages } from '../i18n';
 import { createRuleMsg } from './CreateRule.i18n';
@@ -64,11 +65,11 @@ function preview(kind: Kind, s: EnemySpell): string {
 }
 
 /** Assistente de "criar regra" a partir de uma habilidade do log. */
-export function CreateRule({ pull, spell, onSaved, onCancel }: { pull: Pull; spell: EnemySpell; onSaved: () => void; onCancel: () => void }) {
+export function CreateRule({ pull, spell, onSaved, onCancel, initialSeverity }: { pull: Pull; spell: EnemySpell; onSaved: () => void; onCancel: () => void; initialSeverity?: MechanicSeverity }) {
   const m = useMessages(createRuleMsg);
   const [kind, setKind] = useState<Kind>(spell.interrupted > 0 ? 'interrupt' : spell.hitsOnPlayers > 0 ? 'avoidable_damage' : 'failure_event');
   const [id, setId] = useState(String(spell.spellId));
-  const [severity, setSeverity] = useState<MechanicSeverity>(SEVERITY_BY_KIND[kind]);
+  const [severity, setSeverity] = useState<MechanicSeverity>(initialSeverity ?? SEVERITY_BY_KIND[kind]);
   const [tip, setTip] = useState('');
   const [tolerance, setTolerance] = useState('0');
   const [warn, setWarn] = useState('');
@@ -81,15 +82,16 @@ export function CreateRule({ pull, spell, onSaved, onCancel }: { pull: Pull; spe
     setBusy(true);
     setMsg(null);
     try {
-      const rules = await rulesGet(pull);
-      const t = rules.tuning ?? { encounter_id: rules.encounterId, name: rules.name, mechanics: {}, custom: [] };
+      // pelos ajustes já lidos (lib/mechanicView): salvar não pode apagar o nível e os apelidos
+      const [rules] = await Promise.all([rulesGet(pull), loadMechanicViews()]);
+      const t = tuningOf(rules.encounterId, rules.name);
       const rule = buildRule(kind, Number(id), spell.name, severity, tip.trim() || m.kinds[kind].hint, {
         tolerance: Number(tolerance) || 0,
         warn: warn ? Number(warn) : undefined,
         lethal: Number(lethal) || 10,
         maxDelay: Number(maxDelay) || 5,
       });
-      await rulesSaveTuning({ ...t, name: rules.name, custom: [...t.custom.filter((c) => c.key !== rule.key), rule] });
+      await saveTuning({ ...t, name: rules.name, custom: [...t.custom.filter((c) => c.key !== rule.key), rule] });
       onSaved();
     } catch (e) {
       setMsg(String(e));
@@ -109,7 +111,7 @@ export function CreateRule({ pull, spell, onSaved, onCancel }: { pull: Pull; spe
             className={kind === k ? 'active' : ''}
             onClick={() => {
               setKind(k);
-              setSeverity(SEVERITY_BY_KIND[k]);
+              if (!initialSeverity) setSeverity(SEVERITY_BY_KIND[k]);
             }}
           >
             {m.kinds[k].label}

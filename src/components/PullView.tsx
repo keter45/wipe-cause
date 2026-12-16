@@ -33,6 +33,11 @@ import { PerformanceView } from './perf/PerformanceView';
 import { SpellIcon } from './SpellIcon';
 import { mechanicSpellId, mechanicSpellMap } from '../lib/spells';
 import { pullPayload } from '../lib/discord';
+import { MechanicQuickMenu } from './MechanicLevel';
+import { RulesGuide } from './RulesGuide';
+import { dismissGuide, hasBossRules, showRulesGuide } from '../lib/rulesGuide';
+import { useMechanicViewVersion } from '../lib/mechanicView';
+import { isDungeon } from '../lib/content';
 import { scorePull } from '../lib/score';
 import { meIn, useMode, useSoloCharacter, type AppMode } from '../lib/mode';
 import { SoloPullView } from './SoloPullView';
@@ -105,10 +110,35 @@ function PullViewInner({ pull, wclCode, povs, nightPulls, onRulesChanged, live =
   const tab: Tab = !solo && tabState === 'me' ? 'deaths' : tabState;
   // ▶ da note de CDs de cura: a aba Replay abre nesse instante; abrir o Replay pela aba começa do zero
   const [replayAt, setReplayAt] = useState(0);
+  // "Ver todas" no ⋯ de um achado: a aba Mecânicas com a tela Mecânicas do boss aberta (só daquela vez)
+  const [mechanicsScreen, setMechanicsScreen] = useState({ n: 0, open: false });
   const setTab = (t: Tab) => {
     lastTab[mode] = t;
     setTabState(t);
     setReplayAt(0);
+    setMechanicsScreen((m) => (m.open ? { ...m, open: false } : m));
+  };
+  // guia da primeira regra: a aba Habilidades do boss com os passos (fica ligado depois de salvar)
+  const [rulesGuide, setRulesGuide] = useState(false);
+  const [, setGuideHidden] = useState(0);
+  useMechanicViewVersion();
+  const startRulesGuide = () => {
+    setTab('spells');
+    setRulesGuide(true);
+  };
+  const guideCard = !solo && !readOnly && showRulesGuide(pull) && (
+    <RulesGuide
+      pull={pull}
+      onStart={startRulesGuide}
+      onDismiss={() => {
+        dismissGuide(pull.encounterId);
+        setGuideHidden((n) => n + 1);
+      }}
+    />
+  );
+  const seeAllMechanics = () => {
+    setTab('mechanics');
+    setMechanicsScreen((m) => ({ n: m.n + 1, open: true }));
   };
   const replayFrom = canLoadFull(pull)
     ? (t: number) => {
@@ -161,7 +191,7 @@ function PullViewInner({ pull, wclCode, povs, nightPulls, onRulesChanged, live =
           label: t.groups.raid,
           tabs: [
             { key: 'deaths', label: t.tabs.deaths, count: deathCount },
-            { key: 'mechanics', label: t.tabs.mechanics, count: pull.rulesFile ? mechFailures : undefined },
+            { key: 'mechanics', label: t.tabs.mechanics, count: hasBossRules(pull) ? mechFailures : undefined },
             { key: 'interrupts', label: t.tabs.interrupts },
             { key: 'players', label: t.tabs.players, count: pull.players.length },
           ],
@@ -173,7 +203,7 @@ function PullViewInner({ pull, wclCode, povs, nightPulls, onRulesChanged, live =
       label: t.groups.happened,
       tabs: [
         { key: 'deaths', label: t.tabs.deaths, count: deathCount },
-        { key: 'mechanics', label: t.tabs.mechanics, count: pull.rulesFile ? mechFailures : undefined },
+        { key: 'mechanics', label: t.tabs.mechanics, count: hasBossRules(pull) ? mechFailures : undefined },
         { key: 'interrupts', label: t.tabs.interrupts },
         { key: 'healcds', label: t.tabs.healCds },
       ],
@@ -309,6 +339,7 @@ function PullViewInner({ pull, wclCode, povs, nightPulls, onRulesChanged, live =
           <Colored text={verdict.headline} />
           {callTrigger ? <PlayAt t={callTrigger.t} seek={seek} label={t.seeTrigger} /> : pull.trigger && <PlayAt t={pull.trigger.t} seek={seek} label={t.seeTrigger} />}
         </p>
+        {guideCard}
         {call && (
           <p className="small wipe-call-note">
             <span className={`sev-tag ${call.possible ? 'minor' : 'none'}`}>{call.possible ? t.callPossibleTag : t.callTag}</span> {call.explain}
@@ -317,7 +348,7 @@ function PullViewInner({ pull, wclCode, povs, nightPulls, onRulesChanged, live =
         {main.length > 0 && (
           <ul className="findings">
             {main.map((f, i) => (
-              <Finding key={i} f={f} pull={pull} decisive={verdict.decisiveDeaths} onReplay={replayFrom} />
+              <Finding key={i} f={f} pull={pull} decisive={verdict.decisiveDeaths} onReplay={replayFrom} onSeeAll={seeAllMechanics} />
             ))}
           </ul>
         )}
@@ -330,7 +361,7 @@ function PullViewInner({ pull, wclCode, povs, nightPulls, onRulesChanged, live =
             {showMinor && (
               <ul className="findings minor">
                 {minor.map((f, i) => (
-                  <Finding key={i} f={f} pull={pull} decisive={verdict.decisiveDeaths} onReplay={replayFrom} />
+                  <Finding key={i} f={f} pull={pull} decisive={verdict.decisiveDeaths} onReplay={replayFrom} onSeeAll={seeAllMechanics} />
                 ))}
               </ul>
             )}
@@ -402,7 +433,7 @@ function PullViewInner({ pull, wclCode, povs, nightPulls, onRulesChanged, live =
         label={t.tabScope(tab === 'ask' ? t.tabs.ask : (tabGroups.flatMap((g) => g.tabs).find((x) => x.key === tab)?.label ?? ''))}
         resetKey={`${pull.id}:${tab}`}
       >
-      {tab === 'mechanics' && <MechanicsView pull={pull} onRulesChanged={onRulesChanged} />}
+      {tab === 'mechanics' && <MechanicsView key={mechanicsScreen.n} pull={pull} nightPulls={nightPulls ?? [pull]} onRulesChanged={onRulesChanged} openScreen={mechanicsScreen.open} onCreateRule={startRulesGuide} guideShown={!!guideCard} />}
       {tab === 'deaths' && (
         <DeathList
           deaths={pull.deaths}
@@ -429,7 +460,7 @@ function PullViewInner({ pull, wclCode, povs, nightPulls, onRulesChanged, live =
       {tab === 'players' && <PlayersTab pull={pull} nightPulls={nightPulls ?? [pull]} wclCode={wclCode} />}
       {tab === 'me' && <SoloPullView pull={pull} nightPulls={nightPulls ?? [pull]} />}
       {tab === 'perf' && <PerformanceView pull={pull} nightPulls={nightPulls ?? [pull]} wclCode={wclCode} defaultGuid={solo ? meIn(pull, chosen)?.guid : undefined} solo={solo && !!meIn(pull, chosen)} />}
-      {tab === 'spells' && <EnemySpellsTable pull={pull} onRulesChanged={onRulesChanged} />}
+      {tab === 'spells' && <EnemySpellsTable pull={pull} onRulesChanged={onRulesChanged} guide={!readOnly && (rulesGuide || (!isDungeon(pull) && !hasBossRules(pull)))} />}
       {tab === 'replay' && <FightReplay key={`${pull.logFile ?? ''}:${pull.logOffset ?? ''}:${pull.startMs}:${pull.id}`} pull={pull} startAt={replayAt} />}
       {tab === 'ask' && <AskView pull={pull} nightPulls={nightPulls ?? [pull]} />}
       </ErrorBoundary>
@@ -498,7 +529,7 @@ export function findingMoment(f: FindingT, pull: Pull, decisive: Pull['deaths'])
 }
 
 /** Uma linha do que pesou: ícone, o achado, quem (cor da classe, quantas vezes) e quantos jogadores à direita. */
-function Finding({ f, pull, decisive, onReplay }: { f: FindingT; pull: Pull; decisive: Pull['deaths']; onReplay?: (t: number) => void }) {
+function Finding({ f, pull, decisive, onReplay, onSeeAll }: { f: FindingT; pull: Pull; decisive: Pull['deaths']; onReplay?: (t: number) => void; onSeeAll?: () => void }) {
   const t = useMessages(pullMsg);
   const who = whoOf(f, pull, decisive);
   // vídeo do Warcraft Recorder deste pull (null = sem vídeo): o mesmo momento do Replay
@@ -506,6 +537,8 @@ function Finding({ f, pull, decisive, onReplay }: { f: FindingT; pull: Pull; dec
   const at = onReplay || seekVideo ? findingMoment(f, pull, decisive) : null;
   const shown = who.slice(0, 6);
   const people = new Set(who.map((w) => w.name)).size;
+  // a mecânica do achado: o nome (apelido) quando a frase não o diz, e o menu de nível e apelido
+  const mech = f.mechanicKey ? pull.mechanics.find((x) => x.key === f.mechanicKey) : undefined;
   return (
     <li className={`finding ${f.severity}`}>
       {f.spellId != null ? <SpellIcon spellId={f.spellId} size={36} /> : <span className={`finding-dot ${f.severity}`} title={t.severity[f.severity]} />}
@@ -523,6 +556,11 @@ function Finding({ f, pull, decisive, onReplay }: { f: FindingT; pull: Pull; dec
             <Hint>
               <Colored text={f.tip} />
             </Hint>
+          )}
+          {mech && !f.title.includes(mech.name) && (
+            <span className="muted small finding-mech" title={mech.originalName && mech.originalName !== mech.name ? mech.originalName : undefined}>
+              · {mech.name}
+            </span>
           )}
         </div>
         {shown.length > 0 ? (
@@ -542,17 +580,29 @@ function Finding({ f, pull, decisive, onReplay }: { f: FindingT; pull: Pull; dec
           )
         )}
       </div>
-      {at != null && (onReplay || seekVideo) && (
+      {((at != null && (onReplay || seekVideo)) || (mech && !readOnly)) && (
         <div className="finding-actions">
-          {onReplay && (
+          {onReplay && at != null && (
             <button className="btn ghost sm" onClick={() => onReplay(Math.max(0, at - REPLAY_LEAD_MS))} title={t.replayAtTitle(mmss(at))}>
               <Play size={12} strokeWidth={2} aria-hidden /> {t.replayAt(mmss(at))}
             </button>
           )}
-          {seekVideo && (
+          {seekVideo && at != null && (
             <button className="btn ghost sm" onClick={() => seekVideo(at)} title={t.videoAtTitle(mmss(Math.max(0, at - LEAD_MS)), mmss(at))}>
               <Video size={12} strokeWidth={2} aria-hidden /> {t.videoAt}
             </button>
+          )}
+          {mech && (
+            <MechanicQuickMenu
+              encounterId={pull.encounterId}
+              mechKey={mech.key}
+              name={mech.name}
+              original={mech.originalName ?? mech.name}
+              difficultyId={pull.difficultyId}
+              severity={mech.severity}
+              bossName={pull.encounterName}
+              onSeeAll={onSeeAll}
+            />
           )}
         </div>
       )}

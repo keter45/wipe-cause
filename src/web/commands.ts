@@ -121,6 +121,8 @@ const commands: Record<string, (a: Args) => unknown> = {
   rules_get: (a) => rulesGet(a.encounterId, a.name),
   rules_save_tuning: (a) => rulesSaveTuning(a.tuning),
   rules_reset_tuning: (a) => idbDel(tuningKey(a.encounterId)),
+  rules_view_base: async () => JSON.parse(await call<string>('rulesViewBase', [])),
+  rules_tunings: async () => JSON.parse(await tunings()),
 
   history_list: () => historyList(),
   history_load: (a) => historyLoad(a.id),

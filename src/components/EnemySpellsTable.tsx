@@ -1,6 +1,6 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Check, Plus } from 'lucide-react';
-import type { Pull } from '../types';
+import type { MechanicSeverity, Pull } from '../types';
 import { num, damageSource } from '../lib/format';
 import { rulesGet } from '../lib/rules';
 import { SpellName } from './SpellIcon';
@@ -8,6 +8,9 @@ import { CreateRule } from './CreateRule';
 import { readOnly } from '../lib/api';
 import { useMessages } from '../i18n';
 import { enemySpellsMsg } from './EnemySpellsTable.i18n';
+import { suggestedSpells } from '../lib/rulesGuide';
+import { rulesGuideMsg } from './RulesGuide.i18n';
+import { GuideSteps, SuggestionReason } from './RulesGuide';
 
 /** IDs que alguma regra do boss (do app ou do usuário) já usa. */
 function coveredIds(mechs: { detect?: Record<string, unknown> }[]): Set<number> {
@@ -20,11 +23,36 @@ function coveredIds(mechs: { detect?: Record<string, unknown> }[]): Set<number> 
   return out;
 }
 
-export function EnemySpellsTable({ pull, onRulesChanged }: { pull: Pull; onRulesChanged?: () => void }) {
+/**
+ * `initialSeverity`: nível inicial da regra criada (Só dados na tela de mecânicas). `hideIntro`: sem o
+ * texto de cima. `guide`: guia da primeira regra (passos, sugeridas primeiro e marcadas).
+ */
+export function EnemySpellsTable({
+  pull,
+  onRulesChanged,
+  initialSeverity,
+  hideIntro = false,
+  guide = false,
+}: {
+  pull: Pull;
+  onRulesChanged?: () => void;
+  initialSeverity?: MechanicSeverity;
+  hideIntro?: boolean;
+  guide?: boolean;
+}) {
   const t = useMessages(enemySpellsMsg);
-  const spells = pull.enemySpells;
+  const g = useMessages(rulesGuideMsg);
   const [covered, setCovered] = useState<Set<number>>(new Set());
   const [creating, setCreating] = useState<number | null>(null);
+  const [created, setCreated] = useState(0);
+  const suggested = useMemo(() => (guide ? suggestedSpells(pull, covered) : []), [guide, pull, covered]);
+  // no guia, as sugeridas vêm primeiro (na ordem da sugestão)
+  const spells = useMemo(() => {
+    if (!suggested.length) return pull.enemySpells;
+    const first = suggested.map((s) => s.spell);
+    return [...first, ...pull.enemySpells.filter((s) => !first.includes(s))];
+  }, [pull.enemySpells, suggested]);
+  const step: 1 | 2 | 3 = creating != null ? 2 : created > 0 ? 3 : 1;
 
   useEffect(() => {
     let alive = true;
@@ -39,7 +67,17 @@ export function EnemySpellsTable({ pull, onRulesChanged }: { pull: Pull; onRules
   if (spells.length === 0) return <p className="muted pad">{t.none}</p>;
   return (
     <>
-      <p className="muted small">{t.intro()}</p>
+      {guide ? (
+        <div className="guide-live">
+          <GuideSteps current={step} />
+          <p className={step === 3 ? 'ok-text small' : 'small'} role="status">
+            {g.now[step - 1]} {step === 3 && <span className="muted">{g.another}</span>}
+          </p>
+        </div>
+      ) : (
+        !hideIntro && <p className="muted small">{t.intro()}</p>
+      )}
+      <div className="table-scroll">
       <table className="spells">
         <thead>
           <tr>
@@ -53,11 +91,18 @@ export function EnemySpellsTable({ pull, onRulesChanged }: { pull: Pull; onRules
           </tr>
         </thead>
         <tbody>
-          {spells.map((s) => (
+          {spells.map((s) => {
+            const pick = suggested.find((x) => x.spell === s);
+            return (
             <Fragment key={s.spellId}>
-              <tr>
+              <tr className={pick ? 'suggested' : undefined}>
                 <td>
                   <SpellName spellId={s.spellId} name={s.name} />
+                  {pick && (
+                    <span className="suggested-tag" title={g.suggestedTitle}>
+                      {g.suggested} · <SuggestionReason s={pick} />
+                    </span>
+                  )}
                 </td>
                 <td className="muted mono">{s.spellId}</td>
                 <td className="muted">{s.sources.map(damageSource).join(', ')}</td>
@@ -82,10 +127,12 @@ export function EnemySpellsTable({ pull, onRulesChanged }: { pull: Pull; onRules
                     <CreateRule
                       pull={pull}
                       spell={s}
+                      initialSeverity={initialSeverity}
                       onCancel={() => setCreating(null)}
                       onSaved={() => {
                         setCreating(null);
                         setCovered((c) => new Set(c).add(s.spellId));
+                        setCreated((n) => n + 1);
                         onRulesChanged?.();
                       }}
                     />
@@ -93,9 +140,11 @@ export function EnemySpellsTable({ pull, onRulesChanged }: { pull: Pull; onRules
                 </tr>
               )}
             </Fragment>
-          ))}
+            );
+          })}
         </tbody>
       </table>
+      </div>
     </>
   );
 }

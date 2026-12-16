@@ -1,6 +1,7 @@
 // Mensagens do Discord (webhook): um embed por pull ou por boss, com o mesmo veredito da tela.
 // Limites do Discord: título 256, descrição 4096, 25 campos, valor de campo 1024, total 6000.
 
+import { withOriginal } from './mechanicView';
 import type { Pull } from '../types';
 import { clockOf, mmss, pct, shortName } from './format';
 import type { NightSummary } from './night';
@@ -77,7 +78,7 @@ export function pullPayload(p: Pull, wclCode?: string | null): DiscordPayload {
         .filter((x) => !x.credit)
         .slice(0, 5)
         .map((x) => shortName(x.name));
-      return `**${m.name}** — ${tr(m.summary) || `${mechanicMistakes(m)}×`}${who.length ? `: ${who.join(', ')}` : ''}`;
+      return `**${withOriginal(m.name, m.originalName)}** — ${tr(m.summary) || `${mechanicMistakes(m)}×`}${who.length ? `: ${who.join(', ')}` : ''}`;
     });
   const deaths = v.decisiveDeaths.map((d) => `${shortName(d.name)} (${mmss(d.t)}) — ${d.killingBlowMechanic ?? d.killingBlow?.spellName ?? '?'}`);
   const noDefensive = [...new Set(v.decisiveDeaths.filter((d) => d.defensivesRecent.length === 0 && d.defensivesAvailable.length > 0).map((d) => shortName(d.name)))];
@@ -86,7 +87,7 @@ export function pullPayload(p: Pull, wclCode?: string | null): DiscordPayload {
   for (const m of p.mechanics.filter((m) => m.kind === 'interrupt')) {
     const groups = assignments.get(m.key);
     const missed = groups?.length ? checkAssignments(m, groups).kickers.filter((k) => k.missed) : [];
-    if (missed.length) passed.push(t.missedTurn(m.name, missed.map((k) => k.name).join(', ')));
+    if (missed.length) passed.push(t.missedTurn(withOriginal(m.name, m.originalName), missed.map((k) => k.name).join(', ')));
   }
 
   const counted = p.deaths.filter((d) => !d.ignored).length;
@@ -116,7 +117,7 @@ export function bossPayload(title: string, s: NightSummary): DiscordPayload {
   const causes = s.causes
     .filter((c) => c.triggers > 0)
     .slice(0, 6)
-    .map((c) => t.cause(c.name, c.triggers, s.wipes, c.deaths));
+    .map((c) => t.cause(withOriginal(c.name, c.original), c.triggers, s.wipes, c.deaths));
   const villains = [...s.players]
     .filter((p) => p.villainScore > 0)
     .sort((a, b) => b.villainScore - a.villainScore)

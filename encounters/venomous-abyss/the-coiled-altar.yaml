@@ -44,7 +44,8 @@ mechanics:
   # se sobrar roxo no timer. No log só aparece como tick gigante de Venom Rupture no raid
   # (normal < 400k, explosão ~1M+).
   - key: purple_detonation
-    name: "Virulent Mutation (detonation)"
+    name: "Virulent Mutation"
+    callout: { pt: "Orb roxo detonado", en: "Purple orb detonation" }
     type: failure_event
     source_unit: virulent_mutation
     difficulty: [mythic]
@@ -80,7 +81,8 @@ mechanics:
       ninguém perto o bastante).
 
   - key: mutagenic_venom_splash
-    name: "Mutagenic Venom (near the carrier)"
+    name: "Mutagenic Venom"
+    callout: { pt: "Perto de quem leva o roxo", en: "Near the purple carrier" }
     type: avoidable_damage
     source_unit: virulent_mutation
     difficulty: [mythic]
@@ -93,7 +95,8 @@ mechanics:
     notes: "O portador também toma o dano; excludes_aura tira ele da conta."
 
   - key: volatile_venom_splash
-    name: "Volatile Venom (near the carrier)"
+    name: "Volatile Venom"
+    callout: { pt: "Perto de quem leva o verde", en: "Near the green carrier" }
     type: avoidable_damage
     source_unit: coalesced_venom
     severity: minor
@@ -114,7 +117,8 @@ mechanics:
     notes: "Stacks normais: 2-12 por leva. No Mythic, 20+ de uma vez = detonação (regra acima)."
 
   - key: coalesced_venom_pulse
-    name: "Coalesced Venom (pulse)"
+    name: "Coalesced Venom"
+    callout: { pt: "Pulso dos orbs verdes", en: "Green orb pulse" }
     type: unavoidable
     source_unit: coalesced_venom
     severity: none
@@ -221,7 +225,8 @@ mechanics:
       dividido passa de 1M: sem defensivo, soaker morre (pull 6).
 
   - key: guillotine_double_soak
-    name: "Guillotine (double soak)"
+    name: "Guillotine"
+    callout: { pt: "Soak duplo da Guillotine", en: "Guillotine double soak" }
     type: avoidable_damage
     source_unit: zuljan
     difficulty: [heroic, mythic]
@@ -291,7 +296,8 @@ mechanics:
   # Dois fantasmas que se encostam: Malevolent Resonance nos dois alvos (quase sempre mata os
   # dois). O fantasma só anda com o alvo de costas para ele.
   - key: dread_collision
-    name: "Malevolent Resonance (ghosts touching)"
+    name: "Malevolent Resonance"
+    callout: { pt: "Fantasmas se encostando", en: "Ghosts touching" }
     type: failure_event
     source_unit: manifestation
     difficulty: [mythic]
@@ -336,7 +342,8 @@ mechanics:
     message: { pt: "{player} foi atingido pelo Soul Sever", en: "{player} was hit by Soul Sever" }
 
   - key: soul_sever_dot
-    name: "Soul Sever (DoT)"
+    name: "Soul Sever"
+    callout: { pt: "DoT do Soul Sever", en: "Soul Sever DoT" }
     type: unavoidable
     source_unit: malacrass
     severity: none
@@ -361,7 +368,8 @@ mechanics:
   # Gravebound na hora (11 a 16s depois de receber), com 1 a 5 fragmentos faltando; ninguém mais toma. O
   # SPELL_MISSED (imune) não conta.
   - key: gravebound_expired
-    name: "Gravebound (fragments left)"
+    name: "Gravebound"
+    callout: { pt: "Fragmentos que sobraram", en: "Fragments left over" }
     type: avoidable_damage
     source_unit: malacrass
     severity: major
@@ -491,7 +499,8 @@ mechanics:
     message: { pt: "Soulbinding", en: "Soulbinding" }
 
   - key: spirit_erasure
-    name: "Fragment of Malacrass (Spirit Erasure)"
+    name: "Spirit Erasure"
+    callout: { pt: "Spirit Erasure dos fragmentos", en: "Fragment Spirit Erasure" }
     type: unavoidable
     source_unit: malacrass
     severity: none
@@ -575,7 +584,8 @@ mechanics:
     needs_id: true
 
   - key: grim_guillotine_double_soak
-    name: "Grim Guillotine (double soak)"
+    name: "Grim Guillotine"
+    callout: { pt: "Soak duplo da Grim Guillotine", en: "Grim Guillotine double soak" }
     type: avoidable_damage
     source_unit: zuljan
     difficulty: [heroic, mythic]

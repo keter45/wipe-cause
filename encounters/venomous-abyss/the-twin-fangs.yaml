@@ -62,7 +62,8 @@ mechanics:
     message: { pt: "{count} Caustic Globule explodiram sem soak", en: "{count} Caustic Globule exploded without a soak" }
 
   - key: caustic_globule_soak
-    name: "Caustic Globule (soak)"
+    name: "Caustic Globule"
+    callout: { pt: "Soak do Caustic Globule", en: "Caustic Globule soak" }
     type: unavoidable
     source_unit: vexhul
     severity: none
@@ -72,7 +73,8 @@ mechanics:
     notes: "No log o próprio player 'casta' 1289201 quando pisa na orb; só para dar origem aos stacks."
 
   - key: caustic_globule_explosion
-    name: "Caustic Globule (explosion)"
+    name: "Caustic Globule"
+    callout: { pt: "Explosão do Caustic Globule", en: "Caustic Globule explosion" }
     type: unavoidable
     source_unit: vexhul
     severity: none
@@ -82,7 +84,8 @@ mechanics:
     notes: "Mesmo spell do fail_ids do caustic_globule; aqui só para dar origem aos stacks."
 
   - key: caustic_deluge_impact
-    name: "Caustic Deluge (falling orb)"
+    name: "Caustic Deluge"
+    callout: { pt: "Orb caindo", en: "Falling orb" }
     type: avoidable_damage
     source_unit: vexhul
     severity: wipe
@@ -133,7 +136,8 @@ mechanics:
     notes: "O alvo do add recebe a aura 1293979 (sai no hit); dano sem ela = estava na linha de outro. Log de 24/09: 261 hits no alvo e 9 na linha, todos com stack."
 
   - key: corrosive_spit_target
-    name: "Corrosive Spit (target)"
+    name: "Corrosive Spit"
+    callout: { pt: "Alvo do Corrosive Spit", en: "Corrosive Spit target" }
     type: unavoidable
     source_unit: spawn_of_vexhul
     severity: none
@@ -142,7 +146,8 @@ mechanics:
     message: { pt: "Corrosive Spit (target)", en: "Corrosive Spit (target)" }
 
   - key: stir_the_depths_wave
-    name: "Stir the Depths (wave)"
+    name: "Stir the Depths"
+    callout: { pt: "Onda do Stir the Depths", en: "Stir the Depths wave" }
     type: avoidable_damage
     source_unit: vexhul
     severity: wipe
@@ -153,7 +158,8 @@ mechanics:
     notes: "Dois spells com o mesmo nome: 1292806 é o pulso no raid (SPELL_DAMAGE a cada 2s, sem stack) e 1292807 é a onda, que aparece como aura no player e quase nunca como dano (37 ticks para 431 ondas no log de 24/09). Onda = aura 1292807 aplicada + Eternal Venom mudando de stack em até 250ms (423 de 431 sobem até 56ms depois; as outras 8 são a aplicação letal, em que o stack cai de 9 para 7)."
 
   - key: stir_the_depths_pulse
-    name: "Stir the Depths (pulse)"
+    name: "Stir the Depths"
+    callout: { pt: "Pulso do Stir the Depths", en: "Stir the Depths pulse" }
     type: unavoidable
     source_unit: vexhul
     severity: none
@@ -237,7 +243,8 @@ mechanics:
     message: { pt: "Ravenous Feast", en: "Ravenous Feast" }
 
   - key: feasted_double_soak
-    name: "Feasted (double soak)"
+    name: "Feasted"
+    callout: { pt: "Soak duplo do Feasted", en: "Feasted double soak" }
     type: avoidable_damage
     source_unit: ithraz
     difficulty: [heroic, mythic]

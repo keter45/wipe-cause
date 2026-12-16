@@ -4,7 +4,7 @@ const s = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
 export const aiMsg = defineMessages(
   {
-    severity: { wipe: 'causa wipe', major: 'grave', minor: 'leve', none: 'info' } as Record<string, string>,
+    severity: { wipe: 'causa do wipe', major: 'grave', minor: 'leve', none: 'só dados' } as Record<string, string>,
     kind: {
       avoidable_damage: 'dano evitável',
       stack_limit: 'limite de stacks',
@@ -125,7 +125,7 @@ Regras:
     previous: (n: number) => `Pull anterior a este: ${n}.`,
   },
   {
-    severity: { wipe: 'causes wipe', major: 'severe', minor: 'light', none: 'info' } as Record<string, string>,
+    severity: { wipe: 'wipe cause', major: 'severe', minor: 'light', none: 'data only' } as Record<string, string>,
     kind: {
       avoidable_damage: 'avoidable damage',
       stack_limit: 'stack limit',

@@ -2,18 +2,22 @@
 // do pull (os chips em cima da linha do tempo) e as mortes juntas numa bolha quando não cabem lado a lado.
 
 import type { MechanicSeverity, Pull } from '../types';
+import { isCollapsedLevel, isPrimaryLevel, LEVEL_RANK, LEVELS, type MechanicLevel } from './mechanicLevels';
 import type { FightMarker, MechanicLane } from './fight';
 
-/** Peso de uma mecânica na linha do tempo: as graves e gravíssimas aparecem; as leves ficam recolhidas. */
-export type MechanicWeight = 'wipe' | 'major' | 'minor' | 'hidden';
-export const WEIGHTS: readonly MechanicWeight[] = ['wipe', 'major', 'minor', 'hidden'];
-/** Ordem por severidade: gravíssimo primeiro. */
-export const WEIGHT_RANK: Record<MechanicWeight, number> = { wipe: 0, major: 1, minor: 2, hidden: 3 };
+/**
+ * Peso de uma mecânica na linha do tempo: o nível dela (lib/mechanicLevels). Causa do wipe e Grave
+ * aparecem; Leve e Só dados ficam recolhidas; Escondida não aparece.
+ */
+export type MechanicWeight = MechanicLevel;
+export const WEIGHTS = LEVELS;
+/** Ordem por severidade: o mais grave primeiro. */
+export const WEIGHT_RANK = LEVEL_RANK;
 
-/** O peso que a regra do boss dá (sem escolha do usuário). Os orbs no chão (gráfico) contam como grave. */
+/** O peso que a regra dá (sem escolha do usuário). Os orbs no chão (gráfico) contam como grave. */
 export function defaultWeight(laneKey: string, severity: MechanicSeverity): MechanicWeight {
   if (laneKey === 'orbs') return 'major';
-  return severity === 'none' ? 'minor' : severity;
+  return severity;
 }
 
 /** Peso valendo: a escolha do usuário, ou o da regra. */
@@ -22,7 +26,9 @@ export function weightOf(laneKey: string, severity: MechanicSeverity, overrides:
 }
 
 /** Aparece em destaque (faixa à vista, falha na faixa das falhas, momento nos chips). */
-export const isPrimary = (w: MechanicWeight) => w === 'wipe' || w === 'major';
+export const isPrimary = isPrimaryLevel;
+/** Recolhida (aparece ao abrir as leves). */
+export const isCollapsed = isCollapsedLevel;
 
 export interface WeightedLane extends MechanicLane {
   weight: MechanicWeight;
