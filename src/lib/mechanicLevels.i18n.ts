@@ -28,10 +28,10 @@ export const levelMsg = defineMessages(
       wipe: 'Main wipe cause in the verdict, high weight in the score.',
       major: 'Listed among the verdict’s mistakes, medium weight in the score.',
       minor: 'Low weight in the score; in the verdict only with the focus star.',
-      none: 'Doesn’t count as a mistake: the numbers stay in Mechanics, Metrics and Evolution.',
+      none: 'Doesn’t count as a mistake: the numbers stay in Mechanics, Metrics and Progress.',
       hidden: 'Doesn’t show on any screen; the data is still measured.',
     } as Record<MechanicLevel, string>,
-    place: { verdict: 'Verdict', score: 'Score', metrics: 'Metrics and Evolution', timeline: 'Timeline', discord: 'Discord and cards' } as Record<LevelPlace, string>,
+    place: { verdict: 'Verdict', score: 'Score', metrics: 'Metrics and Progress', timeline: 'Timeline', discord: 'Discord and cards' } as Record<LevelPlace, string>,
     cell: { yes: 'Shows', part: 'Partly', no: 'Doesn’t show' } as Record<'yes' | 'part' | 'no', string>,
     partNote: {
       major: 'Discord: in the full summary',
