@@ -46,7 +46,8 @@ mechanics:
     message: { pt: "Virulence", en: "Virulence" }
 
   - key: virulence_spread
-    name: "Virulence (spread)"
+    name: "Virulence"
+    callout: { pt: "Espalhar a Virulence", en: "Virulence spread" }
     type: avoidable_damage
     source_unit: sszorak
     difficulty: [mythic]
@@ -109,7 +110,8 @@ mechanics:
     message: { pt: "{player} foi pego pelo Ravage ({count}x)", en: "{player} was caught by Ravage ({count}x)" }
 
   - key: ravage_tank
-    name: "Ravage (tank)"
+    name: "Ravage"
+    callout: { pt: "Ravage no tank", en: "Ravage on the tank" }
     type: unavoidable
     source_unit: sszorak
     roles: [tank]
@@ -128,7 +130,8 @@ mechanics:
     message: { pt: "Mutilate", en: "Mutilate" }
 
   - key: mutilate_double
-    name: "Mutilate (double soak)"
+    name: "Mutilate"
+    callout: { pt: "Soak duplo do Mutilate", en: "Mutilate double soak" }
     type: avoidable_damage
     source_unit: sszorak
     difficulty: [heroic, mythic]

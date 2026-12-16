@@ -37,10 +37,11 @@ mechanics: [ ... ]              # lista de regras (abaixo)
 | campo | obrig. | descrição |
 |---|---|---|
 | `key` | sim | slug único no arquivo (`caustic_globule`) — outras regras referenciam por ele |
-| `name` | sim | nome em inglês da habilidade |
+| `name` | sim | nome em inglês da habilidade, sem parêntese explicativo |
+| `callout` | não | apelido padrão `{ pt, en }`, o que a mecânica é nas palavras do raid (`Fantasmas se encostando`); aparece no lugar do nome, com o nome do jogo ao lado, e o usuário pode trocar (design [mechanic-customization](../../../../docs/designs/mechanic-customization.md)) |
 | `type` | sim | um dos tipos abaixo |
 | `source_unit` | não | `key` de `units` (só anotação: o app não lê) |
-| `severity` | não (padrão `minor`) | `wipe` \| `major` \| `minor` \| `none` |
+| `severity` | não (padrão `minor`) | `wipe` (Causa do wipe) \| `major` (Grave) \| `minor` (Leve) \| `none` (Só dados: medida, sem contar como erro). É o padrão: o usuário muda o nível na tela Mecânicas do boss |
 | `roles` | não | `[tank, healer, dps]` — quem pode ser culpado; default todos |
 | `tank_full_weight` | não | `true` = dano evitável pesa inteiro para tank na nota (o padrão é metade, porque tank costuma tomar de propósito) |
 | `difficulty` | não | lista; vazia = todas as dificuldades (o `difficulties` do cabeçalho é só informativo) |

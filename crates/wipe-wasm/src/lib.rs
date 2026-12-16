@@ -134,6 +134,13 @@ pub fn rules_base(encounter_id: u32) -> Result<String, JsError> {
     .map_err(err)
 }
 
+/// O padrão de cada mecânica de todos os bosses (nome, apelido, gravidade), para a camada de
+/// leitura da interface.
+#[wasm_bindgen(js_name = rulesViewBase)]
+pub fn rules_view_base() -> Result<String, JsError> {
+    serde_json::to_string(&RuleBook::embedded().view_base()).map_err(err)
+}
+
 /// Confere um ajuste antes de salvar (o mesmo que o app faz).
 #[wasm_bindgen(js_name = checkTuning)]
 pub fn check_tuning(tuning: &str) -> Result<(), JsError> {

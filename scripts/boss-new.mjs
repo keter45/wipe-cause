@@ -182,6 +182,8 @@ let idsData = null;
     const needs = (text.match(/needs_id: true/g) ?? []).length;
     if (review) add(s, 'REVISAR', `${Math.ceil(review)} mecânica(s) com texto "A revisar" (tipo, culpa, tip e message: skill boss-new → boss-rules).`);
     if (needs) add(s, 'REVISAR', `${needs} mecânica(s) com \`needs_id: true\`: confirme o id com o \`probe ids\` (precisa de log).`);
+    const callouts = (text.match(/^\s*# callout:/gm) ?? []).length;
+    if (callouts) add(s, 'REVISAR', `${callouts} mecânica(s) com o apelido padrão a decidir (\`# callout:\`): preencha \`callout: { pt, en }\` quando o nome do jogo não diz o que é, ou apague a linha (skill boss-new).`);
   }
 }
 

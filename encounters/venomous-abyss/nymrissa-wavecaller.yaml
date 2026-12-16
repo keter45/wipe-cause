@@ -61,7 +61,8 @@ mechanics:
     notes: "Frost Burst (1313450) pega o raid inteiro 36 vezes num kill: é dano normal, não a explosão do orb perdido. Falta o ID da falha."
 
   - key: chilling_frost_dot
-    name: "Chilling Frost (DoT)"
+    name: "Chilling Frost"
+    callout: { pt: "DoT do Chilling Frost", en: "Chilling Frost DoT" }
     type: unavoidable
     source_unit: nymrissa
     severity: none

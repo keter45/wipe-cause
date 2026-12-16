@@ -28,6 +28,8 @@ export interface Finding {
   priority?: number;
   /** como evitar (dica da regra): fica atrás de um (i), não na linha */
   tip?: string;
+  /** mecânica do achado (regra do boss): o menu de nível e apelido */
+  mechanicKey?: string;
 }
 
 /** Até quantos culpados a mensagem de cada um vale a linha; acima disso, só os nomes. */
@@ -133,6 +135,7 @@ export function analyzePull(p: Pull, assignments: Assignments = assignmentsFor(p
       focus: m.focus,
       priority: m.priority,
       spellId: m.spellId,
+      mechanicKey: m.key,
       title: tr(m.summary) || t.mechanicPlayers(m.name, blamed.length),
       // poucos culpados: a mensagem de cada um (é específica); muitos: só os nomes
       detail:

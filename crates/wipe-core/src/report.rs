@@ -668,6 +668,9 @@ pub struct PullTrigger {
 pub struct MechanicResult {
     pub key: String,
     pub name: String,
+    /// apelido padrão da regra (`callout` no YAML)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub callout: Option<Text>,
     /// spell que representa a mecânica (para o ícone)
     pub spell_id: Option<u32>,
     /// tipo da regra (avoidable_damage, soak, interrupt, ...)

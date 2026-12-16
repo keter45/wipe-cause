@@ -19,7 +19,7 @@ describe('weighLanes', () => {
     expect(w.map((l) => [l.key, l.weight])).toEqual([
       ['a', 'wipe'],
       ['b', 'major'],
-      ['d', 'minor'],
+      ['d', 'none'],
       ['c', 'hidden'],
     ]);
   });

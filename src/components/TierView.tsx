@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
+import { useViewedNights } from '../lib/mechanicView';
 import { historyKey, loadNights, nightsKey, useCached, useKept, type Loadable } from '../lib/pageCache';
 import { byGroup, tierBoard, type NightInput } from '../lib/trends';
 import { TIER_RAIDS } from '../lib/raids';
@@ -74,7 +75,7 @@ function TierViewInner({ guild: ownGuild, history = [], onAnalyzeAll = null, bus
   // nada; relê quando o histórico muda ou no Atualizar
   const [refresh, setRefresh] = useState(0);
   const loadedNights = useCached<NightInput[]>(nightsKey(history), loadNights, refresh);
-  const nights = loadedNights.data;
+  const nights = useViewedNights(loadedNights.data);
   const error = loadedNights.error;
   // com quem comparar: fica lembrado
   const [group, setGroupState] = useState<CompareGroup>(() => {

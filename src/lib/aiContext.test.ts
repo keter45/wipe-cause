@@ -21,7 +21,7 @@ describe('pullContext', () => {
 
   it('traz resultado, mecânicas com dica, mortes e jogadores', () => {
     expect(ctx).toContain('# Boss (Mythic) — pull 2 de 2 deste boss na noite');
-    expect(ctx).toContain('Orb roxo [falha do raid (explosão/timer), causa wipe] — FALHOU 1×. 1 detonação. Dica: Não levar orb perto do roxo.');
+    expect(ctx).toContain('Orb roxo [falha do raid (explosão/timer), causa do wipe] — FALHOU 1×. 1 detonação. Dica: Não levar orb perto do roxo.');
     expect(ctx).toContain('Envolvidos: A (1×, 1ª vez 0:07)');
     expect(ctx).toContain('0:07 GATILHO do wipe: Orb roxo');
     expect(ctx).toMatch(/- 0:11 A \(DPS, Mage\)/);

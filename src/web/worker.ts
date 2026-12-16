@@ -2,7 +2,7 @@
 // página não travar. O log é lido aos pedaços direto do `File` (FileReaderSync só existe em
 // worker), então nada dele é copiado inteiro para a memória.
 
-import init, { analyzeFile, checkTuning, eventSlices, eventsFilter, fightReplay, peekFile, rulesBase, setEnglish, slimSlicePage, WclSession } from 'wipe-wasm/wipe_wasm.js';
+import init, { analyzeFile, checkTuning, eventSlices, eventsFilter, fightReplay, peekFile, rulesBase, rulesViewBase, setEnglish, slimSlicePage, WclSession } from 'wipe-wasm/wipe_wasm.js';
 import wasmUrl from 'wipe-wasm/wipe_wasm_bg.wasm?url';
 
 declare const FileReaderSync: { new (): { readAsArrayBuffer(b: Blob): ArrayBuffer } };
@@ -32,6 +32,7 @@ const handlers: Record<string, (args: any[], progress: Progress) => unknown> = {
   peekFile: ([file]) => peekFile(file.size, reader(file)),
   rulesBase: ([encounterId]) => rulesBase(encounterId),
   checkTuning: ([tuning]) => checkTuning(tuning),
+  rulesViewBase: () => rulesViewBase(),
   wclNew: ([cutoff, tz, tunings]) => {
     const id = nextSession++;
     sessions.set(id, new WclSession(cutoff, tz, tunings));

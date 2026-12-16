@@ -91,6 +91,7 @@ describe('draftRule', () => {
   });
   it('tip e message a revisar nas duas línguas', () => {
     has('tip: { pt: "A revisar", en: "To review" }');
+    has('# callout: { pt: "", en: "" }');
     has('message: { pt: "A revisar", en: "To review" }');
   });
   it('sem nada: só o essencial', () => {

@@ -5,6 +5,7 @@ import { loadNights, nightsKey, useCached, useKept, useSticky } from '../lib/pag
 import { reanalyzeTargets } from '../lib/reanalyzeTargets';
 import { buildTrends, byGroup, trendBosses, type NightInput } from '../lib/trends';
 import { bossKey } from '../lib/night';
+import { useViewedNights } from '../lib/mechanicView';
 import { withErrorBoundary } from './ErrorBoundary';
 import { BossName } from './Names';
 import { messagesOf, useMessages } from '../i18n';
@@ -33,7 +34,7 @@ function TrendsViewInner({ history = [], onReanalyzeAll, busy = false, canReanal
   // relê quando o histórico muda ou no Atualizar
   const [reload, setReload] = useState(0);
   const loaded = useCached<NightInput[]>(nightsKey(history), loadNights, reload);
-  const nights = loaded.data;
+  const nights = useViewedNights(loaded.data);
   const error = loaded.error;
   const [boss, setBoss] = useSticky<string | null>('trends:boss', null);
   const [confirming, setConfirming] = useState(false);

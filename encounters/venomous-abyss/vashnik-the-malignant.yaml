@@ -102,7 +102,8 @@ mechanics:
     message: { pt: "{count} círculo(s) do Malignant Catalyst sem soak", en: "{count} Malignant Catalyst circle(s) without a soak" }
 
   - key: malignant_catalyst_burst
-    name: "Malignant Catalyst (pulse)"
+    name: "Malignant Catalyst"
+    callout: { pt: "Pulso do Malignant Catalyst", en: "Malignant Catalyst pulse" }
     type: unavoidable
     source_unit: vashnik
     difficulty: [heroic, mythic]

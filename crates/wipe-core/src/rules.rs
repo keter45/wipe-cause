@@ -366,6 +366,9 @@ pub struct ConeSpec {
 pub struct Mechanic {
     pub key: String,
     pub name: String,
+    /// apelido padrão da mecânica (o que ela é, em palavras do raid); o usuário pode trocar
+    #[serde(default)]
+    pub callout: Option<Text>,
     #[serde(rename = "type")]
     pub kind: MechanicType,
     #[serde(default = "default_severity")]
@@ -908,6 +911,41 @@ impl RuleBook {
                 Err(err) => self.errors.push(format!("{}: {err}", p.display())),
             }
         }
+    }
+
+    /// O padrão de cada mecânica para a camada de leitura da interface (nome, apelido do boss e
+    /// gravidade, com a de cada dificuldade): `[{ encounterId, mechanics: [...] }]`. As regras
+    /// globais vão com `encounterId` 0.
+    pub fn view_base(&self) -> serde_json::Value {
+        let sets = self.sets.iter().filter(|s| s.global || s.encounter_id.is_some()).map(|s| {
+            let mechanics: Vec<serde_json::Value> = s
+                .mechanics
+                .iter()
+                .filter_map(|raw| {
+                    let m = serde_json::to_value(raw).ok()?;
+                    let mut out = serde_json::Map::new();
+                    for f in ["key", "name", "callout", "severity"] {
+                        if let Some(v) = m.get(f) {
+                            out.insert(f.into(), v.clone());
+                        }
+                    }
+                    out.entry("severity").or_insert_with(|| default_severity().into());
+                    // gravidade por dificuldade (`overrides: { mythic: { severity: wipe } }`)
+                    let by: serde_json::Map<String, serde_json::Value> = m
+                        .get("overrides")
+                        .and_then(serde_json::Value::as_object)
+                        .map(|o| o.iter().filter_map(|(d, v)| Some((d.clone(), v.get("severity")?.clone()))).collect())
+                        .unwrap_or_default();
+                    if !by.is_empty() {
+                        out.insert("bySeverity".into(), by.into());
+                    }
+                    out.get("key")?;
+                    Some(out.into())
+                })
+                .collect();
+            serde_json::json!({ "encounterId": if s.global { 0 } else { s.encounter_id.unwrap_or(0) }, "mechanics": mechanics })
+        });
+        serde_json::Value::Array(sets.collect())
     }
 
     /// Regra do boss sem ajustes (o padrão, para a tela de ajustes).
@@ -2174,6 +2212,7 @@ impl RuleTracker {
                 spell_id,
                 key: m.key,
                 name: m.name,
+                callout: m.callout,
                 kind: m.kind.as_str().to_string(),
                 severity: m.severity,
                 priority: m.priority,
@@ -3223,6 +3262,47 @@ mechanics:
         let bad: Tuning = serde_json::from_value(serde_json::json!({ "encounter_id": 3421, "custom": [{ "key": "x", "name": "x", "type": "nao_existe" }] })).unwrap();
         assert!(book.apply_tuning(&bad).is_err());
         assert!(book.find(3421, "The Twin Fangs").unwrap().mechanics_for(16, i64::MAX).unwrap().iter().any(|m| m.key == "minha_poca"));
+    }
+
+    #[test]
+    fn view_base_has_callouts_and_severity_by_difficulty() {
+        let book = RuleBook::embedded();
+        let base = book.view_base();
+        let mech = |enc: u64, key: &str| {
+            base.as_array()
+                .unwrap()
+                .iter()
+                .find(|s| s["encounterId"] == enc)
+                .and_then(|s| s["mechanics"].as_array().unwrap().iter().find(|m| m["key"] == key))
+                .cloned()
+                .unwrap()
+        };
+        let ghosts = mech(3429, "dread_collision");
+        assert_eq!(ghosts["name"], "Malevolent Resonance");
+        assert_eq!(ghosts["callout"]["pt"], "Fantasmas se encostando");
+        assert_eq!(ghosts["severity"], "wipe");
+        // Ula'tek: a Viper chocada é grave e sobe para causa no Mítico
+        let viper = mech(3492, "viper_hatched");
+        assert_eq!((viper["severity"].as_str(), viper["bySeverity"]["mythic"].as_str()), (Some("major"), Some("wipe")));
+        // sem `severity` no YAML vale o padrão do motor
+        assert!(base.as_array().unwrap().iter().flat_map(|s| s["mechanics"].as_array().unwrap()).all(|m| m["severity"].is_string()));
+    }
+
+    #[test]
+    fn display_only_tuning_fields_are_accepted() {
+        let mut book = RuleBook::embedded();
+        let t: Tuning = serde_json::from_value(serde_json::json!({
+            "encounter_id": 3429,
+            "mechanics": { "dread_collision": { "alias": "Fantasmas", "hidden": true }, "coalesced_venom_pulse": { "severity": "none" } }
+        }))
+        .unwrap();
+        book.apply_tuning(&t).unwrap();
+        let ms = book.find(3429, "The Coiled Altar").unwrap().mechanics_for(16, i64::MAX).unwrap();
+        // apelido e escondida são da interface: o motor continua medindo a mecânica
+        let g = ms.iter().find(|m| m.key == "dread_collision").unwrap();
+        assert_eq!((g.name.as_str(), g.callout.as_ref().map(|c| c.en.as_str())), ("Malevolent Resonance", Some("Ghosts touching")));
+        assert!(g.tuned.is_empty());
+        assert_eq!(ms.iter().find(|m| m.key == "coalesced_venom_pulse").unwrap().severity, "none");
     }
 
     #[test]

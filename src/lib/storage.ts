@@ -15,6 +15,8 @@ export const KEYS = {
   parses: `${P}parses:`,
   replayPrefs: `${P}replay-prefs`,
   burstCds: `${P}burst-cds:`,
+  /** nível, apelido e foco de cada mecânica, por boss (cópia de tela dos ajustes; lib/mechanicView) */
+  mechanicView: `${P}mechanic-view`,
   // só neste computador
   notes: `${P}note:`,
   /** cartões desmarcados no Compartilhar de cada tela (`share-pick:night`, `share-pick:boss`) */
@@ -41,6 +43,8 @@ export const KEYS = {
   perfPlayer: `${P}perf-player`,
   dungeonsOpen: `${P}dungeons-open`,
   demoTuning: `${P}demo-tuning:`,
+  /** bosses em que o usuário fechou o guia da primeira regra ("Agora não") */
+  rulesGuideDismissed: `${P}rules-guide-dismissed`,
   wowhead: `${P}wowhead:`,
   viewerKey: `${P}viewer-key`,
   /** sessão do site das análises da guilda (guild.ts) */
@@ -54,7 +58,7 @@ export const KEYS = {
 } as const;
 
 /** Prefixos que vão para o link de visualização (as escolhas de tela de quem compartilha). */
-export const SHARED_KEYS = [KEYS.healNote, KEYS.assignments, KEYS.bossMetrics, `${P}summary.`, `${P}trends.`, KEYS.parses, KEYS.replayPrefs, KEYS.burstCds, KEYS.tierCompare, KEYS.tierShared];
+export const SHARED_KEYS = [KEYS.healNote, KEYS.assignments, KEYS.bossMetrics, `${P}summary.`, `${P}trends.`, KEYS.parses, KEYS.replayPrefs, KEYS.burstCds, KEYS.mechanicView, KEYS.tierCompare, KEYS.tierShared];
 
 const hasStorage = () => typeof localStorage !== 'undefined';
 

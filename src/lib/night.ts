@@ -41,6 +41,8 @@ export interface Gap {
 export interface Cause {
   key: string;
   name: string;
+  /** nome da regra, quando `name` é um apelido */
+  original?: string;
   /** wipes em que foi o gatilho */
   triggers: number;
   /** mortes atribuídas à mecânica */
@@ -138,7 +140,12 @@ export function summarizeNight(allPulls: Pull[]): NightSummary {
     if (p.trigger && !p.success) cause(p.trigger.key, p.trigger.name).triggers++;
     // mortes depois do corte ("ignorar após N mortes") não entram
     for (const d of p.deaths) if (d.causedBy && !d.ignored) cause(d.causedBy.key, d.causedBy.name).deaths++;
-    for (const m of p.mechanics) if (m.failures > 0 && m.severity !== 'none') cause(m.key, m.name).failures += mechanicMistakes(m);
+    for (const m of p.mechanics) {
+      if (m.failures === 0 || m.severity === 'none') continue;
+      const c = cause(m.key, m.name);
+      c.failures += mechanicMistakes(m);
+      if (m.originalName && m.originalName !== m.name) c.original = m.originalName;
+    }
   }
 
   // ---- players

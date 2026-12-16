@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronRight, ChevronsDownUp, ChevronsUpDown, Footprints, SlidersHorizontal, Star } from 'lucide-react';
-import { RuleTuning, kindLabel } from './RuleTuning';
+import { BossMechanics, kindLabel } from './BossMechanics';
+import { MechanicQuickMenu } from './MechanicLevel';
 import { Colored, PlayerName } from './Names';
 import type { MechanicResult, Pull } from '../types';
 import { mmss, num } from '../lib/format';
@@ -19,28 +20,54 @@ import { Hint } from './ui/Hint';
 import { Clamp } from './ui/Clamp';
 import { mechanicMistakes } from '../lib/blame';
 import { readOnly } from '../lib/api';
+import { hasBossRules } from '../lib/rulesGuide';
+import { RulesGuide, RulesGuideLine } from './RulesGuide';
+import { useMechanicViewVersion } from '../lib/mechanicView';
 
-/** `onRulesChanged`: os ajustes foram salvos; reanalisar o log aberto. */
-export function MechanicsView({ pull, onRulesChanged }: { pull: Pull; onRulesChanged?: () => void }) {
+/** `onRulesChanged`: os ajustes que mudam a análise foram salvos; reanalisar o log aberto. */
+/**
+ * `openScreen`: abre já na tela Mecânicas do boss (o "Ver todas" de um achado). `onCreateRule`: boss
+ * sem regra, o guia leva à aba Habilidades do boss.
+ */
+export function MechanicsView({
+  pull,
+  nightPulls,
+  onRulesChanged,
+  openScreen = false,
+  onCreateRule,
+  guideShown = false,
+}: {
+  pull: Pull;
+  nightPulls?: Pull[];
+  onRulesChanged?: () => void;
+  openScreen?: boolean;
+  onCreateRule?: () => void;
+  /** o cartão do guia já está no veredito: aqui, só uma linha */
+  guideShown?: boolean;
+}) {
+  useMechanicViewVersion();
   const t = useMessages(mechMsg);
-  const [tuning, setTuning] = useState(false);
+  const [tuning, setTuning] = useState(openScreen);
   const data = useMemo(() => decodeReplay(pull), [pull]);
   // cards abertos (todos fechados por padrão; volta a fechar ao trocar de pull)
   const [openKeys, setOpenKeys] = useState<Set<string>>(() => new Set());
   useEffect(() => setOpenKeys(new Set()), [pull]);
-  if (tuning) return <RuleTuning pull={pull} onSaved={() => onRulesChanged?.()} onClose={() => setTuning(false)} />;
+  const bossPulls = (nightPulls ?? [pull]).filter((p) => p.encounterId === pull.encounterId && p.difficultyId === pull.difficultyId);
+  if (tuning) return <BossMechanics pulls={bossPulls.length ? bossPulls : [pull]} onReanalyze={() => onRulesChanged?.()} onClose={() => setTuning(false)} />;
   // link de visualização: as regras são de quem compartilhou
   const tuneButton = readOnly ? null : (
     <button className="btn sm" onClick={() => setTuning(true)}>
       <SlidersHorizontal size={14} strokeWidth={1.5} aria-hidden /> {t.tune}
     </button>
   );
-  if (!pull.rulesFile) {
-    return (
-      <div className="pad">
-        <p className="muted">{t.noRules(pull.encounterName)}</p>
-        {tuneButton}
-      </div>
+  if (!hasBossRules(pull)) {
+    // sem regra do app nem do usuário: o guia da primeira regra (no link de visualização, só o aviso)
+    return readOnly || !onCreateRule ? (
+      <p className="muted pad">{t.noRules(pull.encounterName)}</p>
+    ) : guideShown ? (
+      <RulesGuideLine onStart={onCreateRule} />
+    ) : (
+      <RulesGuide pull={pull} onStart={onCreateRule} />
     );
   }
   // fases cronometradas têm o próprio quadro (o tempo importa mesmo sem falha)
@@ -75,7 +102,7 @@ export function MechanicsView({ pull, onRulesChanged }: { pull: Pull; onRulesCha
       <PullPhaseTimes pull={pull} />
       {failed.length === 0 && <p className="muted pad">{t.noFailures}</p>}
       {failed.map((m) => (
-        <MechanicCard key={m.key} m={m} classes={classes} data={data} expanded={openKeys.has(m.key)} onToggle={() => toggle(m.key)} />
+        <MechanicCard key={m.key} m={m} pull={pull} classes={classes} data={data} expanded={openKeys.has(m.key)} onToggle={() => toggle(m.key)} onSeeAll={() => setTuning(true)} />
       ))}
       {clean.length > 0 && (
         <p className="muted small">{t.clean(clean.map((m) => m.name).join(', '))}</p>
@@ -83,7 +110,7 @@ export function MechanicsView({ pull, onRulesChanged }: { pull: Pull; onRulesCha
       {notEvaluated.length > 0 && (
         <p className="muted small">{t.notEvaluated(notEvaluated.map((m) => m.name).join(', '))}</p>
       )}
-      <p className="muted small">{t.rulesFile(pull.rulesFile)}</p>
+      {pull.rulesFile && <p className="muted small">{t.rulesFile(pull.rulesFile)}</p>}
     </div>
   );
 }
@@ -91,7 +118,7 @@ export function MechanicsView({ pull, onRulesChanged }: { pull: Pull; onRulesCha
 /** Mecânicas em que o replay acompanha cada culpado (as outras têm um replay por falha). */
 const PER_PLAYER = new Set(['avoidable_damage', 'positioning', 'tank_range', 'exclusive_auras', 'stack_limit']);
 
-function MechanicCard({ m, classes, data, expanded, onToggle }: { m: MechanicResult; classes: Map<string, string | null>; data: ReplayData; expanded: boolean; onToggle: () => void }) {
+function MechanicCard({ m, pull, classes, data, expanded, onToggle, onSeeAll }: { m: MechanicResult; pull: Pull; classes: Map<string, string | null>; data: ReplayData; expanded: boolean; onToggle: () => void; onSeeAll: () => void }) {
   const t = useMessages(mechMsg);
   const rt = useMessages(replayMsg);
   // replay aberto: guid do culpado (por player) ou índice da falha
@@ -111,11 +138,13 @@ function MechanicCard({ m, classes, data, expanded, onToggle }: { m: MechanicRes
   return (
     <section className={`mechanic finding ${m.severity === 'none' ? 'info' : m.severity} ${expanded ? 'open' : 'closed'}`}>
       {/* fechado: só o nome e quantas vezes; aberto: severidade, tipo e o resto do card */}
+      <div className="mechanic-head-row">
       <button className="mechanic-head mechanic-toggle" onClick={onToggle} aria-expanded={expanded}>
         <ChevronRight size={16} strokeWidth={1.75} className="mechanic-chevron" aria-hidden />
-        <strong>
+        <strong title={m.originalName && m.originalName !== m.name ? m.originalName : undefined}>
           <SpellName spellId={m.spellId} name={m.name} size={20} />
         </strong>
+        {expanded && m.originalName && m.originalName !== m.name && <span className="muted small">{m.originalName}</span>}
         {expanded && <span className="badge">{t.severity[m.severity] ?? m.severity}</span>}
         {m.focus && (
           <span className="focus-mark" title={t.focus}>
@@ -132,6 +161,17 @@ function MechanicCard({ m, classes, data, expanded, onToggle }: { m: MechanicRes
         ) : null}
         <span className="mechanic-count">{mechanicMistakes(m)}×</span>
       </button>
+      <MechanicQuickMenu
+        encounterId={pull.encounterId}
+        mechKey={m.key}
+        name={m.name}
+        original={m.originalName ?? m.name}
+        difficultyId={pull.difficultyId}
+        severity={m.severity}
+        bossName={pull.encounterName}
+        onSeeAll={onSeeAll}
+      />
+      </div>
       {expanded && (
         <div className="mechanic-body">
           {tr(m.summary) && (

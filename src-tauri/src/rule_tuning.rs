@@ -86,3 +86,22 @@ pub fn rules_reset_tuning(app: AppHandle, encounter_id: u32) -> Result<(), Strin
         Err(e) => Err(e.to_string()),
     }
 }
+
+/// O padrão de cada mecânica de todos os bosses (nome, apelido do boss, gravidade), para a camada de
+/// leitura da interface (`src/lib/mechanicView.ts`).
+#[tauri::command]
+pub fn rules_view_base(app: AppHandle) -> serde_json::Value {
+    base_book(&app).view_base()
+}
+
+/// Todos os ajustes salvos (um por boss).
+#[tauri::command]
+pub fn rules_tunings(app: AppHandle) -> Vec<Tuning> {
+    let Some(dir) = tuning_dir(&app) else { return Vec::new() };
+    let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
+    entries
+        .flatten()
+        .filter(|e| e.path().extension().is_some_and(|x| x == "json"))
+        .filter_map(|e| serde_json::from_str(&std::fs::read_to_string(e.path()).ok()?).ok())
+        .collect()
+}

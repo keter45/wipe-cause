@@ -27,6 +27,7 @@ import { replayMsg } from './ReplayView.i18n';
 import { deathReplayExtras, decodeReplay, playerReplay } from '../lib/replay';
 import type { Death } from '../types';
 import { Clamp } from './ui/Clamp';
+import { hasBossRules } from '../lib/rulesGuide';
 
 /** Modo solo: o pull do ponto de vista de um player só, com o que ele pode corrigir. */
 export function SoloPullView({ pull, nightPulls }: { pull: Pull; nightPulls: Pull[] }) {
@@ -179,10 +180,10 @@ function SoloPull({ me, nightPulls }: { me: Sample; nightPulls: Pull[] }) {
           sub={t.resultIn(me.pull.success, mmss(me.pull.durationMs))}
         />
         <Stat
-          tone={!me.pull.rulesFile ? 'neutral' : mechCount === 0 ? 'good' : mechCount <= 2 ? 'warn' : 'bad'}
+          tone={!hasBossRules(me.pull) ? 'neutral' : mechCount === 0 ? 'good' : mechCount <= 2 ? 'warn' : 'bad'}
           label={t.mechErrors}
           value={String(mechCount)}
-          sub={me.pull.rulesFile ? t.onlyYours : t.noRules}
+          sub={hasBossRules(me.pull) ? t.onlyYours : t.noRules}
         />
       </StatGrid>
 
@@ -328,7 +329,7 @@ function Mechanics({ me, bench, seek }: { me: Sample; bench: BenchView | null; s
       <h4>
         <ShieldAlert size={16} strokeWidth={1.5} className="inline-icon" aria-hidden /> {t.mechanics}
       </h4>
-      {fails.length === 0 && deaths.length === 0 && <p className="muted small">{me.pull.rulesFile ? t.noMistakes : t.bossNoRules}</p>}
+      {fails.length === 0 && deaths.length === 0 && <p className="muted small">{hasBossRules(me.pull) ? t.noMistakes : t.bossNoRules}</p>}
       {deaths.map(({ death: d }) => (
         <div key={d.t} className="solo-mech">
           <Skull size={16} strokeWidth={1.5} className="bad" aria-hidden />

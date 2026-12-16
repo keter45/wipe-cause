@@ -170,6 +170,8 @@ pub fn run() {
             set_locale,
             rules_dir,
             rule_tuning::rules_get,
+            rule_tuning::rules_view_base,
+            rule_tuning::rules_tunings,
             rule_tuning::rules_save_tuning,
             rule_tuning::rules_reset_tuning,
             ai::ai_get_config,

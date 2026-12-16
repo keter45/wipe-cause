@@ -3,11 +3,11 @@ import { glossary as G } from '../i18n/glossary';
 
 export const mechMsg = defineMessages(
   {
-    severity: { wipe: 'Causa', major: 'Grave', minor: 'Atenção', none: 'Info' } as Record<string, string>,
-    tune: 'Ajustar regras deste boss',
+    severity: { wipe: 'Causa do wipe', major: 'Grave', minor: 'Leve', none: 'Só dados' } as Record<string, string>,
+    tune: 'Mecânicas do boss: nível e apelido',
     noRules: (boss: string) => (
       <>
-        Ainda não há regras para <strong>{boss}</strong>. Gere com a skill <code>boss-rules</code> a partir de um guia e dos spell IDs da aba “Habilidades do boss”.
+        Ainda não há regras para <strong>{boss}</strong>. Quem compartilhou pode criar na aba “Habilidades do boss”.
       </>
     ),
     yourAdjustments: 'Regras com ajustes seus.',
@@ -38,11 +38,11 @@ export const mechMsg = defineMessages(
     timeline: (show: boolean, n: number) => `${show ? 'Esconder' : 'Ver'} linha do tempo (${n})`,
   },
   {
-    severity: { wipe: 'Cause', major: 'Severe', minor: 'Warning', none: 'Info' } as Record<string, string>,
-    tune: "Adjust this boss's rules",
+    severity: { wipe: 'Wipe cause', major: 'Severe', minor: 'Light', none: 'Data only' } as Record<string, string>,
+    tune: 'Boss mechanics: level and nickname',
     noRules: (boss: string) => (
       <>
-        There are no rules for <strong>{boss}</strong> yet. Generate them with the <code>boss-rules</code> skill from a guide and the spell IDs in the “Boss abilities” tab.
+        There are no rules for <strong>{boss}</strong> yet. Whoever shared this can create them in the “Boss abilities” tab.
       </>
     ),
     yourAdjustments: 'Rules with your adjustments.',
