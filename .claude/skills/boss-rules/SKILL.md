@@ -31,7 +31,7 @@ Leia `references/schema.md` antes de escrever qualquer arquivo. `encounters/veno
    - "mate os dois juntos" → `hp_balance`.
    - Dano de raid que só se cura → `unavoidable` (serve de contexto, nunca culpa ninguém).
    Se nenhum evento de log prova a falha, use `type: info` e explique em `notes` — não invente detecção.
-4. **Severidade**: `wipe` (falha sozinha acaba a try), `major` (mata alguém ou gasta CDs), `minor` (dano/stack evitável).
+4. **Severidade**: `wipe` (falha sozinha acaba a try), `major` (mata alguém ou gasta CDs), `minor` (dano/stack evitável), `none` (Só dados: medida e mostrada, mas não conta como erro). O usuário ainda pode trocar o nível no app.
 5. **Resolver spell IDs** (ver abaixo). Nunca chute um ID.
 6. **Mostrar no replay** (regra do projeto: as habilidades do boss aparecem sempre): siga a skill `replay-build` para dar a cada mecânica a forma dela no mapa (cone, chão, área, linha, soak, explosão), medir os tamanhos no log e encaixar a arena. Depois de escrever a regra, rode `npm run replay:check -- <log> --boss "<nome>"`: ele lista o dano do boss que ainda não está em nenhuma regra ou não desenha nada.
 7. **Escrever o YAML**, validar mentalmente contra o schema (todo `type` com os campos obrigatórios; `difficulty` coerente) e mostrar ao usuário um resumo em tabela: mecânica → tipo → severidade → ID resolvido?
@@ -73,7 +73,7 @@ Regras novas vão em `encounters/<raid>/<boss>.yaml` (embutidas no build). Para 
 
 ## Regras de escrita
 
-- **Sempre nas duas línguas.** O app é pt-BR e inglês: `tip`, `message` e `blame_message` são `{ pt: "...", en: "..." }` (o teste `embedded_texts_are_bilingual` falha se faltar uma). Nomes de habilidades, bosses e mecânicas ficam em inglês nas duas e sem parêntese explicativo (`"Guillotine"`, não `"Guillotine (double soak)"`); o que a mecânica é nas palavras do raid vai no `callout: { pt: "Soak duplo", en: "Double soak" }`, o apelido padrão que o app mostra no lugar do nome (o usuário pode trocar). Use `callout` só quando o nome do jogo não diz o que é, ou quando duas mecânicas têm o mesmo spell. O teste `english_side_and_names_have_no_portuguese` confere os nomes. Para converter um arquivo escrito numa língua só: `node scripts/i18n-yaml.mjs extract <saida.json>`, traduzir e `apply`.
+- **Sempre nas duas línguas.** O app é pt-BR e inglês: `tip`, `message` e `blame_message` são `{ pt: "...", en: "..." }` (o teste `embedded_texts_are_bilingual` falha se faltar uma). Nomes de habilidades, bosses e mecânicas ficam em inglês nas duas e sem parêntese explicativo (`"Guillotine"`, não `"Guillotine (double soak)"`); o que a mecânica é nas palavras do raid vai no `callout: { pt: "Soak duplo", en: "Double soak" }`, o apelido padrão que o app mostra no lugar do nome (o usuário pode trocar). Use `callout` só quando o nome do jogo não diz o que é, ou quando duas mecânicas têm o mesmo spell. O teste `english_side_and_names_have_no_portuguese` só pega português nos nomes; o parêntese é convenção, sem teste. Para converter um arquivo escrito numa língua só: `node scripts/i18n-yaml.mjs extract <saida.json>`, traduzir e `apply`.
 - **Não copie a prosa do guia.** Escreva `tip` e `message` com suas próprias palavras, curtas. Guarde a URL em `source`.
 - `message` é o que aparece no relatório quando a regra dispara; use placeholders `{player}`, `{count}`, `{stacks}`, `{lethal_stacks}` (o motor só troca esses).
 - Diferenças por dificuldade vão em `difficulty` (lista) e `overrides` — não crie arquivos separados por dificuldade.
