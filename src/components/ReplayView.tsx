@@ -7,7 +7,7 @@ import { tr } from '../i18n';
 import { useMessages } from '../i18n';
 import * as prefs from '../lib/replayPrefs';
 import { replayMsg, type ReplayMoment } from './ReplayView.i18n';
-import { SpellIcon, SpellName, SvgSpellIcon } from './SpellIcon';
+import { SpellIcon, SpellName, SvgRoundImage, SvgSpellIcon, SvgSpellRound } from './SpellIcon';
 import { Hint } from './ui/Hint';
 import { Popover } from './Popover';
 import { castMsOf, fetchTooltip } from '../lib/wowhead';
@@ -1283,8 +1283,8 @@ export function ReplayView({ data, replay: r, classes, moment, autoplay = true, 
             <circle cx={bx} cy={by} r={blast.radius * scale} />
             {cd && layer('timers') && <TimerArc cx={bx} cy={by} r={blast.radius * scale} cd={cd} color="var(--wipe)" />}
             {layer('fx') && <ImpactRing cx={bx} cy={by} r={blast.radius * scale * 0.3} age={now - blast.at} dur={POP_MS} color="var(--wipe)" grow={1 / 0.3} />}
-            <SvgSpellIcon spellId={blast.spellId} x={bx - 7} y={by - 7} size={14} title={t.blast(blast.name, blast.radius, Math.max(0, blast.at - now), phase === 'impact', blast.timingEstimated)} />
-            {cd && layer('timers') && <TimerTag x={bx + 10} y={by + 4} cd={cd} />}
+            <SvgSpellRound spellId={blast.spellId} cx={bx} cy={by} r={7 * ik} className="replay-blast-icon" title={t.blast(blast.name, blast.radius, Math.max(0, blast.at - now), phase === 'impact', blast.timingEstimated)} />
+            {cd && layer('timers') && <TimerTag x={bx + 7 * ik + 3} y={by + 4} cd={cd} />}
           </g>;
         })}
         {ground.map((g, i) => {
@@ -1315,7 +1315,11 @@ export function ReplayView({ data, replay: r, classes, moment, autoplay = true, 
                 <circle cx={sx(q[0])} cy={sy(q[1])} r={rad} fill={c} fillOpacity={0.12 * (1 - fade)} stroke={c} strokeOpacity={0.8} strokeDasharray={since == null ? undefined : '4 3'}>
                   <title>{since != null ? t.vacated(a.name) : a.name}</title>
                 </circle>
-                {a.npc != null && !a.keepUnit && a.spellId != null && <SvgSpellIcon spellId={a.spellId} x={sx(q[0]) - 6} y={sy(q[1]) - 6} size={12} title={since != null ? t.vacated(a.name) : a.name} />}
+                {a.npc != null && !a.keepUnit && a.spellId != null && (
+                  <g style={{ color: c }}>
+                    <SvgSpellRound spellId={a.spellId} cx={sx(q[0])} cy={sy(q[1])} r={7 * ik} title={since != null ? t.vacated(a.name) : a.name} />
+                  </g>
+                )}
                 {/* por fora do anel de quem carrega um orb; os segundos vão na etiqueta da mecânica */}
                 {cd && layer('timers') && <TimerArc cx={sx(q[0])} cy={sy(q[1])} r={Math.max(9, CARRY_YD * scale) + 3.5} cd={cd} color={c} />}
               </g>
@@ -1450,9 +1454,7 @@ export function ReplayView({ data, replay: r, classes, moment, autoplay = true, 
                 if (look?.icon)
                   return (
                     <g className="replay-unit-look" style={look.color ? { color: look.color } : undefined}>
-                      <circle cx={sx(p[0])} cy={sy(p[1])} r={addR} className="replay-unit-look-ring" />
-                      <SvgSpellIcon spellId={look.icon} x={sx(p[0]) - 7 * ik} y={sy(p[1]) - 7 * ik} size={14 * ik} title={e.name} />
-                      <title>{e.name}</title>
+                      <SvgSpellRound spellId={look.icon} cx={sx(p[0])} cy={sy(p[1])} r={addR} title={e.name} />
                     </g>
                   );
                 // boss: o ícone da luta num anel (o losango ficava igual à marca de chão roxa);
@@ -1465,14 +1467,7 @@ export function ReplayView({ data, replay: r, classes, moment, autoplay = true, 
                   );
                 if (data.encounterId != null)
                   return (
-                    <g className="replay-boss-mark">
-                      <clipPath id={`${floorId}-boss-${e.guid.replace(/[^\w-]/g, '')}`}>
-                        <circle cx={sx(p[0])} cy={sy(p[1])} r={bossR - 1.5} />
-                      </clipPath>
-                      <circle cx={sx(p[0])} cy={sy(p[1])} r={bossR} className="replay-boss-ring" />
-                      <image href={bossIconUrl(data.encounterId)} x={sx(p[0]) - bossR} y={sy(p[1]) - bossR} width={bossR * 2} height={bossR * 2} clipPath={`url(#${floorId}-boss-${e.guid.replace(/[^\w-]/g, '')})`} preserveAspectRatio="xMidYMid slice" />
-                      <title>{e.name}</title>
-                    </g>
+                    <SvgRoundImage href={bossIconUrl(data.encounterId)} cx={sx(p[0])} cy={sy(p[1])} r={bossR} title={e.name} className="replay-boss-mark" />
                   );
                 return (
                   <rect x={sx(p[0]) - 7} y={sy(p[1]) - 7} width={14} height={14} rx={2} transform={`rotate(45 ${sx(p[0])} ${sy(p[1])})`} className="posmap-enemy replay-boss" style={look?.color ? { fill: look.color } : undefined}>

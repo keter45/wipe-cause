@@ -8445,12 +8445,7 @@ button.kpi:hover {
 .replay-add-label {
   fill: var(--muted);
 }
-/* boss: o ícone da luta num anel, o nome numa pílula */
-.replay-boss-ring {
-  fill: var(--bg);
-  stroke: var(--wipe);
-  stroke-width: 2.5;
-}
+/* boss: o ícone da luta num anel (SvgRoundImage), o nome numa pílula */
 .replay-boss-pill rect,
 .replay-tag-pill rect {
   fill: var(--panel);
@@ -8870,10 +8865,26 @@ button.kpi:hover {
   stroke-dasharray: 6 5;
 }
 /* tipo de unidade com cara própria (regra `units` com icon/color): o ícone num anel da cor */
-.replay-unit-look-ring {
-  fill: var(--bg);
+/* unidade no mapa: o ícone recortado no círculo e o anel na cor do pai (SvgRoundImage);
+   seletores fortes porque as regras das explosões e áreas pintam todo círculo do grupo */
+.replay-map .svg-round-icon circle.svg-round-icon-bg {
+  fill: var(--panel-2);
+  fill-opacity: 1;
+  stroke: none;
+}
+.replay-map .svg-round-icon circle.svg-round-icon-ring {
+  fill: none;
   stroke: currentColor;
+  stroke-width: 2;
+  stroke-opacity: 1;
+  stroke-dasharray: none;
+}
+.replay-map .replay-boss-mark circle.svg-round-icon-ring {
   stroke-width: 2.5;
+}
+.replay-boss-mark,
+.replay-blast-icon {
+  color: var(--wipe);
 }
 .replay-unit-look {
   color: var(--wipe);
