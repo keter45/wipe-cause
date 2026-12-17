@@ -223,8 +223,8 @@ Mesma estratégia que deu certo nos DPS: protótipo curto, medir, só então gen
    - absorção (`SPELL_ABSORBED` / `absorbed` do WCL) conta como cura de quem pôs o escudo, como no
      Warcraft Logs. Antes ficava de fora; sem isso o Power Word: Shield do Disc não existia;
    - overheal por habilidade (`overhealBySpell`) e mana % a cada 5 s (`manaTimeline`), só para healer;
-   - buffs que o healer mantém na raid viram uptime `ally`, com a média de alvos (Atonement, Beacon,
-     HoTs). Contam os buffs já ativos antes do pull. Nele mesmo, só os buffs declarados no YAML
+   - buffs que o healer mantém na raid viram uptime `ally`, com a média de alvos (Atonement e
+     HoTs; Beacon o motor aceita, mas nenhum YAML usa ainda). Contam os buffs já ativos antes do pull. Nele mesmo, só os buffs declarados no YAML
      (Lifebloom do Everbloom);
    - o tempo parado do healer só conta nos segundos com alguém vivo abaixo de 80% de vida.
    Conferido contra a tabela de cura do WCL (Nek'zali mítico, 29/09): diferença de −0,2% a +3,4% por

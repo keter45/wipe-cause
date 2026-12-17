@@ -16,6 +16,7 @@
 | `functions/` | the site API on Cloudflare Pages (`functions/api/[[route]].ts`, `functions/lib/`, `functions/schema.sql`), which keeps the guild analyses |
 | `public/` | files served as they are: the arenas (`public/arenas/*.webp`), the icon (`favicon.svg`) and the login return page (`oauth.html`) |
 | `site/` | static overview/SEO pages (`about/`, `pt-br/`), `robots.txt`, `sitemap.xml`, `site.webmanifest`, `og-image.png` and Google verification, included only in the web build (`--mode web`) |
+| `workers/wcr-proxy/` | CORS proxy (Cloudflare Worker) so the web version can call the Warcraft Recorder cloud API, without storing credentials |
 | `scripts/` | the `npm run` commands (refresh, boss:new, replay:check, sim:check, release and others) |
 | `data/` | editable tables: defensives per class, consumables, interrupts, player utility such as CC (`utility.json`), the healing CDs of the [healing CD note](heal-cd-note.md) (in Portuguese) (`heal-cooldowns.json`) and the boss arenas (`arenas.json`) |
 | `docs/screenshots/` | screenshots and animated clips of the README, the user guide and the static pages in `site/` (`pt/` and `en/`) |
@@ -70,7 +71,7 @@ Analyses published for the guild ([design](designs/guild-share.md), in Portugues
 4. On Warcraft Logs, in the site's login client, add the redirect `https://wipe-cause.pages.dev/oauth.html`.
 5. On GitHub, the secrets `CLOUDFLARE_API_TOKEN` (Cloudflare Pages: Edit permission) and `CLOUDFLARE_ACCOUNT_ID`, and the variable `CLOUDFLARE_PAGES_PROJECT=wipe-cause`. From then on the site workflow publishes to Cloudflare, and GitHub Pages becomes a redirect that keeps the path, search and hash (`scripts/pages-redirect.mjs`).
 
-To test on your PC: `npx wrangler d1 execute wipe-cause --local --file functions/schema.sql`, the site with `WEB_BASE=/` and `npx wrangler pages dev dist-web --binding SESSION_SECRET=test` (port 8788). `WCL_API` swaps the WCL API the session asks, and `GUILD_QUOTA_BYTES` each guild's limit (default 1 GB). In the debug app, `WIPE_GUILD_SITE` swaps the guild site; on the dev site, `VITE_GUILD_SITE`.
+To test on your PC: `npx wrangler d1 execute wipe-cause --local --file functions/schema.sql`, the site with `WEB_BASE=/` and `npx wrangler pages dev dist-web --binding SESSION_SECRET=test` (port 8788). `WCL_API` swaps the WCL API the session asks, and `GUILD_QUOTA_BYTES` each guild's limit (default 1 GB). In the debug app, `WIPE_GUILD_SITE` swaps the guild site; on the dev site, `VITE_GUILD_SITE`. `VITE_WCR_CLOUD_API` is the Warcraft Recorder cloud API URL the site calls (in production, the `workers/wcr-proxy` proxy).
 
 To test live mode without raiding: `node scripts/simulate-live.mjs <old log> <Logs folder> [pulls=3] [seconds per pull=8]` writes a few pulls from a real log, bit by bit, into a new `WoWCombatLog`.
 
