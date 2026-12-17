@@ -8519,7 +8519,7 @@ button.kpi:hover {
 .replay-map-image {
   opacity: 0.55;
   /* o fundo fica cinza e escuro: as cores de classe e de perigo se destacam em cima dele */
-  filter: saturate(0.3) brightness(0.8);
+  filter: saturate(0.5) brightness(0.8);
 }
 .replay-map-out {
   fill: var(--bg);
