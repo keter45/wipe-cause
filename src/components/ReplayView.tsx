@@ -922,6 +922,8 @@ export function ReplayView({ data, replay: r, classes, moment, autoplay = true, 
     const prio = deadNow(u.guid) ? 4 : badge?.(u.guid, now) ? 1 : 2;
     reqs.push({ key: u.guid, x, y, r: dot, w: textWidth(shortName(u.name), fsName), h: lineOf(fsName), prio, group: 'p' });
   }
+  // marcas de chão do grupo: nenhum nome por cima
+  if (markersOn) for (const m of data.markers) if (now >= m.from && (m.to == null || now < m.to)) blocked.push(around(sx(m.x), sy(m.y), WM_R * ik));
   // a área de quem o replay acompanha fica livre: ali vão o nome, a vida e os golpes
   for (const p of fp) if (p) blocked.push({ x0: sx(p[0]) - 42 * tk, y0: sy(p[1]) - focusDot - 18 * tk, x1: sx(p[0]) + 42 * tk, y1: sy(p[1]) + focusDot + 26 * tk });
   // bosses: o nome sempre, numa pílula (sem ele, dois bosses são iguais); adds: um nome por grupo, se couber;

@@ -53,6 +53,8 @@ export interface LabelLayout {
 export const textWidth = (text: string, fontSize: number) => text.length * fontSize * 0.58;
 
 const SIDES: LabelSide[] = ['below', 'above', 'right', 'left'];
+/** Num nome que entra sem lugar livre, cobrir outro nome vale isto em pontos cobertos. */
+const FORCE_LABEL_WEIGHT = 10;
 
 function boxAt(q: LabelReq, side: LabelSide, gap: number): PlacedLabel {
   // linha de base a 80% da altura: o resto é a perna das letras
@@ -102,9 +104,12 @@ export function placeLabels(reqs: LabelReq[], blocked: (LabelBox & { owner?: str
       }
     }
     if (!pick && q.force) {
-      // sem lugar livre: o lado que cobre menos coisa
-      const cost = (b: LabelBox) => taken.filter((o) => overlaps(o, b)).length + blocked.filter((o) => o.owner !== q.key && overlaps(o, b)).length;
-      pick = SIDES.map((side) => boxAt(q, side, gap)).reduce((best, c) => (cost(c.box) < cost(best.box) ? c : best));
+      // sem lugar livre: o lado que cobre menos coisa; cobrir outro nome pesa mais que cobrir um ponto,
+      // e há uma segunda linha embaixo e em cima (dois bosses no mesmo lugar ficam um sobre o outro)
+      const cost = (b: LabelBox) => FORCE_LABEL_WEIGHT * taken.filter((o) => overlaps(o, b)).length + blocked.filter((o) => o.owner !== q.key && overlaps(o, b)).length;
+      const shift = (c: PlacedLabel, dy: number): PlacedLabel => ({ ...c, y: c.y + dy, box: { ...c.box, y0: c.box.y0 + dy, y1: c.box.y1 + dy } });
+      const options = [...SIDES.map((side) => boxAt(q, side, gap)), shift(boxAt(q, 'below', gap), q.h + gap), shift(boxAt(q, 'above', gap), -(q.h + gap))];
+      pick = options.reduce((best, c) => (cost(c.box) < cost(best.box) ? c : best));
     }
     if (pick) {
       placed.set(q.key, pick);

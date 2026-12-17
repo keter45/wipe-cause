@@ -48,6 +48,13 @@ describe('rótulos do mapa sem sobreposição', () => {
     expect(p2.get('boss')!.side).toBe('above');
   });
 
+  it('dois bosses no mesmo ponto não têm os nomes um em cima do outro', () => {
+    // em volta, tudo ocupado por players: os dois nomes entram à força
+    const dots = [{ x0: 50, y0: 50, x1: 150, y1: 94 }, { x0: 106, y0: 94, x1: 150, y1: 106 }, { x0: 50, y0: 94, x1: 94, y1: 106 }, { x0: 50, y0: 106, x1: 150, y1: 150 }];
+    const { placed } = placeLabels([req('heart', 100, 100, 0, { force: true }), req('boss', 100, 100, 0, { force: true })], dots);
+    expect(overlaps(placed.get('heart')!.box, placed.get('boss')!.box)).toBe(false);
+  });
+
   it('o nome do boss entra mesmo sem lugar', () => {
     const wall = { x0: 0, y0: 0, x1: 300, y1: 300 };
     const { placed, hidden } = placeLabels([req('boss', 100, 100, 0, { force: true }), req('p', 120, 100)], [wall]);
