@@ -16,7 +16,7 @@ import { clipSpan } from '../lib/clipSpan';
 import { blastPhase, groundContours } from '../lib/replayHazards';
 import { countdown, NEXT_ADD_MS, NEXT_CONE_MS, nextCast, orbClearCountdown, type Countdown } from '../lib/replayTimers';
 import { CcLayer, Gateways, ImpactRing, Pickups, Pools, sector, TimerArc, TimerTag, UnitStatus, Waves, type CcView, type GatewayView } from './replayLayers';
-import { clusterPoints, overlaps, placeLabels, textWidth, type LabelBox, type LabelReq } from '../lib/mapLabels';
+import { clusterPoints, overlaps, placeLabels, spreadMarkers, textWidth, type LabelBox, type LabelReq, type MarkerReq } from '../lib/mapLabels';
 import { bossIconUrl } from './Names';
 
 export type { ReplayHit } from '../lib/replay';
@@ -191,6 +191,19 @@ const ICON_K_MAX = 1.6;
 /** Raio do marcador do boss e do add com ícone (viewBox). */
 const BOSS_R = 11;
 const ADD_R = 10;
+/** Add sem ícone: um ponto deste raio (viewBox). */
+const ENEMY_DOT_R = 6;
+/**
+ * Mapa aberto: o ícone de um add cobre no máximo isto em jardas e encolhe até MARK_MIN do tamanho cheio
+ * (unidades a poucas jardas já se separam); com zoom, volta ao tamanho cheio. O boss encolhe menos.
+ */
+const MARK_YD = 4;
+const MARK_MIN = 0.7;
+const BOSS_MARK_MIN = 0.85;
+/** Adds iguais com os centros mais perto que isto (em raios: os ícones se encostam) viram um ícone só, com o número. */
+const STACK_R = 1.8;
+/** Marcadores colados saem do lugar no máximo isto (em raios), com um fio até a posição real. */
+const SPREAD_MAX = 1.6;
 /** Adds iguais mais perto que isto viram um nome só, com "×N" (viewBox). */
 const ADD_GROUP_PX = 56;
 /** Até onde um nome escondido entra no "+N" do vizinho (px na tela). */
@@ -867,8 +880,11 @@ export function ReplayView({ data, replay: r, classes, moment, autoplay = true, 
   const fsName = NAME_PX * tk;
   // marcadores de boss, add e marca de chão crescem com o texto, mas menos (o mapa já é denso)
   const ik = Math.min(tk, ICON_K_MAX);
-  const bossR = BOSS_R * ik;
-  const addR = ADD_R * ik;
+  // tamanho dos marcadores pelo zoom: no mapa aberto encolhem até MARK_YD jardas; com zoom, tamanho cheio
+  const mz = Math.min(1, Math.max(MARK_MIN, (MARK_YD * scale) / (2 * ADD_R * ik)));
+  const bossR = BOSS_R * ik * Math.max(mz, BOSS_MARK_MIN);
+  const addR = ADD_R * ik * mz;
+  const enemyDotR = ENEMY_DOT_R * mz;
   const fsBoss = BOSS_NAME_PX * tk;
   const lineOf = (fs: number) => fs * 1.25;
   // quem tem cada área agora (orb, bomba): o centro e quanto falta
@@ -926,16 +942,43 @@ export function ReplayView({ data, replay: r, classes, moment, autoplay = true, 
   if (markersOn) for (const m of data.markers) if (now >= m.from && (m.to == null || now < m.to)) blocked.push(around(sx(m.x), sy(m.y), WM_R * ik));
   // a área de quem o replay acompanha fica livre: ali vão o nome, a vida e os golpes
   for (const p of fp) if (p) blocked.push({ x0: sx(p[0]) - 42 * tk, y0: sy(p[1]) - focusDot - 18 * tk, x1: sx(p[0]) + 42 * tk, y1: sy(p[1]) + focusDot + 26 * tk });
+  // marcadores dos inimigos: adds iguais empilhados viram um ícone só, com o número; marcadores diferentes
+  // colados saem um pouco do lugar (o boss quase não anda), com um fio até onde estão de verdade
+  const markR = (e: ReplayUnit) => (isBoss(e.guid) ? bossR : data.unitLooks?.get(npcOf(e.guid) ?? -1)?.icon ? addR : enemyDotR);
+  const markAt = new Map<string, { x: number; y: number; tx: number; ty: number; rep: string; members: string[] }>();
+  {
+    const byKind = new Map<string, { guid: string; x: number; y: number; r: number }[]>();
+    for (const e of enemies) {
+      const p = enemyPos(e, now);
+      if (!p) continue;
+      const k = isBoss(e.guid) ? e.guid : `a:${e.name}`;
+      byKind.set(k, [...(byKind.get(k) ?? []), { guid: e.guid, x: sx(p[0]), y: sy(p[1]), r: markR(e) }]);
+    }
+    const marks: MarkerReq[] = [];
+    const stackOf = new Map<string, { x: number; y: number; members: string[] }>();
+    for (const list of byKind.values())
+      for (const g of clusterPoints(list, list[0].r * STACK_R)) {
+        // quem representa o monte: quem está castando (o cast aparece), senão o primeiro
+        const rep = (g.members.find((m) => castNow(m.guid)) ?? g.members[0]).guid;
+        stackOf.set(rep, { x: g.x, y: g.y, members: g.members.map((m) => m.guid) });
+        marks.push({ key: rep, x: g.x, y: g.y, r: g.members[0].r, weight: isBoss(rep) ? 6 : 1 });
+      }
+    const spread = spreadMarkers(marks, 2 * ik, SPREAD_MAX);
+    for (const [rep, s] of stackOf) {
+      const d = spread.get(rep)!;
+      for (const m of s.members) markAt.set(m, { x: d.x, y: d.y, tx: s.x, ty: s.y, rep, members: s.members });
+    }
+  }
   // bosses: o nome sempre, numa pílula (sem ele, dois bosses são iguais); adds: um nome por grupo, se couber;
   // iguais lado a lado viram um nome só com "×N"
   const enemyKey = new Map<string, string>();
   const enemyText = new Map<string, string>();
   const byName = new Map<string, { guid: string; x: number; y: number }[]>();
   for (const e of enemies) {
-    const p = enemyPos(e, now);
-    if (!p) continue;
+    const m = markAt.get(e.guid);
+    if (!m) continue;
     const k = `${isBoss(e.guid) ? 'e' : 'a'}:${e.name}`;
-    byName.set(k, [...(byName.get(k) ?? []), { guid: e.guid, x: sx(p[0]), y: sy(p[1]) }]);
+    byName.set(k, [...(byName.get(k) ?? []), { guid: e.guid, x: m.x, y: m.y }]);
   }
   for (const [k, list] of byName)
     clusterPoints(list, ADD_GROUP_PX).forEach((g, i) => {
@@ -1434,20 +1477,33 @@ export function ReplayView({ data, replay: r, classes, moment, autoplay = true, 
                 }),
           )}
         {enemies.map((e) => {
-          const p = enemyPos(e, now);
-          if (!p) return null;
+          const truePos = enemyPos(e, now);
+          const mk = markAt.get(e.guid);
+          if (!truePos || !mk) return null;
+          // o marcador vai onde o mapa o desenhou (num monte de iguais, só um aparece; colado, um pouco ao
+          // lado); cones e linhas saem da posição real
+          const shown = mk.rep === e.guid;
+          const p: [number, number] = [view.cx + (mk.x - W / 2) / scale, view.cy - (mk.y - H / 2) / scale];
+          const mr = markR(e);
           // ícone e barra do cast ao lado do marcador
-          const side = (isBoss(e.guid) ? bossR : addR) + 1;
+          const side = mr + 1;
+          const stackHp = mk.members.map((g) => unitHp?.(g, now) ?? null).filter((v): v is number => v != null);
           // quem cortou o último cast dele (por 2 s, mesmo que ele já tenha começado outro)
           const kick = [...casts].reverse().find((c) => c.guid === e.guid && c.interrupted && c.interruptedBy && c.end != null && now >= c.end && now - c.end <= KICK_SHOW_MS);
           return (
             <g key={e.guid}>
-              {kick && layer('kicks') && (
-                <text x={sx(p[0]) + 11} y={sy(p[1]) + 9} className="posmap-label replay-kick" style={{ fill: color(kick.interruptedBy!) }}>
+              {shown && Math.hypot(mk.x - mk.tx, mk.y - mk.ty) > 2 && (
+                <g className="replay-unit-leader">
+                  <line x1={mk.tx} y1={mk.ty} x2={mk.x} y2={mk.y} />
+                  <circle cx={mk.tx} cy={mk.ty} r={1.8} />
+                </g>
+              )}
+              {kick && shown && layer('kicks') && (
+                <text x={sx(p[0]) + side} y={sy(p[1]) + 9} className="posmap-label replay-kick" style={{ fill: color(kick.interruptedBy!) }}>
                   {t.kickedBy(shortName(data.units.get(kick.interruptedBy!)?.name ?? '?'))}
                 </text>
               )}
-              {(() => {
+              {shown && (() => {
                 // tipo de unidade com cara própria na regra (`units`: color, icon): o ícone num anel da cor dela;
                 // sem ícone, o losango na cor; o resto (os bosses), o losango vermelho
                 const look = data.unitLooks?.get(npcOf(e.guid) ?? -1);
@@ -1461,7 +1517,7 @@ export function ReplayView({ data, replay: r, classes, moment, autoplay = true, 
                 // add sem ícone: um ponto na cor dele (ou vermelho)
                 if (!isBoss(e.guid))
                   return (
-                    <circle cx={sx(p[0])} cy={sy(p[1])} r={6} className="posmap-enemy replay-enemy-dot" style={look?.color ? { fill: look.color } : undefined}>
+                    <circle cx={sx(p[0])} cy={sy(p[1])} r={enemyDotR} className="posmap-enemy replay-enemy-dot" style={look?.color ? { fill: look.color } : undefined}>
                       <title>{e.name}</title>
                     </circle>
                   );
@@ -1493,7 +1549,7 @@ export function ReplayView({ data, replay: r, classes, moment, autoplay = true, 
                       const at = done ? end : now;
                       const tu = c.target ? data.units.get(c.target) : undefined;
                       const tp = tu ? posAt(tu, at) : null;
-                      const bp = posAt(e, at) ?? p;
+                      const bp = posAt(e, at) ?? truePos;
                       const dir = coneDirection(c.facing, done, bp, tp);
                       if (dir == null) return null;
                       const [cx, cy, h, r] = [sx(bp[0]), sy(bp[1]), (c.cone.halfAngle * Math.PI) / 180, c.cone.range * scale];
@@ -1518,7 +1574,7 @@ export function ReplayView({ data, replay: r, classes, moment, autoplay = true, 
                       const at = done ? end : now;
                       const tu = c.target ? data.units.get(c.target) : undefined;
                       const tp = tu ? posAt(tu, at) : null;
-                      const bp = posAt(e, at) ?? p;
+                      const bp = posAt(e, at) ?? truePos;
                       if (!tp) return null;
                       // o alvo só dá a direção: a linha vai até a borda da sala
                       const far = lineEnd(bp, tp, data.map?.floor);
@@ -1536,9 +1592,13 @@ export function ReplayView({ data, replay: r, classes, moment, autoplay = true, 
                       <line x1={bx} y1={by} x2={bx + Math.cos(c.facing) * len} y2={by - Math.sin(c.facing) * len} className="replay-facing" markerEnd={`url(#${floorId}-arrow)`} />
                     )}
                     {/* ícone e barra ao lado do boss: o centro fica livre para a seta */}
-                    <SvgSpellIcon spellId={c.spellId} x={bx + side} y={by - 7 - 18 * ik} size={18 * ik} title={c.slowPct ? t.castSlowed(c.name, c.slowPct) : c.name} />
-                    <rect x={bx + side} y={by - 4} width={30 * ik} height={4} rx={2} className="replay-castbar-bg" />
-                    <rect x={bx + side} y={by - 4} width={30 * ik * k} height={4} rx={2} className={`replay-castbar ${c.interrupted && done ? 'cut' : ''}`} />
+                    {shown && (
+                      <>
+                        <SvgSpellIcon spellId={c.spellId} x={bx + side} y={by - 7 - 18 * ik} size={18 * ik} title={c.slowPct ? t.castSlowed(c.name, c.slowPct) : c.name} />
+                        <rect x={bx + side} y={by - 4} width={30 * ik} height={4} rx={2} className="replay-castbar-bg" />
+                        <rect x={bx + side} y={by - 4} width={30 * ik * k} height={4} rx={2} className={`replay-castbar ${c.interrupted && done ? 'cut' : ''}`} />
+                      </>
+                    )}
                   </g>
                 );
               })()}
@@ -1547,12 +1607,12 @@ export function ReplayView({ data, replay: r, classes, moment, autoplay = true, 
                 // num add, o próximo cast dele (ex.: o Wail of Terror para cortar)
                 const add = unitHp?.(e.guid, now) != null;
                 const nc = nextCast(casts, e.guid, now, NEXT_CONE_MS, true) ?? (add && !castNow(e.guid) ? nextCast(casts, e.guid, now, NEXT_ADD_MS) : null);
-                if (!nc || castNow(e.guid)?.cone || !layer('next')) return null;
-                const [bx, by] = [sx(p[0]), sy(p[1])];
+                if (!nc || castNow(e.guid)?.cone || !layer('next') || (!shown && !nc.cone)) return null;
+                const [bx, by] = nc.cone ? [sx(truePos[0]), sy(truePos[1])] : [sx(p[0]), sy(p[1])];
                 const cd = countdown(nc.t - (nc.cone ? NEXT_CONE_MS : NEXT_ADD_MS), nc.t, now)!;
                 const label = t.nextCast(nc.name, cd.leftMs);
                 const tu = nc.target ? data.units.get(nc.target) : undefined;
-                const dir = nc.cone ? coneDirection(nc.facing, false, p, tu ? posAt(tu, now) : null) : undefined;
+                const dir = nc.cone ? coneDirection(nc.facing, false, truePos, tu ? posAt(tu, now) : null) : undefined;
                 // no lugar do ícone do cast (em cima, à direita); com outro cast em andamento, embaixo dele
                 const iy = castNow(e.guid) ? by + 4 : by - 21;
                 return (
@@ -1573,13 +1633,16 @@ export function ReplayView({ data, replay: r, classes, moment, autoplay = true, 
                         <g opacity={0.75}>
                           <SvgSpellIcon spellId={nc.spellId} x={bx + side} y={iy} size={14} title={label} />
                         </g>
-                        <TimerTag x={bx + 28} y={iy + 11} cd={cd} />
+                        <TimerTag x={bx + side + 16} y={iy + 11} cd={cd} />
                       </>
                     )}
                   </g>
                 );
               })()}
-              <UnitStatus x={sx(p[0])} y={sy(p[1])} auras={(data.unitAuras ?? []).filter((a) => a.guid === e.guid && !hiddenAreas.has('unit:' + a.key))} now={now} hp={unitHp?.(e.guid, now) ?? null} />
+              {shown && (
+                <UnitStatus x={sx(p[0])} y={sy(p[1])} r={mr} auras={(data.unitAuras ?? []).filter((a) => a.guid === e.guid && !hiddenAreas.has('unit:' + a.key))} now={now} hp={stackHp.length ? stackHp.reduce((s, v) => s + v, 0) / stackHp.length : null} />
+              )}
+
             </g>
           );
         })}
@@ -1683,6 +1746,21 @@ export function ReplayView({ data, replay: r, classes, moment, autoplay = true, 
               </g>
             );
           })}
+        {/* adds iguais num ícone só: o número no canto, por cima dos players que estão em volta */}
+        {enemies.map((e) => {
+          const mk = markAt.get(e.guid);
+          if (!mk || mk.rep !== e.guid || mk.members.length < 2) return null;
+          const [bx, by] = [mk.x + markR(e) * 0.8, mk.y - markR(e) * 0.8];
+          return (
+            <g key={`stack-${e.guid}`} className="replay-stack-count" role="img" aria-label={t.stackCount(mk.members.length, e.name)}>
+              <title>{t.stackCount(mk.members.length, e.name)}</title>
+              <circle cx={bx} cy={by} r={5.5 * ik} />
+              <text x={bx} y={by + 3.1 * ik} textAnchor="middle" style={{ fontSize: 8.5 * ik }}>
+                {mk.members.length}
+              </text>
+            </g>
+          );
+        })}
         {pills.map((p) => (
           <g key={`pill-${p.key}`} className="replay-tag-pill" style={{ color: p.color }}>
             <rect x={p.box.x0} y={p.box.y0} width={p.box.x1 - p.box.x0} height={p.box.y1 - p.box.y0} rx={(p.box.y1 - p.box.y0) / 2} />

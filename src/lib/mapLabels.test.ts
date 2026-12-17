@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clusterPoints, overlaps, placeLabels, type LabelReq } from './mapLabels';
+import { clusterPoints, overlaps, placeLabels, spreadMarkers, type LabelReq } from './mapLabels';
 
 const req = (key: string, x: number, y: number, prio = 2, extra: Partial<LabelReq> = {}): LabelReq => ({ key, x, y, r: 4, w: 40, h: 10, prio, ...extra });
 
@@ -68,5 +68,30 @@ describe('adds iguais juntos', () => {
     const g = clusterPoints([{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 300, y: 0 }], 40);
     expect(g.map((c) => c.members.length)).toEqual([2, 1]);
     expect(g[0].x).toBe(5);
+  });
+});
+
+describe('spreadMarkers', () => {
+  it('dois marcadores no mesmo ponto se separam', () => {
+    const at = spreadMarkers([{ key: 'a', x: 100, y: 100, r: 8 }, { key: 'b', x: 100, y: 100, r: 8 }], 2);
+    const [a, b] = [at.get('a')!, at.get('b')!];
+    expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(17.9);
+  });
+
+  it('quem não se cobre não sai do lugar', () => {
+    const at = spreadMarkers([{ key: 'a', x: 0, y: 0, r: 8 }, { key: 'b', x: 40, y: 0, r: 8 }]);
+    expect(at.get('a')).toEqual({ x: 0, y: 0 });
+    expect(at.get('b')).toEqual({ x: 40, y: 0 });
+  });
+
+  it('o mais pesado (boss) anda menos', () => {
+    const at = spreadMarkers([{ key: 'boss', x: 0, y: 0, r: 10, weight: 4 }, { key: 'add', x: 5, y: 0, r: 8 }]);
+    expect(Math.abs(at.get('boss')!.x)).toBeLessThan(Math.abs(at.get('add')!.x - 5));
+  });
+
+  it('ninguém vai além do limite, mesmo num monte', () => {
+    const items = Array.from({ length: 10 }, (_, i) => ({ key: String(i), x: 50, y: 50, r: 8 }));
+    const at = spreadMarkers(items, 2, 1.6);
+    for (const m of items) expect(Math.hypot(at.get(m.key)!.x - 50, at.get(m.key)!.y - 50)).toBeLessThanOrEqual(8 * 1.6 + 1e-6);
   });
 });

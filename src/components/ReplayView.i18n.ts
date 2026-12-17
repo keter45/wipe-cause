@@ -24,6 +24,7 @@ export const replayMsg = defineMessages(
     /** crédito da imagem da arena, no canto do mapa */
     mapCredit: 'Mapa: RaidPlan.io',
     hp: (pct: number) => `${pct}% de vida`,
+    stackCount: (n: number, name: string) => `${n}× ${name} no mesmo lugar (vida: a média)`,
     showOthers: 'Mostrar os outros',
     aria: (who: string) => `Replay das posições: ${who}`,
     everyone: 'todos',
@@ -127,6 +128,7 @@ export const replayMsg = defineMessages(
     distance: (yd: string) => `${yd} yd`,
     mapCredit: 'Map: RaidPlan.io',
     hp: (pct: number) => `${pct}% health`,
+    stackCount: (n: number, name: string) => `${n}× ${name} in the same spot (health: the average)`,
     showOthers: 'Show the others',
     aria: (who: string) => `Position replay: ${who}`,
     everyone: 'everyone',

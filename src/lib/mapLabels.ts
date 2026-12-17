@@ -149,3 +149,55 @@ export function clusterPoints<T extends { x: number; y: number }>(items: T[], di
   }
   return groups;
 }
+
+export interface MarkerReq {
+  key: string;
+  x: number;
+  y: number;
+  r: number;
+  /** Mais pesado anda menos (o boss fica no lugar e os adds saem da frente). */
+  weight?: number;
+}
+
+/**
+ * Marcadores que se cobrem no mapa saem um pouco do lugar, até no máximo `maxShift` vezes o raio deles,
+ * para cada um ficar visível; quem sai do lugar ganha um fio até a posição real (quem desenha decide).
+ * Determinístico: dois no mesmo ponto se abrem por um ângulo fixo pela ordem, não ao acaso.
+ */
+export function spreadMarkers(items: MarkerReq[], gap = 2, maxShift = 1.6, rounds = 40): Map<string, { x: number; y: number }> {
+  const pos = items.map((m) => ({ x: m.x, y: m.y }));
+  for (let round = 0; round < rounds; round++) {
+    let moved = false;
+    for (let i = 0; i < items.length; i++)
+      for (let j = i + 1; j < items.length; j++) {
+        const [a, b] = [items[i], items[j]];
+        let [dx, dy] = [pos[j].x - pos[i].x, pos[j].y - pos[i].y];
+        let d = Math.hypot(dx, dy);
+        const need = a.r + b.r + gap;
+        if (d >= need - 0.01) continue;
+        if (d < 0.01) {
+          // no mesmo ponto: abre pelo ângulo de ouro, pela ordem
+          const ang = (i * 2.399963 + j * 1.3) % (2 * Math.PI);
+          [dx, dy, d] = [Math.cos(ang), Math.sin(ang), 1];
+        }
+        const push = need - d;
+        const [wa, wb] = [a.weight ?? 1, b.weight ?? 1];
+        const [ka, kb] = [wb / (wa + wb), wa / (wa + wb)];
+        pos[i].x -= (dx / d) * push * ka;
+        pos[i].y -= (dy / d) * push * ka;
+        pos[j].x += (dx / d) * push * kb;
+        pos[j].y += (dy / d) * push * kb;
+        moved = true;
+      }
+    // ninguém sai longe demais de onde está de verdade
+    for (let i = 0; i < items.length; i++) {
+      const m = items[i];
+      const [dx, dy] = [pos[i].x - m.x, pos[i].y - m.y];
+      const d = Math.hypot(dx, dy);
+      const cap = m.r * maxShift;
+      if (d > cap) [pos[i].x, pos[i].y] = [m.x + (dx / d) * cap, m.y + (dy / d) * cap];
+    }
+    if (!moved) break;
+  }
+  return new Map(items.map((m, i) => [m.key, pos[i]]));
+}

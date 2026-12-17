@@ -293,6 +293,13 @@ meça a distância de cada atingido até o centro (o meio do soak) e escolha o r
   + os segundos do mais próximo. Boss é o ícone da luta num anel (o losango confundia com a marca de
   chão) e o nome numa pílula; quem é boss vem de `pull.bosses`. As 8 marcas de chão são preenchidas,
   do mesmo tamanho e com o mesmo contorno escuro.
+- **Unidades no mapa (`spreadMarkers`):** boss, add com ícone e o centro de área ou explosão são o
+  ícone recortado num círculo com o anel na cor da unidade (nunca um ícone quadrado dentro de um
+  círculo). No mapa aberto o ícone de um add encolhe até 70% (cobre no máximo `MARK_YD` jardas) e
+  volta ao tamanho cheio com o zoom. Adds iguais que se encostam viram **um** ícone com o número no
+  canto (a vida é a média; quem casta representa o monte); marcadores diferentes colados saem do lugar
+  no máximo 1,6 raio, com um fio até a posição real (o boss quase não anda). Cones e linhas saem
+  sempre da posição real; com zoom, os montes se abrem sozinhos.
 - **Cor diz se é perigo ou ajuda.** Perigo (áreas, chão, poças) é cheio e quente (laranja, rosa,
   amarelo, roxo; vermelho só para bosses e acertos); o que ajuda (defensivo de raid) é verde,
   pontilhado e sem preenchimento, com quem usou no ícone e na dica. Tracejado continua sendo "vai

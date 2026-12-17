@@ -8882,6 +8882,26 @@ button.kpi:hover {
 .replay-map .replay-boss-mark circle.svg-round-icon-ring {
   stroke-width: 2.5;
 }
+/* adds iguais no mesmo lugar: um ícone só e o número no canto */
+.replay-stack-count circle {
+  fill: var(--text);
+  stroke: var(--bg);
+  stroke-width: 1.5;
+}
+.replay-stack-count text {
+  fill: var(--bg);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+/* marcador que saiu um pouco do lugar para não cobrir outro: um fio até onde a unidade está */
+.replay-unit-leader line {
+  stroke: var(--muted);
+  stroke-width: 1;
+  stroke-opacity: 0.8;
+}
+.replay-unit-leader circle {
+  fill: var(--muted);
+}
 .replay-boss-mark,
 .replay-blast-icon {
   color: var(--wipe);
