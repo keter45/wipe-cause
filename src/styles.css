@@ -7880,17 +7880,29 @@ button.kpi:hover {
   display: grid;
   grid-template-columns: subgrid;
   grid-column: 1 / -1;
-  row-gap: 1px;
-  max-height: 104px;
+  row-gap: 0;
+  max-height: 128px;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
 }
-.fight-lane.mech .fight-lane-label {
-  font-size: 11px;
+.fight-lane-label {
+  color: var(--text);
+  font-weight: 500;
 }
-.fight-lane.mech .fight-track {
-  height: 13px;
+.fight-lane.phase .fight-lane-label,
+.fight-lane.mech.minor .fight-lane-label,
+.fight-lane.mech.hidden .fight-lane-label {
+  color: var(--muted);
+  font-weight: 400;
+}
+.fight-lane.mech .fight-lane-label,
+.fight-lane.aura .fight-lane-label {
+  font-size: 12px;
+}
+.fight-lane.mech .fight-track,
+.fight-lane.aura .fight-track {
+  height: 18px;
 }
 .fight-lane-label {
   display: flex;
@@ -7906,9 +7918,80 @@ button.kpi:hover {
   text-overflow: ellipsis;
 }
 .fight-lane-fails {
+  flex: none;
+  min-width: 3.5ch;
   margin-left: auto;
+  padding-left: 6px;
+  color: var(--text);
+  font-weight: 600;
+  text-align: right;
+}
+.fight-lane-fails.wipe {
   color: var(--wipe);
-  font-weight: 700;
+}
+.fight-lane-fails.major {
+  color: var(--major);
+}
+.fight-lane-fails.minor {
+  color: var(--minor);
+}
+/* cabeçalho das colunas (Nome · Qtd.), na régua, como a tabela do Warcraft Logs */
+.fight-col-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+.fight-col-head > :last-child {
+  margin-left: auto;
+  min-width: 3.5ch;
+  padding-left: 6px;
+  text-align: right;
+}
+/* cast do boss (duração) por baixo das marcas da faixa */
+.fight-cast-seg {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--info) 24%, transparent);
+  pointer-events: none;
+}
+/* player em foco: quando cada debuff e defensivo esteve nele */
+.fight-aura-seg {
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  border-radius: 2px;
+  background: var(--minor);
+  cursor: pointer;
+}
+.fight-lane.aura.defensive .fight-aura-seg {
+  background: var(--kill);
+}
+.fight-focus-lanes {
+  margin-top: 6px;
+}
+.fight-focus-lanes-head .fight-col-head {
+  height: 20px;
+}
+.fight-focus-lanes-head .fight-lane-name {
+  overflow: hidden;
+  color: var(--text);
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* no replay completo a coluna dos nomes tem largura fixa (a do cabeçalho e dos controles): nome longo
+   corta com reticências e a contagem fica sempre na borda da coluna, alinhada com "Qtd." */
+.replay-dock .fight-lane-label {
+  max-width: none;
+  contain: inline-size;
+}
+.replay-dock .fight-col-head {
+  min-width: clamp(170px, 15vw, 220px);
 }
 .fight-lanes-toggle {
   justify-content: flex-start;
@@ -7919,35 +8002,58 @@ button.kpi:hover {
 .fight-mark {
   position: absolute;
   top: 50%;
-  width: 7px;
-  height: 7px;
+  z-index: 1;
+  /* área de clique maior que o traço: o traço é o ::before */
+  width: 11px;
+  height: 18px;
   padding: 0;
   transform: translate(-50%, -50%);
-  border: 1.5px solid var(--muted);
-  border-radius: 50%;
-  background: transparent;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  color: var(--muted);
   cursor: pointer;
 }
+.fight-mark::before {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 4px;
+  width: 3px;
+  height: 12px;
+  border-radius: 1px;
+  background: currentColor;
+}
+/* deu certo: traço baixo e fino, verde */
 .fight-mark.ok {
-  border-color: var(--kill);
+  color: var(--kill);
+  opacity: 0.7;
+}
+.fight-mark.ok::before {
+  top: 6px;
+  left: 4.5px;
+  width: 2px;
+  height: 7px;
 }
 .fight-mark.bad {
-  border-color: var(--minor);
-  background: var(--minor);
+  color: var(--minor);
 }
 .fight-mark.bad.major {
-  border-color: var(--major);
-  background: var(--major);
+  color: var(--major);
 }
 .fight-mark.bad.wipe {
-  border-color: var(--wipe);
-  background: var(--wipe);
+  color: var(--wipe);
+}
+.fight-mark:hover::before {
+  box-shadow: 0 0 0 1px var(--text);
 }
 .fight-mark.dim {
   opacity: 0.2;
 }
 .fight-mark.mine {
-  z-index: 1;
+  z-index: 2;
+}
+.fight-mark.mine::before {
   box-shadow: 0 0 0 1.5px var(--text);
 }
 .fight-mark:focus-visible {
@@ -8284,23 +8390,6 @@ button.kpi:hover {
   width: auto;
 }
 /* filtros do mapa: um botão por grupo (chão, cabeça); a lista abre num balão para cima */
-.replay-filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-.map-filter .popover {
-  top: auto;
-  right: auto;
-  bottom: calc(100% + 6px);
-  left: 0;
-  width: 280px;
-  padding: 8px;
-}
-.map-filter-btn .num {
-  font-size: 11px;
-}
 .map-filter-head {
   display: flex;
   align-items: center;
@@ -8424,13 +8513,6 @@ button.kpi:hover {
 }
 .replay-dock .replay-clock {
   min-width: 5ch;
-}
-/* no replay completo os controles da direita vão para a barra de ferramentas, no fim dela */
-.replay-filters > .replay-right {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-left: auto;
 }
 
 /* linha do lançador até o alvo (ex.: Corrosive Spit) */
@@ -10227,8 +10309,17 @@ button.vh-stat:hover {
   outline-offset: 2px;
 }
 /* faixas por mecânica zebradas para o olho seguir a linha */
-.fight-lanes > .fight-lane.mech:nth-child(even) .fight-track {
-  background: color-mix(in oklab, var(--panel-2) 88%, white);
+.fight-lanes > .fight-lane.mech,
+.fight-lanes > .fight-lane.aura {
+  border-radius: var(--radius-sm);
+}
+.fight-lanes > .fight-lane.mech .fight-track,
+.fight-lanes > .fight-lane.aura .fight-track {
+  background: transparent;
+}
+.fight-lanes > .fight-lane.mech:nth-child(odd),
+.fight-lanes > .fight-lane.aura:nth-child(even) {
+  background: var(--panel-2);
 }
 .fight-lanes-head .weight-menu,
 .fight-minor-head .fight-lanes-toggle {
@@ -10303,6 +10394,108 @@ button.vh-stat:hover {
 }
 .fight-moment-step {
   padding-inline: 6px;
+}
+.fight-moment-time {
+  font-size: 11px;
+  font-weight: 400;
+}
+/* primeira morte e call de wipe: texto claro e mais peso; o fundo fica só para o momento selecionado */
+.fight-moment.key {
+  color: var(--text);
+  font-weight: 600;
+}
+.fight-moment-icon.minor {
+  color: var(--minor);
+}
+.fight-moment-icon.major {
+  color: var(--major);
+}
+.fight-moment-icon.wipe {
+  color: var(--wipe);
+}
+/* replay completo: momentos e, no fim da mesma linha, clipe, velocidade e ajuda */
+.replay-topbar {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.replay-topbar > .fight-moments {
+  flex: 1;
+  min-width: 0;
+  margin-bottom: 0;
+}
+.replay-topbar > .replay-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+/* tempo do replay completo: o instante em destaque, o total apagado */
+.replay-dock .replay-clock-big {
+  min-width: 10ch;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.replay-clock-big strong {
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 600;
+}
+/* canto do mapa: camadas, nomes, marcas e enquadramento */
+.replay-map-tools {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 260px);
+}
+.map-tool.btn {
+  background: oklch(0.17 0.01 260 / 0.86);
+  box-shadow: var(--ring), 0 1px 2px oklch(0 0 0 / 0.3);
+  color: var(--muted);
+}
+.map-tool.btn.pressed,
+.map-tool.btn:hover:not(:disabled) {
+  background: var(--panel-2);
+  color: var(--text);
+}
+.map-layers-off {
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 500;
+}
+.map-layers .popover {
+  top: calc(100% + 6px);
+  right: auto;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 300px;
+  max-height: min(70vh, 480px);
+  padding: 8px;
+  overflow-y: auto;
+}
+.map-layers-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: auto;
+  color: var(--text);
+  font-weight: 500;
+}
+.map-layers-section .map-filter-list {
+  max-height: none;
+  overflow: visible;
 }
 .fight-moments-zoom {
   margin-left: auto;
