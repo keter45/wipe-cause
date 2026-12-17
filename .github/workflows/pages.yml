@@ -44,6 +44,7 @@ jobs:
         env:
           # no Cloudflare o site fica na raiz do endereço
           WEB_BASE: ${{ vars.CLOUDFLARE_PAGES_PROJECT && '/' || '/wipe-cause/' }}
+          VITE_WCR_CLOUD_API: ${{ vars.VITE_WCR_CLOUD_API }}
       - name: Publicar no Cloudflare Pages (site e API)
         if: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
         uses: cloudflare/wrangler-action@v3

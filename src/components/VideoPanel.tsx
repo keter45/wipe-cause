@@ -32,7 +32,20 @@ export function VideoPanel({ povs, video, onPov, seek, onClose }: Props) {
   const resumeAt = useRef<number | null>(null);
   useEffect(() => {
     setError(false);
-    videoSrc(video.videoPath).then(setSrc);
+    setSrc(null);
+    let alive = true;
+    videoSrc(video.videoPath)
+      .then((url) => {
+        if (!alive) return;
+        if (!url) setError(true);
+        else setSrc(url);
+      })
+      .catch(() => {
+        if (alive) setError(true);
+      });
+    return () => {
+      alive = false;
+    };
   }, [video.videoPath]);
   const switchTo = (v: WcrVideo) => {
     if (v === video) return;
@@ -99,7 +112,7 @@ export function VideoPanel({ povs, video, onPov, seek, onClose }: Props) {
             t.cloudError
           ) : (
             <>
-              {t.localError} <code>{video.videoPath}</code>
+              {t.localError} <code>{video.videoPath.replace(/^web-wcr:/, '')}</code>
             </>
           )}
         </p>

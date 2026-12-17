@@ -43,9 +43,11 @@ export const headerMsg = defineMessages(
     videosAria: 'Vídeos',
     videosOk: (count: number, total: number, cloud: number, dir: string | null) =>
       `${count} de ${total} pulls com vídeo${cloud ? ` · ${cloud} ${s(cloud, 'POV', 'POVs')} da guilda na nuvem` : ''}${dir ? ` · pasta: ${dir}` : ''}`,
+    videosAllow: (dir: string) => `Clique para confirmar o acesso do navegador à pasta ${dir}`,
     videosSetup: 'Configurar os vídeos do Warcraft Recorder',
     videos: 'Vídeos',
     check: 'verificar',
+    allow: 'permitir',
     configure: 'configurar',
   },
   {
@@ -88,9 +90,11 @@ export const headerMsg = defineMessages(
     videosAria: 'Videos',
     videosOk: (count: number, total: number, cloud: number, dir: string | null) =>
       `${count} of ${total} pulls with video${cloud ? ` · ${cloud} guild ${s(cloud, 'POV', 'POVs')} in the cloud` : ''}${dir ? ` · folder: ${dir}` : ''}`,
+    videosAllow: (dir: string) => `Click to confirm browser read access to folder ${dir}`,
     videosSetup: 'Set up the Warcraft Recorder videos',
     videos: 'Videos',
     check: 'check',
+    allow: 'allow',
     configure: 'set up',
   },
 );

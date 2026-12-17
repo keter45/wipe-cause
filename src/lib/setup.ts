@@ -3,7 +3,7 @@
 // contexto, então salvar numa tela atualiza os indicadores das outras.
 
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { discordGetConfig, hasBackend, inWeb, LOG_FOLDER_EVENT, logsDetectDir, logsGetDir, wcrDetectDir, wcrGetDir, startupGet, wcrCloudGetConfig, type DiscordConfig, type WcrCloudConfig } from './api';
+import { discordGetConfig, hasBackend, inWeb, LOG_FOLDER_EVENT, logsDetectDir, logsGetDir, wcrDetectDir, wcrGetDir, wcrNeedsPermission, startupGet, wcrCloudGetConfig, type DiscordConfig, type WcrCloudConfig } from './api';
 import { aiGetConfig, type AiConfig } from './ai';
 import { wclGetConfig, type WclConfig } from './wclApi';
 
@@ -15,6 +15,8 @@ export interface SetupStatus {
   logsSource: 'settings' | 'detected' | 'none';
   /** pasta de vídeos do Warcraft Recorder em uso */
   wcrDir: string | null;
+  /** no site: a pasta lembrada precisa de confirmação de leitura do navegador */
+  wcrDirNeedsPermission?: boolean;
   discord: DiscordConfig | null;
   ai: AiConfig | null;
   wcl: WclConfig | null;
@@ -40,11 +42,12 @@ const DEMO: SetupStatus = {
 async function loadStatus(): Promise<SetupStatus> {
   if (!hasBackend) return DEMO;
   const safe = <T,>(p: Promise<T>, fallback: T) => p.catch(() => fallback);
-  const [logsSaved, logsDetected, wcrSaved, wcrDetected, discord, ai, wcl, openWithWow, wcrCloud] = await Promise.all([
+  const [logsSaved, logsDetected, wcrSaved, wcrDetected, wcrDirNeedsPermission, discord, ai, wcl, openWithWow, wcrCloud] = await Promise.all([
     safe(logsGetDir(), null),
     safe(logsDetectDir(), null),
     safe(wcrGetDir(), null),
     safe(wcrDetectDir(), null),
+    safe(wcrNeedsPermission(), false),
     safe(discordGetConfig(), null),
     safe(aiGetConfig(), null),
     safe(wclGetConfig(), null),
@@ -55,6 +58,7 @@ async function loadStatus(): Promise<SetupStatus> {
     logsDir: logsSaved ?? logsDetected,
     logsSource: logsSaved ? 'settings' : logsDetected ? 'detected' : 'none',
     wcrDir: wcrSaved ?? wcrDetected,
+    wcrDirNeedsPermission,
     discord,
     ai,
     wcl,
@@ -88,9 +92,8 @@ export const missingRequired = (s: SetupStatus | null) => s != null && (inWeb ? 
 /** Integrações opcionais prontas (para o resumo "2 de 4"). */
 export function optionalDone(s: SetupStatus | null): { done: number; total: number } {
   if (!s) return { done: 0, total: 4 };
-  // vídeos do Warcraft Recorder: só no app
   // no site o Warcraft Logs é essencial, não opcional
-  const flags = [...(inWeb ? [] : [!!s.wcl?.configured, !!s.wcrDir]), !!s.discord?.webhook, !!s.ai];
+  const flags = [...(inWeb ? [] : [!!s.wcl?.configured]), !!(s.wcrDir || s.wcrCloud?.configured), !!s.discord?.webhook, !!s.ai];
   return { done: flags.filter(Boolean).length, total: flags.length };
 }
 

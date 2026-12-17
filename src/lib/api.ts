@@ -156,9 +156,17 @@ export interface WcrScan {
   source: 'settings' | 'recorder' | 'none';
   videos: WcrVideo[];
   warning: string | null;
+  /** no site: pasta lembrada no navegador aguardando clique para liberar leitura */
+  needsPermission?: boolean;
 }
 
 export const wcrVideos = () => invoke<WcrScan>('wcr_videos');
+/** No site: abre o seletor de pasta do navegador e lê os vídeos. */
+export const wcrPickDir = () => invoke<WcrScan | null>('wcr_pick_dir');
+/** No site: pede novamente permissão de leitura ao navegador para a pasta lembrada. */
+export const wcrGrantDir = () => invoke<WcrScan>('wcr_grant_dir');
+/** No site: indica se a pasta lembrada precisa de confirmação de leitura do navegador. */
+export const wcrNeedsPermission = () => (inWeb && !inViewer ? invoke<boolean>('wcr_needs_permission') : Promise.resolve(false));
 
 /** Nuvem do Warcraft Recorder: conta (usuário + guilda; a senha fica no cofre) e os vídeos da guilda. */
 export interface WcrCloudConfig {
@@ -178,6 +186,10 @@ export const wcrDetectDir = () => invoke<string | null>('wcr_detect_dir');
 
 export async function videoSrc(path: string): Promise<string> {
   if (/^https:\/\//.test(path)) return path; // nuvem do Warcraft Recorder: link assinado
+  if (import.meta.env.VITE_TARGET === 'web') {
+    const { webVideoSrc } = await import('../web/wcr');
+    return webVideoSrc(path);
+  }
   if (!inDesktop) return `/__video?path=${encodeURIComponent(path)}`; // dev no navegador (vite.config.ts)
   const { convertFileSrc } = await import('@tauri-apps/api/core');
   return convertFileSrc(path);
@@ -190,6 +202,7 @@ export async function pickFolder(title: string): Promise<string | null> {
 
 /** Versões anteriores guardavam a pasta no localStorage: passa para o settings.json uma vez. */
 export async function migrateWcrDir() {
+  if (!inDesktop) return;
   try {
     const old = ls.get(KEYS.wcrDirOld);
     if (old && !(await wcrGetDir())) await wcrSetDir(old);
