@@ -39,6 +39,8 @@ ficam as regras e o método, que valem para qualquer boss.
     mais que nenhum (o círculo da Caustic Explosion diria "afaste-se", e o dano é igual a 5 ou a 50 jd).
 11. **Cada coisa nova vem com teste** (no Rust, a captura; no front, a conta) e com a auditoria do boss
     dizendo o que foi medido e o que ficou de fora e por quê.
+12. **Legível em qualquer tamanho de mapa.** Texto em px de tela, não do mapa; nomes sem um em cima do
+    outro, por prioridade; uma etiqueta por mecânica, não uma por player. Detalhes em "Desenhar".
 
 ## Medir
 
@@ -281,6 +283,16 @@ meça a distância de cada atingido até o centro (o meio do soak) e escolha o r
 - **Impactos:** anel que sai e some no instante do golpe (soak, explosão, orb que o frontal quebra,
   fragmento pego); o frontal enche durante o cast, do boss até a borda, e dá um clarão no golpe.
 - **Mapa:** a proporção da arena (sem sobra nas laterais) e a imagem recortada a 6 jd do chão.
+- **Legibilidade (`mapLabels.ts`):** o texto do mapa tem tamanho fixo na tela (`--tk`: quanto o SVG
+  encolheu; nomes com 11 px em qualquer janela ou zoom); marcadores de boss, add e marca de chão
+  crescem junto, com limite. Os nomes entram por prioridade (boss, quem levou algo agora, os outros,
+  adds, mortos), cada um tenta embaixo, em cima, à direita e à esquerda; o que não cabe vira "+N" no
+  vizinho do mesmo tipo (o mouse mostra quem). Nenhum nome cobre a bolinha de outro, a área de quem o
+  replay acompanha nem a etiqueta de uma mecânica. Adds iguais lado a lado viram um nome com "×N".
+  Contagem de debuff em vários players: o arco em cada um e **uma** etiqueta com ícone + nome + "×N"
+  + os segundos do mais próximo. Boss é o ícone da luta num anel (o losango confundia com a marca de
+  chão) e o nome numa pílula; quem é boss vem de `pull.bosses`. As 8 marcas de chão são preenchidas,
+  do mesmo tamanho e com o mesmo contorno escuro.
 - **Linha do tempo por mecânica:** uma faixa por mecânica, marca cheia = deu errado, vazada =
   aconteceu e tudo bem. Faixas finas, com rolagem própria, e os controles colados no mapa: a linha
   do tempo não pode empurrar o mapa para fora da tela. A faixa por mecânica é opcional (desligada,
