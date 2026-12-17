@@ -2785,6 +2785,9 @@ table.heat td {
   cursor: grab;
   touch-action: none;
   user-select: none;
+  /* o conteúdo anda com o arrastar e o zoom: sem isso o navegador ancora a rolagem
+     num elemento do mapa e rola a página junto com a câmera */
+  overflow-anchor: none;
 }
 .replay-map.dragging {
   cursor: grabbing;
