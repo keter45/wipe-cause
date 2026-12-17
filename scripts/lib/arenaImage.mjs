@@ -12,10 +12,14 @@ import { execFileSync } from 'node:child_process';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 /** Só imagens do raidplan (como a lista do antigo comando fetch_image do app). */
 export const ARENA_SOURCE = 'https://cdn.raidplan.io/';
-/** Qualidade do WebP: a arte do raidplan é de cores chapadas, e 82 fica nítido no zoom do replay. */
-const QUALITY = 82;
+/**
+ * Qualidade do WebP: 92 fica quase igual ao JPG do raidplan no zoom do replay (SSIM 0,99; ~220 KB numa
+ * arena de 2448×1371). Vai em `-q:v`: o `-quality` do encoder libwebp do ffmpeg não muda a qualidade, e as
+ * imagens saíam com ~17 KB, borradas em blocos.
+ */
+const QUALITY = 92;
 /** Acima disto (KB) o relatório avisa (ATENÇÃO). */
-export const ARENA_IMAGE_WARN_KB = 150;
+export const ARENA_IMAGE_WARN_KB = 400;
 
 /** Caminho da imagem como o app lê (em data/arenas.json, relativo a public/). */
 export const arenaImagePath = (encounter) => `arenas/${encounter}.webp`;
@@ -42,8 +46,9 @@ export async function saveArenaImage(encounter, source, { local, root = ROOT } =
   const input = local && fs.existsSync(local) ? local : await download(source);
   const out = arenaImageFile(encounter, root);
   fs.mkdirSync(path.dirname(out), { recursive: true });
-  // metadados fora (-map_metadata -1): o arquivo só tem a imagem
-  execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', input, '-map_metadata', '-1', '-c:v', 'libwebp', '-quality', String(QUALITY), out]);
+  // metadados fora (-map_metadata -1): o arquivo só tem a imagem; -compression_level 6: o encoder mais lento
+  // e o arquivo menor na mesma qualidade
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', input, '-map_metadata', '-1', '-c:v', 'libwebp', '-q:v', String(QUALITY), '-compression_level', '6', out]);
   const kb = Math.round(fs.statSync(out).size / 1024);
   return { image: arenaImagePath(encounter), file: out, kb };
 }

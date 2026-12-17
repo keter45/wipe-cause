@@ -44,6 +44,11 @@ Medido em 2026-12-08 com `curl -I -H "Origin: …"`:
 A arena do Sszorak (2448×1371, JPEG de 414 KB) vira um WebP de **21 KB** no tamanho original, com
 `ffmpeg -c:v libwebp -quality 82`. As 9 arenas de hoje somam 157 KB.
 
+> **Correção (2026-12-17):** o `-quality` do encoder libwebp do ffmpeg não muda a qualidade, e esses
+> 21 KB eram a imagem borrada em blocos (SSIM 0,94 contra o JPG). O script passou a usar `-q:v 92
+> -compression_level 6`: SSIM 0,99, quase igual ao JPG no zoom do replay, de 217 a 371 KB por arena
+> (2,5 MB as 9).
+
 ## Goals
 
 1. O clipe de um momento e o resumo da try saem com a imagem da arena **na web e no app**.
@@ -74,8 +79,8 @@ A arena do Sszorak (2448×1371, JPEG de 414 KB) vira um WebP de **21 KB** no tam
    canto de baixo à direita do mapa do replay (só quando a arena tem imagem). Ele fica dentro do SVG do
    mapa, então o clipe, que copia esse SVG, leva o crédito sem código à parte. No README (pt-BR e
    inglês), uma linha depois dos guias.
-3. **Qualidade.** Proposta: WebP com qualidade 82, no tamanho original (para o zoom do replay ficar
-   nítido). Se uma imagem passar de 150 KB, o script avisa com ATENÇÃO.
+3. **Qualidade.** WebP com qualidade 92 (`-q:v`), no tamanho original (para o zoom do replay ficar
+   nítido). Se uma imagem passar de 400 KB, o script avisa com ATENÇÃO.
 
 ## Critical User Journeys
 
