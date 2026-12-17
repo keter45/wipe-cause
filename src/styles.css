@@ -2900,10 +2900,6 @@ table.heat td {
 .replay-boss {
   stroke-width: 2;
 }
-.replay-boss-label {
-  font-size: 9.5px;
-  opacity: 0.85;
-}
 .replay-focus {
   stroke: var(--text);
   stroke-width: 1.5;
@@ -8418,8 +8414,72 @@ button.kpi:hover {
   stroke-width: 2.5px;
   pointer-events: none;
 }
+/* texto do mapa do replay em tamanho fixo na tela: --tk é quanto o SVG encolheu (ReplayView) */
+.replay-map .posmap-label {
+  font-size: calc(11px * var(--tk, 1));
+}
+.replay-map .posmap-label.strong {
+  font-size: calc(12px * var(--tk, 1));
+}
+.replay-map .replay-name {
+  font-size: calc(11px * var(--tk, 1));
+  font-weight: 500;
+  stroke-width: calc(3px * var(--tk, 1));
+}
+.replay-map .replay-timer-tag,
+.replay-map .replay-kick {
+  font-size: calc(11px * var(--tk, 1));
+  stroke-width: calc(3px * var(--tk, 1));
+}
+.replay-map .replay-dmg {
+  font-size: calc(12px * var(--tk, 1));
+  stroke-width: calc(3px * var(--tk, 1));
+}
+/* "+N": os nomes que não couberam (passar o mouse mostra quem) */
+.replay-name-more {
+  fill: var(--muted);
+  font-weight: 600;
+  pointer-events: auto;
+}
+/* nome do grupo de adds: de apoio, abaixo dos players */
+.replay-add-label {
+  fill: var(--muted);
+}
+/* boss: o ícone da luta num anel (SvgRoundImage), o nome numa pílula */
+.replay-boss-pill rect,
+.replay-tag-pill rect {
+  fill: var(--panel);
+  fill-opacity: 0.92;
+  stroke: var(--border);
+  stroke-width: calc(1px * var(--tk, 1));
+}
+.replay-boss-pill text,
+.replay-tag-pill text {
+  fill: var(--text);
+  font-weight: 600;
+  stroke: none;
+  pointer-events: none;
+}
+.replay-boss-pill rect {
+  stroke: var(--wipe);
+  stroke-opacity: 0.7;
+}
+/* a etiqueta de uma mecânica (uma só por mecânica): contorno na cor da área */
+.replay-tag-pill rect {
+  stroke: currentColor;
+  stroke-opacity: 0.8;
+}
 
 /* orbs e áreas das habilidades no replay */
+/* defensivo de raid: verde, pontilhado, sem preenchimento (o que ajuda; perigo é cheio e quente) */
+.replay-zone-ring {
+  fill: none;
+  stroke: var(--kill);
+  stroke-width: 2;
+  stroke-opacity: 0.85;
+  stroke-dasharray: 0.5 5;
+  stroke-linecap: round;
+}
 .replay-area circle,
 .replay-orb circle {
   pointer-events: none;
@@ -8458,6 +8518,8 @@ button.kpi:hover {
 /* arena do boss (data/arenas.json): imagem de fundo, fora do chão escurecido, borda do chão */
 .replay-map-image {
   opacity: 0.55;
+  /* o fundo fica cinza e escuro: as cores de classe e de perigo se destacam em cima dele */
+  filter: saturate(0.5) brightness(0.8);
 }
 .replay-map-out {
   fill: var(--bg);
@@ -8474,6 +8536,10 @@ button.kpi:hover {
 .replay-credit {
   opacity: 0.55;
   font-size: 10px;
+}
+/* o crédito fica pequeno também com o texto do mapa em tamanho de tela (ver --tk) */
+.replay-map .replay-credit {
+  font-size: calc(9px * var(--tk, 1));
 }
 
 /* replay completo: linha do tempo e controles numa grade só (esquerda, trilho, direita) */
@@ -8704,11 +8770,6 @@ button.kpi:hover {
   stroke-width: 1.4;
   opacity: 0.9;
 }
-.replay-wm-cross {
-  stroke-width: 3.4;
-  stroke-linecap: round;
-  fill: none;
-}
 .replay-wm-eye {
   fill: #10131a;
   stroke: none;
@@ -8804,10 +8865,46 @@ button.kpi:hover {
   stroke-dasharray: 6 5;
 }
 /* tipo de unidade com cara própria (regra `units` com icon/color): o ícone num anel da cor */
-.replay-unit-look-ring {
-  fill: var(--bg);
+/* unidade no mapa: o ícone recortado no círculo e o anel na cor do pai (SvgRoundImage);
+   seletores fortes porque as regras das explosões e áreas pintam todo círculo do grupo */
+.replay-map .svg-round-icon circle.svg-round-icon-bg {
+  fill: var(--panel-2);
+  fill-opacity: 1;
+  stroke: none;
+}
+.replay-map .svg-round-icon circle.svg-round-icon-ring {
+  fill: none;
   stroke: currentColor;
+  stroke-width: 2;
+  stroke-opacity: 1;
+  stroke-dasharray: none;
+}
+.replay-map .replay-boss-mark circle.svg-round-icon-ring {
   stroke-width: 2.5;
+}
+/* adds iguais no mesmo lugar: um ícone só e o número no canto */
+.replay-stack-count circle {
+  fill: var(--text);
+  stroke: var(--bg);
+  stroke-width: 1.5;
+}
+.replay-stack-count text {
+  fill: var(--bg);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+/* marcador que saiu um pouco do lugar para não cobrir outro: um fio até onde a unidade está */
+.replay-unit-leader line {
+  stroke: var(--muted);
+  stroke-width: 1;
+  stroke-opacity: 0.8;
+}
+.replay-unit-leader circle {
+  fill: var(--muted);
+}
+.replay-boss-mark,
+.replay-blast-icon {
+  color: var(--wipe);
 }
 .replay-unit-look {
   color: var(--wipe);

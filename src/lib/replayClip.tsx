@@ -556,6 +556,7 @@ const SVG_PROPS = [
   'stroke-linecap',
   'stroke-linejoin',
   'opacity',
+  'filter',
   'font-size',
   'font-weight',
   'font-family',

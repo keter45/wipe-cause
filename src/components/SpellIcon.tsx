@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useId, useRef, useState } from 'react';
 import { Mountain, Swords } from 'lucide-react';
 import { iconUrl, useTooltip, type TooltipKind } from '../lib/wowhead';
 
@@ -106,4 +106,32 @@ export function SvgSpellIcon({ spellId, x, y, size, title, stacks }: { spellId: 
       )}
     </g>
   );
+}
+
+/**
+ * Unidade no mapa do replay (add, boss, o centro de uma área ou explosão): a imagem recortada num
+ * círculo, com um anel por cima na cor do pai (`color`). Ícone quadrado dentro de um círculo ficava
+ * com duas formas brigando; redondo, a unidade se lê como uma peça só, como o boss.
+ */
+export function SvgRoundImage({ href, cx, cy, r, title, className = '', spellId }: { href: string; cx: number; cy: number; r: number; title?: string; className?: string; spellId?: number }) {
+  const id = 'ri' + useId().replace(/[^\w-]/g, '');
+  // os ícones do jogo têm uma moldura escura: a imagem um pouco maior que o círculo a esconde
+  const k = 1.18;
+  return (
+    <g className={`svg-round-icon ${className}`} {...(spellId != null && { 'data-spell-id': spellId })} {...(title && { role: 'img', 'aria-label': title })}>
+      <clipPath id={id}>
+        <circle cx={cx} cy={cy} r={r} />
+      </clipPath>
+      <circle cx={cx} cy={cy} r={r} className="svg-round-icon-bg" />
+      {href && <image href={href} x={cx - r * k} y={cy - r * k} width={2 * r * k} height={2 * r * k} clipPath={`url(#${id})`} preserveAspectRatio="xMidYMid slice" />}
+      <circle cx={cx} cy={cy} r={r} className="svg-round-icon-ring" />
+      {title && <title>{title}</title>}
+    </g>
+  );
+}
+
+/** `SvgRoundImage` com o ícone de uma habilidade. */
+export function SvgSpellRound({ spellId, ...rest }: { spellId: number; cx: number; cy: number; r: number; title?: string; className?: string }) {
+  const tip = useTooltip(spellId, true);
+  return <SvgRoundImage href={tip?.icon ? iconUrl(tip.icon) : ''} spellId={spellId} {...rest} />;
 }

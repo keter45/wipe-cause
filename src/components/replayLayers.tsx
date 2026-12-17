@@ -46,10 +46,13 @@ const ADD_HP_H = 3;
  * Embaixo e em volta de um inimigo no mapa: o escudo ou véu dele (anel, stacks e quanto já absorveu) e,
  * num add que importa, a barra de vida.
  */
-export function UnitStatus({ x, y, auras, now, hp }: { x: number; y: number; auras: UnitAuraView[]; now: number; hp: number | null }) {
+/** `r`: raio do marcador; a barra de vida fica logo abaixo dele. */
+export function UnitStatus({ x, y, r: mr = 7, auras, now, hp }: { x: number; y: number; r?: number; auras: UnitAuraView[]; now: number; hp: number | null }) {
   const t = useMessages(replayMsg);
   const shown = auras.map((a) => [a, unitAuraAt(a, now)] as const).filter((p): p is [UnitAuraView, { stacks: number; absorbed: number }] => p[1] != null);
   if (!shown.length && hp == null) return null;
+  // a barra da largura do marcador: dois adds lado a lado não têm as barras uma em cima da outra
+  const hpW = Math.min(ADD_HP_W, Math.max(12, 2 * mr));
   return (
     <g className="replay-unit-status">
       {shown.map(([a, s], i) => {
@@ -77,8 +80,8 @@ export function UnitStatus({ x, y, auras, now, hp }: { x: number; y: number; aur
       {hp != null && (
         <g role="img" aria-label={t.hp(Math.round(hp))}>
           <title>{t.hp(Math.round(hp))}</title>
-          <rect x={x - ADD_HP_W / 2} y={y + 10} width={ADD_HP_W} height={ADD_HP_H} rx={ADD_HP_H / 2} className="replay-hpbar-bg" />
-          <rect x={x - ADD_HP_W / 2} y={y + 10} width={(Math.max(0, Math.min(100, hp)) / 100) * ADD_HP_W} height={ADD_HP_H} rx={ADD_HP_H / 2} className="replay-add-hp" />
+          <rect x={x - hpW / 2} y={y + mr + 3} width={hpW} height={ADD_HP_H} rx={ADD_HP_H / 2} className="replay-hpbar-bg" />
+          <rect x={x - hpW / 2} y={y + mr + 3} width={(Math.max(0, Math.min(100, hp)) / 100) * hpW} height={ADD_HP_H} rx={ADD_HP_H / 2} className="replay-add-hp" />
         </g>
       )}
     </g>
@@ -133,8 +136,8 @@ export function sector(bx: number, by: number, a: number, h: number, len: number
   return `M${bx.toFixed(1)},${by.toFixed(1)}L${p(a + h)}A${len.toFixed(1)},${len.toFixed(1)} 0 0 1 ${p(a - h)}Z`;
 }
 
-/** Cor das poças de tamanho conhecido. */
-const POOL_COLOR = '#2dd4bf';
+/** Cor das poças de tamanho conhecido (perigo: quente, como as áreas do ReplayView). */
+const POOL_COLOR = '#f59e0b';
 
 /**
  * Poças de tamanho conhecido: anunciadas no cast (só o contorno tracejado), depois no chão (cheias),

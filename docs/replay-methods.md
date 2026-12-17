@@ -39,6 +39,8 @@ ficam as regras e o método, que valem para qualquer boss.
     mais que nenhum (o círculo da Caustic Explosion diria "afaste-se", e o dano é igual a 5 ou a 50 jd).
 11. **Cada coisa nova vem com teste** (no Rust, a captura; no front, a conta) e com a auditoria do boss
     dizendo o que foi medido e o que ficou de fora e por quê.
+12. **Legível em qualquer tamanho de mapa.** Texto em px de tela, não do mapa; nomes sem um em cima do
+    outro, por prioridade; uma etiqueta por mecânica, não uma por player. Detalhes em "Desenhar".
 
 ## Medir
 
@@ -281,6 +283,28 @@ meça a distância de cada atingido até o centro (o meio do soak) e escolha o r
 - **Impactos:** anel que sai e some no instante do golpe (soak, explosão, orb que o frontal quebra,
   fragmento pego); o frontal enche durante o cast, do boss até a borda, e dá um clarão no golpe.
 - **Mapa:** a proporção da arena (sem sobra nas laterais) e a imagem recortada a 6 jd do chão.
+- **Legibilidade (`mapLabels.ts`):** o texto do mapa tem tamanho fixo na tela (`--tk`: quanto o SVG
+  encolheu; nomes com 11 px em qualquer janela ou zoom); marcadores de boss, add e marca de chão
+  crescem junto, com limite. Os nomes entram por prioridade (boss, quem levou algo agora, os outros,
+  adds, mortos), cada um tenta embaixo, em cima, à direita e à esquerda; o que não cabe vira "+N" no
+  vizinho do mesmo tipo (o mouse mostra quem). Nenhum nome cobre a bolinha de outro, a área de quem o
+  replay acompanha nem a etiqueta de uma mecânica. Adds iguais lado a lado viram um nome com "×N".
+  Contagem de debuff em vários players: o arco em cada um e **uma** etiqueta com ícone + nome + "×N"
+  + os segundos do mais próximo. Boss é o ícone da luta num anel (o losango confundia com a marca de
+  chão) e o nome numa pílula; quem é boss vem de `pull.bosses`. As 8 marcas de chão são preenchidas,
+  do mesmo tamanho e com o mesmo contorno escuro.
+- **Unidades no mapa (`spreadMarkers`):** boss, add com ícone e o centro de área ou explosão são o
+  ícone recortado num círculo com o anel na cor da unidade (nunca um ícone quadrado dentro de um
+  círculo). No mapa aberto o ícone de um add encolhe até 70% (cobre no máximo `MARK_YD` jardas) e
+  volta ao tamanho cheio com o zoom. Adds iguais que se encostam viram **um** ícone com o número no
+  canto (a vida é a média; quem casta representa o monte); marcadores diferentes colados saem do lugar
+  no máximo 1,6 raio, com um fio até a posição real (o boss quase não anda). Cones e linhas saem
+  sempre da posição real; com zoom, os montes se abrem sozinhos.
+- **Cor diz se é perigo ou ajuda.** Perigo (áreas, chão, poças) é cheio e quente (laranja, rosa,
+  amarelo, roxo; vermelho só para bosses e acertos); o que ajuda (defensivo de raid) é verde,
+  pontilhado e sem preenchimento, com quem usou no ícone e na dica. Tracejado continua sendo "vai
+  cair" (aviso). O fundo da arena fica cinza e escuro (`saturate` + `brightness`), para as cores de
+  classe e de perigo aparecerem por cima.
 - **Linha do tempo por mecânica:** uma faixa por mecânica, marca cheia = deu errado, vazada =
   aconteceu e tudo bem. Faixas finas, com rolagem própria, e os controles colados no mapa: a linha
   do tempo não pode empurrar o mapa para fora da tela. A faixa por mecânica é opcional (desligada,

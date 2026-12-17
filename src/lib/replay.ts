@@ -51,6 +51,10 @@ export interface ReplayData {
   casts: BossCast[];
   /** imagem e chão da arena (data/arenas.json), no mapa */
   map?: ArenaMap;
+  /** luta (o ícone do boss no mapa) */
+  encounterId?: number;
+  /** npc dos bosses da luta (os outros inimigos são adds) */
+  bossNpcs?: Set<number>;
   /** soaks, no mapa */
   soaks: SoakView[];
   blasts?: NonNullable<Pull['blasts']>;
@@ -86,7 +90,7 @@ export const npcOf = (guid: string): number | null => {
  * Posições e marcas no chão de um pull (vazio em relatórios antigos), já no mapa com o norte para cima
  * (ver `arenas.ts`): tudo o que o replay desenha passa por aqui.
  */
-export function decodeReplay(pull: Pick<Pull, 'tracks' | 'ground' | 'arena' | 'casts' | 'areas' | 'orbs' | 'soaks' | 'blasts' | 'markers' | 'castMs' | 'pickups' | 'unitAuras' | 'pools' | 'waves' | 'unitLooks'> & { encounterId?: number }): ReplayData {
+export function decodeReplay(pull: Pick<Pull, 'tracks' | 'ground' | 'arena' | 'casts' | 'areas' | 'orbs' | 'soaks' | 'blasts' | 'markers' | 'castMs' | 'pickups' | 'unitAuras' | 'pools' | 'waves' | 'unitLooks'> & { encounterId?: number; bosses?: { npcId: number | null }[] }): ReplayData {
   return {
     unitLooks: new Map((pull.unitLooks ?? []).map((l) => [l.npc, { color: l.color, icon: l.icon }])),
     // toMap gira 90°: a direção (cos a, sin a) do log vira (cos, sin)(a + 90°) no mapa
@@ -112,6 +116,8 @@ export function decodeReplay(pull: Pick<Pull, 'tracks' | 'ground' | 'arena' | 'c
     // células do chão: a de (c, l) cobre x em [c, c+1) e y em [l, l+1) (vezes o lado); no mapa, (-l-1, c)
     arena: pull.arena && { ...pull.arena, cells: pull.arena.cells.map(([c, l]) => [-l - 1, c]) },
     map: pull.encounterId != null ? arenaFor(pull.encounterId) : undefined,
+    encounterId: pull.encounterId,
+    bossNpcs: pull.bosses ? new Set(pull.bosses.flatMap((b) => (b.npcId != null ? [b.npcId] : []))) : undefined,
     casts: [...(pull.casts ?? [])].map((c) => (c.facing != null ? { ...c, facing: facingToMap(c.facing) } : c)).sort((a, b) => a.t - b.t),
     units: decodeTracks(pull.tracks, ruleNames(pull.unitLooks)),
     groundKinds: pull.ground?.kinds ?? [],
