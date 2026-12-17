@@ -285,11 +285,10 @@ meça a distância de cada atingido até o centro (o meio do soak) e escolha o r
 - **Mapa:** a proporção da arena (sem sobra nas laterais) e a imagem recortada a 6 jd do chão.
 - **Legibilidade (`mapLabels.ts`):** o texto do mapa tem tamanho fixo na tela (`--tk`: quanto o SVG
   encolheu; nomes com 11 px em qualquer janela ou zoom); marcadores de boss, add e marca de chão
-  crescem junto, com limite. Os nomes entram por prioridade (boss, quem levou algo agora, os outros,
-  adds, mortos), cada um tenta embaixo, em cima, à direita e à esquerda; bosses e players sempre
-  mostram o próprio nome (sem agrupar em "+N"), escolhendo o lado com menos sobreposição quando o
-  grupo está empilhado. Nenhum nome cobre a bolinha de outro quando há lado livre, a área de quem o
-  replay acompanha nem a etiqueta de uma mecânica. Adds iguais lado a lado viram um nome com "×N".
+  crescem junto, com limite. Cada player mostra o próprio nome fixo embaixo da bolinha (sem agrupar
+  em "+N" e sem pular de lado durante a luta). Bosses e adds entram por prioridade (bosses sempre
+  aparecem, evitando cobrir bolinhas de players, marcas de chão, a área de quem o replay acompanha e
+  etiquetas de mecânica). Adds iguais lado a lado viram um nome com "×N".
   Contagem de debuff em vários players: o arco em cada um e **uma** etiqueta com ícone + nome + "×N"
   + os segundos do mais próximo. Boss é o ícone da luta num anel (o losango confundia com a marca de
   chão) e o nome numa pílula; quem é boss vem de `pull.bosses`. As 8 marcas de chão são preenchidas,

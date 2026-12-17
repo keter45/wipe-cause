@@ -928,13 +928,8 @@ export function ReplayView({ data, replay: r, classes, moment, autoplay = true, 
   for (const u of shownPlayers) {
     const p = posAt(u, now);
     if (!p) continue;
-    const [x, y] = [sx(p[0]), sy(p[1])];
-    // o nome de um não cobre a bolinha de outro
-    blocked.push(around(x, y, dot, u.guid));
-    if (focus.length || !names) continue;
-    // quem acabou de levar algo vem antes; quem já morreu, por último (todos entram, cada um com seu nome)
-    const prio = deadNow(u.guid) ? 4 : badge?.(u.guid, now) ? 1 : 2;
-    reqs.push({ key: u.guid, x, y, r: dot, w: textWidth(shortName(u.name), fsName), h: lineOf(fsName), prio, force: true });
+    // os nomes dos inimigos evitam cobrir as bolinhas dos players
+    blocked.push(around(sx(p[0]), sy(p[1]), dot, u.guid));
   }
   // marcas de chão do grupo: nenhum nome por cima
   if (markersOn) for (const m of data.markers) if (now >= m.from && (m.to == null || now < m.to)) blocked.push(around(sx(m.x), sy(m.y), WM_R * ik));
@@ -1723,16 +1718,12 @@ export function ReplayView({ data, replay: r, classes, moment, autoplay = true, 
                   </text>
                 )}
                 {b && <SvgSpellIcon spellId={b.spellId} x={sx(p[0]) + dot - 2} y={sy(p[1]) - dot - 12} size={12} title={b.name} stacks={b.stacks} />}
-                {/* visão geral (ninguém em foco): cada player com seu nome, procurando um lado livre */}
-                {(() => {
-                  const lb = labels.placed.get(u.guid);
-                  if (!lb) return null;
-                  return (
-                    <text x={lb.x} y={lb.y} className="posmap-label replay-name" textAnchor={lb.anchor} style={{ fill: color(u.guid) }}>
-                      {shortName(u.name)}
-                    </text>
-                  );
-                })()}
+                {/* visão geral (ninguém em foco): o nome fixo embaixo de cada player */}
+                {!focus.length && names && (
+                  <text x={sx(p[0])} y={sy(p[1]) + dot + 2 * tk + fsName} className="posmap-label replay-name" textAnchor="middle" style={{ fill: color(u.guid) }}>
+                    {shortName(u.name)}
+                  </text>
+                )}
               </g>
             );
           })}

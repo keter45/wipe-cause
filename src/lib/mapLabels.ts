@@ -1,7 +1,7 @@
 /**
- * Rótulos do mapa do replay: cada nome tenta embaixo, em cima, à direita e à esquerda de quem ele
- * nomeia, na ordem de importância; os obrigatórios (bosses e players) entram no lado que cobre menos
- * coisa quando não há lugar livre, e os opcionais (adds) ficam de fora se não couberem.
+ * Rótulos dos inimigos (bosses e adds) no mapa do replay: cada nome tenta embaixo, em cima, à direita
+ * e à esquerda de quem ele nomeia, na ordem de importância; os obrigatórios (bosses) entram no lado
+ * que cobre menos coisa quando não há lugar livre, e os opcionais (adds) ficam de fora se não couberem.
  */
 
 /** Caixa na tela do mapa (unidades do viewBox). */
@@ -24,7 +24,7 @@ export interface LabelReq {
   h: number;
   /** menor = mais importante (entra primeiro) */
   prio: number;
-  /** entra mesmo cobrindo outro (bosses e players) */
+  /** entra mesmo cobrindo outro (o nome do boss: sem ele, dois bosses são iguais) */
   force?: boolean;
 }
 

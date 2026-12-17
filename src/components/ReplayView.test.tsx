@@ -77,7 +77,14 @@ describe('replay hazard rendering', () => {
         playback={{ now: 0, setNow: () => {}, playing: false, setPlaying: () => {}, speed: 1, setSpeed: () => {}, nowRef: { current: 0 } }}
       />,
     );
-    for (const name of names) expect(markup).toContain(`>${name}<`);
+    for (const name of names) {
+      expect(markup).toContain(`>${name}<`);
+      const m = markup.match(new RegExp(`<text x="([^"]+)" y="([^"]+)" class="posmap-label replay-name" text-anchor="middle"[^>]*>${name}</text>`));
+      expect(m).toBeTruthy();
+      // sempre fixo e centralizado embaixo do ponto do player (cy = 220)
+      expect(Number(m![1])).toBeCloseTo(360, 1);
+      expect(Number(m![2])).toBeGreaterThan(220);
+    }
     expect(markup).not.toContain('replay-name-more');
   });
 });
