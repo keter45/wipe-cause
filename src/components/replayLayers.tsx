@@ -133,8 +133,8 @@ export function sector(bx: number, by: number, a: number, h: number, len: number
   return `M${bx.toFixed(1)},${by.toFixed(1)}L${p(a + h)}A${len.toFixed(1)},${len.toFixed(1)} 0 0 1 ${p(a - h)}Z`;
 }
 
-/** Cor das poças de tamanho conhecido. */
-const POOL_COLOR = '#2dd4bf';
+/** Cor das poças de tamanho conhecido (perigo: quente, como as áreas do ReplayView). */
+const POOL_COLOR = '#f59e0b';
 
 /**
  * Poças de tamanho conhecido: anunciadas no cast (só o contorno tracejado), depois no chão (cheias),

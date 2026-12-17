@@ -220,10 +220,13 @@ const ORB_COLORS = ['#b46cf5', '#4cc38a'];
 const ORB_YD = 1.6;
 /** Anel em volta de quem carrega um orb (jardas). */
 const CARRY_YD = 2.6;
-/** Cores das mecânicas no chão (vermelho fica para bosses e acertos). */
-const GROUND_COLORS = ['#e8904a', '#6ea8fe', '#4cc38a', '#d9c05a', '#c084fc', '#f472b6', '#2dd4bf'];
-/** Cor de cada área (na ordem da regra). */
-const AREA_COLORS = ['#f472b6', '#2dd4bf', '#d9c05a', '#6ea8fe', '#e8904a', '#c084fc'];
+/**
+ * Cores das mecânicas no chão e das áreas (na ordem da regra): perigo é sempre quente (laranja, rosa,
+ * amarelo, roxo); verde e azul ficam para o que ajuda (defensivos de raid) e vermelho para bosses e
+ * acertos.
+ */
+const GROUND_COLORS = ['#e8904a', '#f472b6', '#d9c05a', '#c084fc', '#fb7185', '#f59e0b', '#e879f9'];
+const AREA_COLORS = ['#f472b6', '#e8904a', '#d9c05a', '#c084fc', '#fb7185', '#e879f9'];
 const areaColor = (i: number) => AREA_COLORS[i % AREA_COLORS.length];
 /** Tempo para o machado desmentido sumir até ficar só o contorno apagado. */
 const VACATED_FADE_MS = 600;
@@ -1307,7 +1310,7 @@ export function ReplayView({ data, replay: r, classes, moment, autoplay = true, 
             const fade = since == null ? 0 : Math.min(1, (now - since) / VACATED_FADE_MS);
             return (
               <g key={`area-${a.key}-${g}`} className={`replay-area ${since != null ? 'vacated' : ''}`} opacity={1 - 0.7 * fade}>
-                <circle cx={sx(q[0])} cy={sy(q[1])} r={rad} fill={c} fillOpacity={0.12 * (1 - fade)} stroke={c} strokeOpacity={0.7} strokeDasharray={a.npc != null && since == null ? undefined : '4 3'}>
+                <circle cx={sx(q[0])} cy={sy(q[1])} r={rad} fill={c} fillOpacity={0.12 * (1 - fade)} stroke={c} strokeOpacity={0.8} strokeDasharray={since == null ? undefined : '4 3'}>
                   <title>{since != null ? t.vacated(a.name) : a.name}</title>
                 </circle>
                 {a.npc != null && !a.keepUnit && a.spellId != null && <SvgSpellIcon spellId={a.spellId} x={sx(q[0]) - 6} y={sy(q[1]) - 6} size={12} title={since != null ? t.vacated(a.name) : a.name} />}
@@ -1353,15 +1356,15 @@ export function ReplayView({ data, replay: r, classes, moment, autoplay = true, 
         })}
         {layer('gates') && gateways.length > 0 && <Gateways gates={gateways} now={now} sx={sx} sy={sy} scale={scale} posOf={(g, tt) => { const u = data.units.get(g); return u ? posAt(u, tt) : null; }} fx={layer('fx')} />}
         {layer('cc') && cc.length > 0 && <CcLayer cc={cc} now={now} sx={sx} sy={sy} scale={scale} color={color} enemyAt={(g, tt) => { const u = data.units.get(g); return u ? enemyPos(u, tt) : null; }} fx={layer('fx')} />}
-        {/* defensivos de raid em área (AMZ, Darkness, Spirit Link...): na cor de quem usou */}
+        {/* defensivos de raid em área (AMZ, Darkness, Spirit Link...): o que ajuda, em verde pontilhado e
+            sem preenchimento (perigo é cheio e quente); quem usou vai no ícone e na dica */}
         {zones.map((z, i) => {
           if (now < z.t || now >= z.end || hiddenAreas.has(`def:${z.spellId}`)) return null;
-          const c = color(z.caster);
           const k = Math.min(1, (now - z.t) / ZONE_FADE_MS, (z.end - now) / ZONE_FADE_MS);
           const label = t.zone(z.name, shortName(z.casterName), Math.ceil((z.end - now) / 1000));
           return (
             <g key={`zone-${i}`} className="replay-zone" opacity={0.35 + 0.65 * k}>
-              <circle cx={sx(z.x)} cy={sy(z.y)} r={z.radius * scale} fill={c} fillOpacity={0.1} stroke={c} strokeOpacity={0.8} strokeWidth={1.5}>
+              <circle cx={sx(z.x)} cy={sy(z.y)} r={z.radius * scale} className="replay-zone-ring">
                 <title>{label}</title>
               </circle>
               {/* o ícone na borda de cima: o centro costuma estar cheio de gente */}

@@ -8476,6 +8476,15 @@ button.kpi:hover {
 }
 
 /* orbs e áreas das habilidades no replay */
+/* defensivo de raid: verde, pontilhado, sem preenchimento (o que ajuda; perigo é cheio e quente) */
+.replay-zone-ring {
+  fill: none;
+  stroke: var(--kill);
+  stroke-width: 2;
+  stroke-opacity: 0.85;
+  stroke-dasharray: 0.5 5;
+  stroke-linecap: round;
+}
 .replay-area circle,
 .replay-orb circle {
   pointer-events: none;
@@ -8514,6 +8523,8 @@ button.kpi:hover {
 /* arena do boss (data/arenas.json): imagem de fundo, fora do chão escurecido, borda do chão */
 .replay-map-image {
   opacity: 0.55;
+  /* o fundo fica cinza e escuro: as cores de classe e de perigo se destacam em cima dele */
+  filter: saturate(0.3) brightness(0.8);
 }
 .replay-map-out {
   fill: var(--bg);

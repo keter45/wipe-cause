@@ -293,6 +293,11 @@ meça a distância de cada atingido até o centro (o meio do soak) e escolha o r
   + os segundos do mais próximo. Boss é o ícone da luta num anel (o losango confundia com a marca de
   chão) e o nome numa pílula; quem é boss vem de `pull.bosses`. As 8 marcas de chão são preenchidas,
   do mesmo tamanho e com o mesmo contorno escuro.
+- **Cor diz se é perigo ou ajuda.** Perigo (áreas, chão, poças) é cheio e quente (laranja, rosa,
+  amarelo, roxo; vermelho só para bosses e acertos); o que ajuda (defensivo de raid) é verde,
+  pontilhado e sem preenchimento, com quem usou no ícone e na dica. Tracejado continua sendo "vai
+  cair" (aviso). O fundo da arena fica cinza e escuro (`saturate` + `brightness`), para as cores de
+  classe e de perigo aparecerem por cima.
 - **Linha do tempo por mecânica:** uma faixa por mecânica, marca cheia = deu errado, vazada =
   aconteceu e tudo bem. Faixas finas, com rolagem própria, e os controles colados no mapa: a linha
   do tempo não pode empurrar o mapa para fora da tela. A faixa por mecânica é opcional (desligada,
