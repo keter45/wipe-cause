@@ -5,7 +5,7 @@
 
 import { messagesOf } from '../i18n';
 import { guildMsg } from './guild.i18n';
-import { api, authHeader, GuildError, pullName, savedSession, withReplay } from './guild';
+import { api, authHeader, ensureSession, forgetSession, GuildError, pullName, savedSession, withReplay } from './guild';
 import { decodeReplay, decodeReport, indexReplayPack } from './guildCodec';
 import { decompressZstd } from './guildZstd';
 import { viewerGuild } from './backend';
@@ -33,16 +33,23 @@ export function guildLinkKey(): string | null {
 // lida já ao carregar o módulo, antes de algo mexer no hash (ex.: `#tier`)
 const linkKey = guildLinkKey();
 
-function headers(): Record<string, string> {
+async function headers(): Promise<Record<string, string>> {
   const h: Record<string, string> = { 'x-wipe-guild': String(viewerGuild ?? '') };
   if (linkKey) h['x-wipe-guild-key'] = linkKey;
-  const s = savedSession();
-  if (s && s.guilds.some((g) => String(g.id) === viewerGuild)) Object.assign(h, authHeader(s));
+  let s = savedSession();
+  if (!s) s = await ensureSession().catch(() => null);
+  if (s) Object.assign(h, authHeader(s));
   return h;
 }
 
-const call = <T>(cmd: string, args: Record<string, unknown> = {}, decode?: (buf: Uint8Array) => T) =>
-  api<T>('/api/invoke', { body: { cmd, args }, headers: headers(), decode });
+async function call<T>(cmd: string, args: Record<string, unknown> = {}, decode?: (buf: Uint8Array) => T): Promise<T> {
+  try {
+    return await api<T>('/api/invoke', { body: { cmd, args }, headers: await headers(), decode });
+  } catch (e) {
+    if (e instanceof GuildError && e.code === 'login') forgetSession();
+    throw e;
+  }
+}
 
 /** Noite aberta agora: o replay completo de um pull é guardado junto da noite. */
 let currentNight = '';
@@ -155,6 +162,10 @@ export async function guildViewInvoke<T>(cmd: string, args: Record<string, unkno
       return call<T>('share_prefs_get');
     case 'guild_info':
       return call<T>('guild_info');
+    case 'wcr_cloud_get_config':
+      return call<T>('wcr_cloud_get_config');
+    case 'wcr_cloud_videos':
+      return call<T>('wcr_cloud_videos');
     case 'live_status':
       return { active: false, state: 'stopped', file: null, encounter: null, analyzed: 0, message: null } as T;
   }

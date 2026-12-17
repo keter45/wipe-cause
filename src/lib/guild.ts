@@ -66,11 +66,23 @@ function errorText(code: string, detail: Record<string, unknown>): string {
   switch (code) {
     case 'key':
       return t.keyChanged;
+    case 'login':
+      return t.viewerLoginRequired;
     case 'member':
       return t.notMember;
     case 'wcl':
     case 'token':
       return t.needLogin;
+    case 'wcr_auth':
+      return t.wcrAuth;
+    case 'wcr_forbidden':
+      return t.wcrForbidden;
+    case 'wcr_pass_required':
+      return t.wcrPassRequired;
+    case 'wcr_upstream':
+      return t.wcrUpstream;
+    case 'wcr_guild':
+      return t.wcrGuildNotFound(String(detail.chosen ?? ''), Array.isArray(detail.available) ? (detail.available as string[]) : []);
     case 'quota':
       return t.quota(Number(detail.used) || 0, Number(detail.quota) || 0);
     case 'no_replay':
@@ -347,6 +359,15 @@ export interface PublishedNight extends HistoryEntry {
   publishedAt: number;
   publisherId: number;
 }
+export interface GuildWcrCloudStatus {
+  configured: boolean;
+  user: string | null;
+  guild: string | null;
+}
+export interface GuildWcrCloudResult extends GuildWcrCloudStatus {
+  ok: boolean;
+  guilds: string[];
+}
 export interface GuildStatus {
   guild: { id: number; name: string; serverName: string; region: string } | null;
   key: string | null;
@@ -354,6 +375,7 @@ export interface GuildStatus {
   user: number;
   used: number;
   quota: number;
+  wcrCloud?: GuildWcrCloudStatus;
   nights: PublishedNight[];
 }
 
@@ -369,6 +391,18 @@ export function pendingNights(history: HistoryEntry[], published: PublishedNight
 export const guildStatus = async (guild: number) => api<GuildStatus>(`/api/g/${guild}/status`, { headers: authHeader(await ensureSession()) });
 export const guildDeleteNight = async (guild: number, night: string) => api(`/api/g/${guild}/n/${night}`, { method: 'DELETE', headers: authHeader(await ensureSession()) });
 export const guildNewKey = async (guild: number) => (await api<{ key: string }>(`/api/g/${guild}/key`, { headers: authHeader(await ensureSession()) })).key;
+export const guildSetWcrCloud = async (
+  guild: number,
+  user: string,
+  pass: string,
+  wcrGuild: string,
+  guildInfo?: { name: string; serverName: string; region: string },
+) =>
+  api<GuildWcrCloudResult>(`/api/g/${guild}/wcr-cloud`, {
+    method: 'PUT',
+    body: { user, pass, guild: wcrGuild, guildInfo },
+    headers: authHeader(await ensureSession()),
+  });
 
 /** A guilda padrão de quem publica: a escolhida no WCL (`wcl-guild`), senão a primeira. */
 export function defaultGuild(s: GuildSession): GuildInfo | null {

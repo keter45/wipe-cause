@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { guildKey, handle, readSession, signSession, type Env, type Rank } from './api';
+import { decryptWcrPass, encryptWcrPass, guildKey, handle, readSession, signSession, type Env, type Rank } from './api';
 import { memoryBlobs, memoryDb } from './stores';
 
 const SECRET = 'segredo-de-teste';
@@ -80,28 +80,40 @@ describe('sessão', () => {
 });
 
 describe('publicar e ver', () => {
-  it('membro publica; o link com a chave mostra a noite e o replay', async () => {
+  it('membro publica e membros logados da guilda veem a noite e o replay', async () => {
     const { session } = await login('tokMember');
-    const key = await publish(session);
-    const k = { 'x-wipe-guild-key': key };
+    await publish(session);
+    const h = auth(session);
 
-    const list = (await (await invoke('history_list', {}, k)).json()) as { id: string; publishedBy: string; logExists: boolean }[];
+    const list = (await (await invoke('history_list', {}, h)).json()) as { id: string; publishedBy: string; logExists: boolean }[];
     expect(list.map((e) => [e.id, e.publishedBy, e.logExists])).toEqual([['abc123', 'Raider', false]]);
 
-    const report = await invoke('history_load', { id: 'abc123' }, k);
+    const report = await invoke('history_load', { id: 'abc123' }, h);
     expect(report.headers.get('content-encoding')).toBe('gzip');
     expect(await report.text()).toBe('report de abc123');
-    expect(await (await invoke('fight_replay', { night: 'abc123', pull: 'f00d-12' }, k)).text()).toBe('p/f00d-12 de abc123');
-    expect(await (await invoke('share_prefs_get', {}, k)).json()).toEqual({ 'wipe-cause:x': '1' });
-    expect(((await (await invoke('fight_replay', { night: 'abc123', pull: 'f00d-99' }, k)).json()) as { error: string }).error).toBe('no_replay');
+    expect(await (await invoke('fight_replay', { night: 'abc123', pull: 'f00d-12' }, h)).text()).toBe('p/f00d-12 de abc123');
+    expect(await (await invoke('share_prefs_get', {}, h)).json()).toEqual({ 'wipe-cause:x': '1' });
+    expect(((await (await invoke('fight_replay', { night: 'abc123', pull: 'f00d-99' }, h)).json()) as { error: string }).error).toBe('no_replay');
   });
 
-  it('sem chave, com chave errada ou de fora da guilda: 403', async () => {
-    await publish((await login('tokMember')).session);
-    expect((await invoke('history_list', {}, {})).status).toBe(403);
-    expect((await invoke('history_list', {}, { 'x-wipe-guild-key': 'errada' })).status).toBe(403);
-    expect((await invoke('history_list', {}, auth((await login('tokOther')).session))).status).toBe(403);
-    // membro logado vê sem a chave
+  it('exige login do WCL com personagem na guilda (mesmo com a chave do link)', async () => {
+    const key = await publish((await login('tokMember')).session);
+    // sem login: 401 login (mesmo apresentando a chave do link)
+    const noAuth = await invoke('history_list', {}, {});
+    expect(noAuth.status).toBe(401);
+    expect(await noAuth.json()).toMatchObject({ error: 'login' });
+
+    const onlyKey = await invoke('history_list', {}, { 'x-wipe-guild-key': key });
+    expect(onlyKey.status).toBe(401);
+    expect(await onlyKey.json()).toMatchObject({ error: 'login' });
+
+    // logado no WCL mas fora da guilda: 403 member (mesmo com a chave do link)
+    const outsider = auth((await login('tokOther')).session);
+    const outsiderRes = await invoke('history_list', {}, { ...outsider, 'x-wipe-guild-key': key });
+    expect(outsiderRes.status).toBe(403);
+    expect(await outsiderRes.json()).toMatchObject({ error: 'member' });
+
+    // membro logado da guilda acessa normalmente
     expect((await invoke('history_list', {}, auth((await login('tokGm')).session))).status).toBe(200);
   });
 
@@ -169,15 +181,14 @@ describe('administrar', () => {
     expect(env.DB.rows).toHaveLength(0);
   });
 
-  it('chave nova invalida o link antigo; só oficial troca', async () => {
+  it('só oficial gera chave nova', async () => {
     const member = (await login('tokMember')).session;
     const gm = (await login('tokGm')).session;
     const old = await publish(member);
     expect((await call('POST', `/api/g/${G}/key`, { headers: auth(member) })).status).toBe(403);
     const { key } = (await (await call('POST', `/api/g/${G}/key`, { headers: auth(gm) })).json()) as { key: string };
     expect(key).not.toBe(old);
-    expect((await invoke('history_list', {}, { 'x-wipe-guild-key': old })).status).toBe(403);
-    expect((await invoke('history_list', {}, { 'x-wipe-guild-key': key })).status).toBe(200);
+    expect((await invoke('history_list', {}, auth(member))).status).toBe(200);
   });
 
   it('status mostra a chave atual, o uso e quem é oficial', async () => {
@@ -298,7 +309,7 @@ describe('versão da Evolução', () => {
 describe('formato compacto Zstd e compatibilidade com gzip antigo', () => {
   it('detecta magic bytes Zstd (ArrayBuffer e ReadableStream fatiado) sem quebrar blobs gzip antigos', async () => {
     const { session } = await login('tokMember');
-    const key = await publish(session, 'z1', ['aa-1']);
+    await publish(session, 'z1', ['aa-1']);
     const h = auth(session);
     const zstdBytes = new Uint8Array([0x28, 0xb5, 0x2f, 0xfd, 1, 2, 3, 4, 5]);
     const gzBytes = new Uint8Array([0x1f, 0x8b, 0x08, 0x00, 9, 8, 7]);
@@ -306,14 +317,13 @@ describe('formato compacto Zstd e compatibilidade com gzip antigo', () => {
     await call('PUT', `/api/g/${G}/blob?night=z1&part=report`, { raw: zstdBytes.buffer, headers: h });
     await call('PUT', `/api/g/${G}/blob?night=z1&part=${encodeURIComponent('p/aa-1')}`, { raw: gzBytes.buffer, headers: h });
 
-    const k = { 'x-wipe-guild-key': key };
-    const rZstd = await invoke('history_load', { id: 'z1' }, k);
+    const rZstd = await invoke('history_load', { id: 'z1' }, h);
     expect(rZstd.headers.get('content-type')).toBe('application/octet-stream');
     expect(rZstd.headers.get('x-wipe-codec')).toBe('zstd-v1');
     expect(rZstd.headers.get('content-encoding')).toBeNull();
     expect(new Uint8Array(await rZstd.arrayBuffer())).toEqual(zstdBytes);
 
-    const rGz = await invoke('fight_replay', { night: 'z1', pull: 'aa-1' }, k);
+    const rGz = await invoke('fight_replay', { night: 'z1', pull: 'aa-1' }, h);
     expect(rGz.headers.get('content-type')).toBe('application/json');
     expect(rGz.headers.get('content-encoding')).toBe('gzip');
     expect(rGz.headers.get('x-wipe-codec')).toBeNull();
@@ -334,7 +344,7 @@ describe('formato compacto Zstd e compatibilidade com gzip antigo', () => {
         },
       });
     };
-    const rStream = await invoke('history_load', { id: 'z1' }, k);
+    const rStream = await invoke('history_load', { id: 'z1' }, h);
     expect(rStream.headers.get('x-wipe-codec')).toBe('zstd-v1');
     expect(new Uint8Array(await rStream.arrayBuffer())).toEqual(zstdBytes);
 
@@ -348,7 +358,7 @@ describe('formato compacto Zstd e compatibilidade com gzip antigo', () => {
     });
     expect(commit.status).toBe(200);
     expect(env.DB.rows.find((n) => n.night_id === 'z1')?.size).toBe(newSize);
-    const rReplayZstd = await invoke('fight_replay', { night: 'z1', pull: 'aa-1' }, k);
+    const rReplayZstd = await invoke('fight_replay', { night: 'z1', pull: 'aa-1' }, h);
     expect(rReplayZstd.headers.get('x-wipe-codec')).toBe('zstd-v1');
   });
 
@@ -365,13 +375,11 @@ describe('formato compacto Zstd e compatibilidade com gzip antigo', () => {
       headers: h,
     });
     expect(c.status).toBe(200);
-    const { key } = (await c.json()) as { key: string };
-    const k = { 'x-wipe-guild-key': key };
 
-    const list = (await (await invoke('history_list', {}, k)).json()) as { id: string; packed?: boolean }[];
+    const list = (await (await invoke('history_list', {}, h)).json()) as { id: string; packed?: boolean }[];
     expect(list[0]).toMatchObject({ id: 'pk1', packed: true });
 
-    const rPack = await invoke('fight_replays', { night: 'pk1' }, k);
+    const rPack = await invoke('fight_replays', { night: 'pk1' }, h);
     expect(rPack.status).toBe(200);
     expect(rPack.headers.get('x-wipe-codec')).toBe('pack-v1');
     expect(new Uint8Array(await rPack.arrayBuffer())).toEqual(packBytes);
@@ -390,5 +398,94 @@ describe('formato compacto Zstd e compatibilidade com gzip antigo', () => {
     const r = await call('PUT', `/api/g/${G}/blob?night=lim1&part=report`, { raw: bytes('x'), headers: h });
     expect(r.status).toBe(429);
     expect(await r.json()).toMatchObject({ error: 'limit', daily: true });
+  });
+});
+
+describe('nuvem do Warcraft Recorder na guilda', () => {
+  it('criptografa e descriptografa a senha vinculada ao id da guilda', async () => {
+    const token = await encryptWcrPass(SECRET, G, 'senha-secreta-123');
+    expect(token).not.toContain('senha-secreta-123');
+    expect(await decryptWcrPass(SECRET, G, token)).toBe('senha-secreta-123');
+    // vinculada ao id da guilda (AAD) e ao segredo
+    expect(await decryptWcrPass(SECRET, G + 1, token)).toBeNull();
+    expect(await decryptWcrPass('outro-segredo', G, token)).toBeNull();
+  });
+
+  it('oficial conecta a nuvem criptografada e membros recebem apenas os links assinados', async () => {
+    env.WCR_API = 'https://wcr.test/api';
+    const origFetch = globalThis.fetch;
+    vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+      if (input.startsWith('https://wcr.test/api')) {
+        const hdr = new Headers(init.headers).get('Authorization');
+        if (hdr !== `Basic ${btoa('viewer-bot:ro-secret')}`) return new Response('Not Authorized', { status: 401 });
+        if (input.endsWith('/user/affiliations')) return Response.json([{ guildName: 'Dynamic Azralon' }]);
+        if (input.endsWith('/guild/Dynamic%20Azralon/video')) {
+          return Response.json([
+            { signedVideoKey: 'https://r2.example/b.mp4?sig=2', encounterID: 3455, start: 2000, duration: 80, player: { _name: 'Beta' } },
+            { signedVideoKey: 'https://r2.example/a.mp4?sig=1', encounterID: 3455, start: 1000, duration: 75, player: { _name: 'Alpha' } },
+          ]);
+        }
+        return new Response('Not found', { status: 404 });
+      }
+      return origFetch(input, init);
+    });
+
+    const gm = (await login('tokGm')).session;
+    const member = (await login('tokMember')).session;
+    const outsider = (await login('tokOther')).session;
+
+    // membro comum não pode configurar a nuvem da guilda
+    expect(
+      (await call('PUT', `/api/g/${G}/wcr-cloud`, { body: { user: 'viewer-bot', pass: 'ro-secret', guild: '' }, headers: auth(member) })).status,
+    ).toBe(403);
+
+    // oficial configura com senha inválida -> 400 wcr_auth
+    const bad = await call('PUT', `/api/g/${G}/wcr-cloud`, { body: { user: 'viewer-bot', pass: 'wrong', guild: '' }, headers: auth(gm) });
+    expect(bad.status).toBe(400);
+    expect(await bad.json()).toMatchObject({ error: 'wcr_auth' });
+
+    // oficial configura conta somente leitura com sucesso
+    const ok = await call('PUT', `/api/g/${G}/wcr-cloud`, {
+      body: { user: 'viewer-bot', pass: 'ro-secret', guild: '', guildInfo: { name: 'Dynamic', serverName: 'Azralon', region: 'US' } },
+      headers: auth(gm),
+    });
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toMatchObject({ ok: true, configured: true, user: 'viewer-bot', guild: 'Dynamic Azralon' });
+
+    // senha não fica em texto claro no banco
+    const stored = env.DB.guilds.get(G)!.wcr_cloud!;
+    expect(stored).not.toContain('ro-secret');
+
+    // publicar uma noite preserva a configuração de wcr_cloud
+    await publish(member);
+    expect(env.DB.guilds.get(G)!.wcr_cloud).toBe(stored);
+
+    // status expõe o user só para admin; membro vê apenas configured + guild
+    const stAdmin = (await (await call('POST', `/api/g/${G}/status`, { headers: auth(gm) })).json()) as { wcrCloud: { configured: boolean; user: string | null; guild: string | null } };
+    expect(stAdmin.wcrCloud).toEqual({ configured: true, user: 'viewer-bot', guild: 'Dynamic Azralon' });
+    const stMember = (await (await call('POST', `/api/g/${G}/status`, { headers: auth(member) })).json()) as { wcrCloud: { configured: boolean; user: string | null; guild: string | null } };
+    expect(stMember.wcrCloud).toEqual({ configured: true, user: null, guild: 'Dynamic Azralon' });
+
+    // membro logado da guilda recebe os POVs assinados (sem nunca receber credencial)
+    const cfgRes = await invoke('wcr_cloud_get_config', {}, auth(member));
+    expect(await cfgRes.json()).toEqual({ configured: true, user: null, guild: 'Dynamic Azralon' });
+
+    const vidRes = await invoke('wcr_cloud_videos', {}, auth(member));
+    expect(vidRes.status).toBe(200);
+    const videos = (await vidRes.json()) as { player: string; videoPath: string; cloud: boolean }[];
+    expect(videos.map((v) => [v.player, v.videoPath, v.cloud])).toEqual([
+      ['Alpha', 'https://r2.example/a.mp4?sig=1', true],
+      ['Beta', 'https://r2.example/b.mp4?sig=2', true],
+    ]);
+
+    // sem login ou fora da guilda não acessa os vídeos
+    expect((await invoke('wcr_cloud_videos', {}, {})).status).toBe(401);
+    expect((await invoke('wcr_cloud_videos', {}, auth(outsider))).status).toBe(403);
+
+    // oficial desconecta a nuvem da guilda
+    const disc = await call('PUT', `/api/g/${G}/wcr-cloud`, { body: { user: '', pass: '', guild: '' }, headers: auth(gm) });
+    expect(disc.status).toBe(200);
+    expect(env.DB.guilds.get(G)!.wcr_cloud).toBeNull();
+    expect(await (await invoke('wcr_cloud_videos', {}, auth(member))).json()).toEqual([]);
   });
 });

@@ -1,17 +1,19 @@
 // API das análises da guilda (docs/designs/guild-share.md), rodando como Pages Function no
-// Cloudflare. Quem publica abre uma sessão com o token do Warcraft Logs; quem só vê usa a chave do
-// link da guilda ou a sessão de membro. Os arquivos sobem já em gzip e saem do jeito que estão: a
-// função não abre o JSON das análises (o plano grátis dá 10 ms de CPU por requisição).
+// Cloudflare. Tanto quem publica quanto quem vê precisa de uma sessão aberta com o Warcraft Logs
+// comprovando personagem na guilda. Os arquivos sobem já em gzip/zstd e saem do jeito que estão:
+// a função não abre o JSON das análises (o plano grátis dá 10 ms de CPU por requisição).
 
 import type { Blobs, Db, GuildRow, NightRow } from './stores';
 
 export interface Env {
   DB: Db;
   FILES: Blobs;
-  /** segredo da assinatura das sessões e da chave do link (`wrangler pages secret put`) */
+  /** segredo da assinatura das sessões, da chave do link e da criptografia da nuvem WCR */
   SESSION_SECRET: string;
   /** testes: troca o endereço da API do Warcraft Logs */
   WCL_API?: string;
+  /** testes: troca o endereço da API de nuvem do Warcraft Recorder */
+  WCR_API?: string;
   /** limite por guilda em bytes (padrão 1 GB) */
   GUILD_QUOTA_BYTES?: string;
 }
@@ -37,6 +39,7 @@ const DEFAULT_QUOTA = 1024 ** 3;
 /** Maior arquivo aceito: a análise de uma noite de 30 pulls tem uns 6 MB em gzip. */
 const MAX_BLOB = 40 * 1024 ** 2;
 const WCL_USER_API = 'https://www.warcraftlogs.com/api/v2/user';
+const WCR_CLOUD_API = 'https://api.warcraftrecorder.com/api';
 
 // ---------------------------------------------------------------- respostas
 
@@ -160,6 +163,102 @@ export async function guildKey(secret: string, guildId: number, salt: string): P
 
 const newSalt = () => b64url(crypto.getRandomValues(new Uint8Array(16)));
 
+// ---------------------------------------------------------------- criptografia (nuvem WCR)
+
+interface WcrCloudRecord {
+  user: string;
+  guild: string;
+  passEnc: string;
+  updatedBy?: string;
+  updatedAt?: number;
+}
+
+async function wcrAesKey(secret: string): Promise<CryptoKey> {
+  const hash = await crypto.subtle.digest('SHA-256', enc.encode(`wcr-cloud-enc:${secret}`));
+  return crypto.subtle.importKey('raw', hash, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+}
+
+export async function encryptWcrPass(secret: string, guildId: number, pass: string): Promise<string> {
+  const key = await wcrAesKey(secret);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: enc.encode(`wcr-cloud:${guildId}`) }, key, enc.encode(pass));
+  return `v1.${b64url(iv)}.${b64url(ct)}`;
+}
+
+export async function decryptWcrPass(secret: string, guildId: number, token: string): Promise<string | null> {
+  const parts = token.split('.');
+  if (parts.length !== 3 || parts[0] !== 'v1') return null;
+  try {
+    const key = await wcrAesKey(secret);
+    const iv = fromB64url(parts[1]);
+    const ct = fromB64url(parts[2]);
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: enc.encode(`wcr-cloud:${guildId}`) }, key, ct);
+    return new TextDecoder().decode(plain);
+  } catch {
+    return null;
+  }
+}
+
+function parseWcrCloud(raw?: string | null): WcrCloudRecord | null {
+  if (!raw) return null;
+  try {
+    const v = JSON.parse(raw) as Partial<WcrCloudRecord>;
+    return v && typeof v.user === 'string' && v.user && typeof v.guild === 'string' && v.guild && typeof v.passEnc === 'string' && v.passEnc
+      ? (v as WcrCloudRecord)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function wcrCloudPublic(raw: string | null | undefined, includeUser: boolean) {
+  const rec = parseWcrCloud(raw);
+  return {
+    configured: !!rec,
+    user: rec && includeUser ? rec.user : null,
+    guild: rec ? rec.guild : null,
+  };
+}
+
+function encodeBasic(user: string, pass: string): string {
+  const bytes = enc.encode(`${user}:${pass}`);
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return `Basic ${btoa(bin)}`;
+}
+
+async function wcrFetch(env: Env, path: string, user: string, pass: string): Promise<Response | null> {
+  const base = (env.WCR_API ?? WCR_CLOUD_API).replace(/\/+$/, '');
+  try {
+    return await fetch(`${base}${path}`, {
+      method: 'GET',
+      headers: { Authorization: encodeBasic(user, pass), Accept: 'application/json' },
+    });
+  } catch {
+    return null;
+  }
+}
+
+function parseWcrVideo(item: unknown) {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return null;
+  const v = item as Record<string, unknown>;
+  if (typeof v.signedVideoKey !== 'string' || !v.signedVideoKey) return null;
+  if (typeof v.encounterID !== 'number' || !Number.isFinite(v.encounterID)) return null;
+  if (typeof v.start !== 'number' || !Number.isFinite(v.start)) return null;
+  const playerObj = v.player && typeof v.player === 'object' ? (v.player as Record<string, unknown>) : null;
+  return {
+    videoPath: v.signedVideoKey,
+    encounterId: Math.trunc(v.encounterID),
+    difficultyId: typeof v.difficultyID === 'number' && Number.isFinite(v.difficultyID) ? Math.trunc(v.difficultyID) : null,
+    startMs: Math.trunc(v.start),
+    durationS: typeof v.duration === 'number' && Number.isFinite(v.duration) ? v.duration : 0,
+    result: typeof v.result === 'boolean' ? v.result : false,
+    bossPercent: typeof v.bossPercent === 'number' && Number.isFinite(v.bossPercent) ? v.bossPercent : null,
+    player: typeof playerObj?._name === 'string' ? playerObj._name : null,
+    cloud: true,
+  };
+}
+
 // ---------------------------------------------------------------- Warcraft Logs
 
 interface WclGuild {
@@ -203,16 +302,16 @@ interface Access {
 
 const bearer = (req: Request) => req.headers.get('authorization')?.replace(/^Bearer\s+/i, '') ?? null;
 
+/**
+ * Acesso à guilda: exige sessão válida do Warcraft Logs comprovando que a conta tem personagem
+ * nesta guilda (`Recruit`, `Member`, `Officer` ou `GuildMaster`).
+ */
 async function access(req: Request, env: Env, guild: number): Promise<Access | null> {
   const session = await readSession(env.SESSION_SECRET, bearer(req));
-  const rank = session?.g[String(guild)];
-  if (rank && MEMBER.includes(rank)) return { guild, session, member: true, admin: ADMIN.includes(rank) };
-  const key = req.headers.get('x-wipe-guild-key');
-  if (key) {
-    const row = await env.DB.guild(guild);
-    if (row?.salt && same(key, await guildKey(env.SESSION_SECRET, guild, row.salt))) return { guild, session, member: false, admin: false };
-  }
-  return null;
+  if (!session) return null;
+  const rank = session.g[String(guild)];
+  const member = !!rank && MEMBER.includes(rank);
+  return { guild, session, member, admin: member && ADMIN.includes(rank!) };
 }
 
 // ---------------------------------------------------------------- caminhos dos arquivos
@@ -241,12 +340,13 @@ function entryOut(n: NightRow) {
   return { ...entry, id: n.night_id, pinned: false, logExists: false, size: n.size, publishedBy: n.publisher_name, publishedAt: n.published_at };
 }
 
-/** `POST /api/invoke`: os comandos de leitura do modo "Só para ver" da guilda. */
+/** `POST /api/invoke`: os comandos de leitura do modo "Só para ver" da guilda (só membros logados no WCL). */
 async function invoke(req: Request, env: Env): Promise<Response> {
   const guild = Number(req.headers.get('x-wipe-guild'));
   if (!Number.isSafeInteger(guild) || guild <= 0) return fail(400, 'guild');
   const a = await access(req, env, guild);
-  if (!a) return fail(403, 'key');
+  if (!a?.session) return fail(401, 'login');
+  if (!a.member) return fail(403, 'member');
   const b = await body<{ cmd: string; args?: Record<string, unknown> }>(req);
   const args = b?.args ?? {};
   const night = typeof args.id === 'string' ? args.id : typeof args.night === 'string' ? args.night : '';
@@ -261,6 +361,23 @@ async function invoke(req: Request, env: Env): Promise<Response> {
     case 'share_prefs_get': {
       const g = await env.DB.guild(guild);
       return json(g?.prefs ? JSON.parse(g.prefs) : null);
+    }
+    case 'wcr_cloud_get_config': {
+      const g = await env.DB.guild(guild);
+      return json(wcrCloudPublic(g?.wcr_cloud, false));
+    }
+    case 'wcr_cloud_videos': {
+      const g = await env.DB.guild(guild);
+      const rec = parseWcrCloud(g?.wcr_cloud);
+      if (!rec) return json([]);
+      const pass = await decryptWcrPass(env.SESSION_SECRET, guild, rec.passEnc);
+      if (!pass) return json([]);
+      const res = await wcrFetch(env, `/guild/${encodeURIComponent(rec.guild)}/video`, rec.user, pass);
+      if (!res || !res.ok) return fail(502, 'wcr_upstream', res ? { status: res.status } : undefined);
+      const raw = (await res.json().catch(() => [])) as unknown;
+      const videos = (Array.isArray(raw) ? raw : []).map(parseWcrVideo).filter((v): v is NonNullable<typeof v> => v !== null);
+      videos.sort((a, b) => a.startMs - b.startMs);
+      return new Response(JSON.stringify(videos), { status: 200, headers: { 'content-type': 'application/json', 'cache-control': 'private, max-age=60', ...CORS } });
     }
     case 'history_load':
     case 'guild_trend':
@@ -381,6 +498,7 @@ async function guildRoute(req: Request, env: Env, guild: number, rest: string[])
       user: s.u,
       used,
       quota,
+      wcrCloud: wcrCloudPublic(g?.wcr_cloud, a.admin),
       nights: nights.map((n) => ({ ...entryOut(n), publisherId: n.publisher_id })),
     });
   }
@@ -427,6 +545,7 @@ async function guildRoute(req: Request, env: Env, guild: number, rest: string[])
       region: b.guild.region,
       salt: old?.salt ?? newSalt(),
       prefs: b.prefs ? JSON.stringify(b.prefs) : (old?.prefs ?? null),
+      wcr_cloud: old?.wcr_cloud ?? null,
     };
     await env.DB.putGuild(row);
     // a escolha do conflito: sai a versão da outra pessoa (com outro id; com o mesmo, é sobrescrita),
@@ -486,6 +605,58 @@ async function guildRoute(req: Request, env: Env, guild: number, rest: string[])
     const salt = newSalt();
     await env.DB.putGuild({ ...old, salt });
     return json({ key: await guildKey(env.SESSION_SECRET, guild, salt) });
+  }
+
+  if (what === 'wcr-cloud' && req.method === 'PUT') {
+    if (!a.admin) return fail(403, 'admin');
+    const b = await body<{ user?: string; pass?: string; guild?: string; guildInfo?: { name?: string; serverName?: string; region?: string } }>(req);
+    const user = (b?.user ?? '').trim();
+    const wcrGuild = (b?.guild ?? '').trim();
+    const old = await env.DB.guild(guild);
+
+    if (!user) {
+      if (old) await env.DB.putGuild({ ...old, wcr_cloud: null });
+      return json({ ok: true, configured: false, user: null, guild: null, guilds: [] });
+    }
+
+    const oldRec = parseWcrCloud(old?.wcr_cloud);
+    let pass = b?.pass ?? '';
+    if (!pass && oldRec) {
+      pass = (await decryptWcrPass(env.SESSION_SECRET, guild, oldRec.passEnc)) ?? '';
+    }
+    if (!pass) return fail(400, 'wcr_pass_required');
+
+    const res = await wcrFetch(env, '/user/affiliations', user, pass);
+    if (!res) return fail(502, 'wcr_upstream');
+    if (res.status === 401) return fail(400, 'wcr_auth');
+    if (res.status === 403) return fail(403, 'wcr_forbidden');
+    if (!res.ok) return fail(502, 'wcr_upstream', { status: res.status });
+    const raw = (await res.json().catch(() => [])) as unknown;
+    const available = (Array.isArray(raw) ? raw : [])
+      .map((item) => (item && typeof item === 'object' ? (item as Record<string, unknown>).guildName : null))
+      .filter((name): name is string => typeof name === 'string' && name.length > 0);
+
+    const chosen = !wcrGuild && available.length === 1 ? available[0] : wcrGuild;
+    if (!chosen) return json({ ok: false, configured: false, user, guild: null, guilds: available });
+
+    const matched = available.find((g) => g.toLowerCase() === chosen.toLowerCase());
+    if (!matched) return fail(400, 'wcr_guild', { chosen, available });
+
+    const passEnc = await encryptWcrPass(env.SESSION_SECRET, guild, pass);
+    const wcr_cloud = JSON.stringify({ user, guild: matched, passEnc, updatedBy: s.n, updatedAt: Date.now() } satisfies WcrCloudRecord);
+    const row: GuildRow = old
+      ? { ...old, wcr_cloud }
+      : {
+          id: guild,
+          name: b?.guildInfo?.name || `Guild ${guild}`,
+          server: b?.guildInfo?.serverName || '',
+          region: b?.guildInfo?.region || '',
+          salt: newSalt(),
+          prefs: null,
+          wcr_cloud,
+        };
+    await env.DB.putGuild(row);
+    return json({ ok: true, configured: true, user, guild: matched, guilds: available });
   }
 
   return fail(404, 'route');

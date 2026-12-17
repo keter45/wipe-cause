@@ -115,7 +115,7 @@ export function Header(props: Props) {
         {inDesktop && <DiscordAutoButton />}
         {report && !readOnly && <WclButton logFile={report.file} pulls={report.pulls} onWcl={props.onWcl} />}
         {report && !readOnly && hasBackend && <GuildPublishButton report={report} history={props.history ?? []} liveNight={props.live.active && !!props.live.file && sameLog(report.file, props.live.file)} />}
-        {report && canEdit && <VideosButton pulls={report.pulls} onVideos={props.onVideos} />}
+        {report && (canEdit || !!viewerGuild) && <VideosButton pulls={report.pulls} onVideos={props.onVideos} />}
       </div>
     </header>
   );
@@ -429,6 +429,18 @@ function VideosButton({ pulls, onVideos }: { pulls: Pull[]; onVideos: (videos: M
   }, [pulls, status?.wcrDir, status?.wcrDirNeedsPermission, status?.wcrCloud?.configured, status?.wcrCloud?.guild]);
 
   const ok = (scan?.dir && !scan.warning && !scan.needsPermission) || status?.wcrCloud?.configured;
+  if (readOnly) {
+    if (!ok && count === 0) return null;
+    return (
+      <span className="set-chip" title={t.videosOk(count, pulls.length, cloud, scan?.needsPermission ? null : (scan?.dir ?? null))}>
+        <Video size={14} strokeWidth={1.5} aria-hidden />
+        <span className="topbar-label">{t.videos}</span>
+        <span className="count-badge tabular">
+          {count}/{pulls.length}
+        </span>
+      </span>
+    );
+  }
   return (
     <button
       className="btn ghost"

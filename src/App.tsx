@@ -5,13 +5,15 @@ import type { LogReport, Pull } from './types';
 import { analyzeLog, historyDelete, historyDeleteUnpinned, historyList, historyLoad, historySetPinned, discordGetConfig, hasBackend, parseWclCode, pickLogFile, rememberFile, sameLog, sourceName, setBackendLocale, type HistoryEntry, inDesktop, inWeb, rememberDroppedFile, rememberDroppedFolder, WCL_SOURCE, canEdit, readOnly } from './lib/api';
 import { viewerMsg } from './lib/viewer.i18n';
 import { guildMsg } from './lib/guild.i18n';
+import { forgetSession, GuildError, openSession } from './lib/guild';
+import { fullAppUrl, useGuildAutoLink } from './lib/guildAutoLink';
+import { wclLogin, wclLogout } from './lib/wclApi';
 import { viewerGuild } from './lib/backend';
 import { ViewerHome } from './components/viewer/ViewerHome';
 import { BossSummary, NightOverview } from './components/NightSummary';
 import { LogBrowser } from './components/LogBrowser';
 import { UpdateBanner } from './components/UpdateBanner';
 import { GuildLinkBanner } from './components/GuildPublish';
-import { useGuildAutoLink } from './lib/guildAutoLink';
 import { useUpdater, type UpdateState } from './lib/updater';
 import { listen } from './lib/backend';
 import { useLive } from './lib/live';
@@ -209,8 +211,9 @@ export default function App() {
   const [hostLive, setHostLive] = useState<LiveStatus>(LIVE_OFF);
   // escolhas de quem compartilhou que mudaram: troca a chave do conteúdo para ele reler
   const [prefsVersion, setPrefsVersion] = useState(0);
-  // o app de quem compartilhou não responde: a mensagem (a página continua tentando)
-  const [viewerDown, setViewerDown] = useState<string | null>(null);
+  // o app de quem compartilhou não responde (ou link da guilda exige login no WCL)
+  const [viewerDown, setViewerDown] = useState<{ message: string; code: string | null } | null>(null);
+  const [viewerRetry, setViewerRetry] = useState(0);
   const viewerState = useRef({ report, openEntry, page, summary, selected });
   viewerState.current = { report, openEntry, page, summary, selected };
   useEffect(() => {
@@ -218,10 +221,10 @@ export default function App() {
     let alive = true;
     let timer: number | undefined;
     const tick = async () => {
-      let down: string | null = null;
+      let down = null as { message: string; code: string | null } | null;
       const [h, lv] = await Promise.all([
         historyList().catch((e) => {
-          down = String(e);
+          down = { message: String(e), code: e instanceof GuildError ? e.code : null };
           return null;
         }),
         liveStatus().catch(() => LIVE_OFF),
@@ -264,7 +267,9 @@ export default function App() {
           }
         }
       }
-      if (alive) timer = window.setTimeout(tick, lv.active ? 5_000 : 20_000);
+      if (alive && down?.code !== 'login' && down?.code !== 'member') {
+        timer = window.setTimeout(tick, lv.active ? 5_000 : 20_000);
+      }
     };
     void tick();
     return () => {
@@ -272,7 +277,7 @@ export default function App() {
       window.clearTimeout(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [viewerRetry]);
   // App: as escolhas da tela que vão para o link de visualização (src/lib/sharedPrefs.ts), mandadas
   // quando mudam; o servidor do link só guarda em memória e entrega a quem abre o link
   useEffect(() => {
@@ -645,7 +650,14 @@ export default function App() {
             report ? (
               <ViewerHome pulls={pulls} live={hostLive} initialPullId={homePullId} onOpenPull={selectPull} />
             ) : (
-              <ViewerEmpty hasHistory={history.length > 0} down={viewerDown} />
+              <ViewerEmpty
+                hasHistory={history.length > 0}
+                down={viewerDown}
+                onAuthenticated={() => {
+                  setViewerRetry((n) => n + 1);
+                  void setup.reload();
+                }}
+              />
             )
           ) : page === 'settings' && !readOnly ? (
             <SettingsView
@@ -670,7 +682,14 @@ export default function App() {
             )
           ) : browsing ? (
             readOnly ? (
-              <ViewerEmpty hasHistory={history.length > 0} down={viewerDown} />
+              <ViewerEmpty
+                hasHistory={history.length > 0}
+                down={viewerDown}
+                onAuthenticated={() => {
+                  setViewerRetry((n) => n + 1);
+                  void setup.reload();
+                }}
+              />
             ) : hasBackend || demoLogs ? (
               <>
                 {!report && <Intro />}
@@ -771,20 +790,58 @@ function Intro() {
   );
 }
 
-/** Link de visualização sem noite aberta. */
-function ViewerEmpty({ hasHistory, down }: { hasHistory: boolean; down: string | null }) {
+/** Link de visualização sem noite aberta (ou aguardando login no Warcraft Logs para confirmar a guilda). */
+function ViewerEmpty({
+  hasHistory,
+  down,
+  onAuthenticated,
+}: {
+  hasHistory: boolean;
+  down: { message: string; code: string | null } | null;
+  onAuthenticated: () => void;
+}) {
   const t = useMessages(viewerMsg);
   const tg = useMessages(guildMsg);
+  const [busy, setBusy] = useState(false);
+  const [loginError, setLoginError] = useState<string | null>(null);
+
+  const needsAuth = !!viewerGuild && !!down && (down.code === 'login' || down.code === 'wcl' || down.code === 'token' || down.code === 'key');
+  const notMember = !!viewerGuild && down?.code === 'member';
+
+  async function signIn(switchAccount = false) {
+    setBusy(true);
+    setLoginError(null);
+    try {
+      if (switchAccount) {
+        await wclLogout().catch(() => {});
+      }
+      forgetSession();
+      await wclLogin();
+      await openSession();
+      onAuthenticated();
+    } catch (e) {
+      setLoginError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="empty">
       <Crosshair size={40} strokeWidth={1.5} className="empty-mark" aria-hidden />
       <h1>Wipe Cause</h1>
-      <p className="muted small" role="status">{down ?? (hasHistory ? t.pickNight : viewerGuild ? tg.noNights : t.empty)}</p>
-      {/* noites da guilda sem acesso (link trocado): quem é da guilda entra com o WCL no site normal */}
-      {viewerGuild && down && (
-        <a className="btn ghost sm" href={`${import.meta.env.BASE_URL}?settings=guild`}>
-          {tg.loginInstead}
-        </a>
+      <p className="muted small" role="status">{down?.message ?? (hasHistory ? t.pickNight : viewerGuild ? tg.noNights : t.empty)}</p>
+      {notMember && <p className="muted small">{tg.viewerNotMemberHint}</p>}
+      {loginError && <p className="small bad">{loginError}</p>}
+      {(needsAuth || notMember) && (
+        <div className="set-actions">
+          <button className="btn primary sm" disabled={busy} onClick={() => void signIn(notMember)}>
+            {busy ? tg.signingIn : notMember ? tg.switchAccount : tg.loginInstead}
+          </button>
+          <a className="btn ghost sm" href={fullAppUrl()}>
+            {tg.analyzeOwn}
+          </a>
+        </div>
       )}
     </div>
   );

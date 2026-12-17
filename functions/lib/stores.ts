@@ -11,6 +11,8 @@ export interface GuildRow {
   salt: string | null;
   /** escolhas da tela de quem publicou por último (SHARED_KEYS), em JSON */
   prefs: string | null;
+  /** conta da nuvem do Warcraft Recorder da guilda (JSON com senha criptografada em AES-GCM) */
+  wcr_cloud?: string | null;
 }
 
 export interface NightRow {
@@ -68,13 +70,13 @@ export interface KVNamespace {
 
 export function d1(db: D1Database): Db {
   return {
-    guild: (id) => db.prepare('SELECT id, name, server, region, salt, prefs FROM guilds WHERE id = ?').bind(id).first<GuildRow>(),
+    guild: (id) => db.prepare('SELECT id, name, server, region, salt, prefs, wcr_cloud FROM guilds WHERE id = ?').bind(id).first<GuildRow>(),
     putGuild: async (g) => {
       await db
         .prepare(
-          'INSERT INTO guilds (id, name, server, region, salt, prefs) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, server = excluded.server, region = excluded.region, salt = excluded.salt, prefs = excluded.prefs',
+          'INSERT INTO guilds (id, name, server, region, salt, prefs, wcr_cloud) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, server = excluded.server, region = excluded.region, salt = excluded.salt, prefs = excluded.prefs, wcr_cloud = excluded.wcr_cloud',
         )
-        .bind(g.id, g.name, g.server, g.region, g.salt, g.prefs)
+        .bind(g.id, g.name, g.server, g.region, g.salt, g.prefs, g.wcr_cloud ?? null)
         .run();
     },
     nights: async (guild) =>
@@ -133,7 +135,7 @@ export function memoryDb(): Db & { guilds: Map<number, GuildRow>; rows: NightRow
     guilds,
     rows,
     guild: async (id) => guilds.get(id) ?? null,
-    putGuild: async (g) => void guilds.set(g.id, { ...g }),
+    putGuild: async (g) => void guilds.set(g.id, { ...g, wcr_cloud: g.wcr_cloud ?? null }),
     nights: async (guild) => rows.filter((n) => n.guild_id === guild).sort((a, b) => start(b) - start(a) || b.published_at - a.published_at),
     putNight: async (n) => {
       const i = rows.findIndex((r) => r.guild_id === n.guild_id && r.night_id === n.night_id);

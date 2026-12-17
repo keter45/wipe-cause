@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Check, Copy, ExternalLink, RefreshCw, Trash2 } from 'lucide-react';
+import { Check, Cloud, Copy, ExternalLink, RefreshCw, Trash2 } from 'lucide-react';
 import { useMessages } from '../../i18n';
 import { guildMsg } from '../../lib/guild.i18n';
-import { defaultGuild, ensureSession, guildDeleteNight, guildLink, guildNewKey, guildStatus, type GuildInfo, type GuildSession, type GuildStatus } from '../../lib/guild';
+import { defaultGuild, ensureSession, guildDeleteNight, guildLink, guildNewKey, guildSetWcrCloud, guildStatus, type GuildInfo, type GuildSession, type GuildStatus } from '../../lib/guild';
+import { wcrCloudMsg } from './WcrCloudForm.i18n';
 import { copyText } from '../../lib/share';
 import { inDesktop, openExternal } from '../../lib/api';
 import { BossIcon } from '../Names';
@@ -125,6 +126,12 @@ export function GuildForm({ loggedIn, onCount }: { loggedIn: boolean; onCount?: 
 
       {st && guild && (
         <section className="set-sub">
+          <GuildWcrCloudSection guild={guild} status={st} onSaved={() => reload()} />
+        </section>
+      )}
+
+      {st && guild && (
+        <section className="set-sub">
           <GuildBulkPublish guild={guild} published={st.nights} onDone={() => reload()} />
         </section>
       )}
@@ -161,6 +168,116 @@ export function GuildForm({ loggedIn, onCount }: { loggedIn: boolean; onCount?: 
         </section>
       )}
       {error && <p className="small bad">{error}</p>}
+    </div>
+  );
+}
+
+function GuildWcrCloudSection({ guild, status, onSaved }: { guild: GuildInfo; status: GuildStatus; onSaved: () => void }) {
+  const t = useMessages(guildMsg);
+  const tc = useMessages(wcrCloudMsg);
+  const current = status.wcrCloud ?? null;
+  const [user, setUser] = useState(current?.user ?? '');
+  const [pass, setPass] = useState('');
+  const [wcrGuild, setWcrGuild] = useState(current?.guild ?? '');
+  const [guilds, setGuilds] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  useEffect(() => {
+    setUser(current?.user ?? '');
+    setWcrGuild(current?.guild ?? '');
+    setPass('');
+    setGuilds([]);
+    setMsg(null);
+  }, [guild.id, current?.user, current?.guild]);
+
+  async function save(next = { user, pass, wcrGuild }) {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const res = await guildSetWcrCloud(guild.id, next.user, next.pass, next.wcrGuild, {
+        name: guild.name,
+        serverName: guild.serverName,
+        region: guild.region,
+      });
+      if (!next.user.trim()) {
+        setGuilds([]);
+        setMsg({ ok: true, text: tc.disconnected });
+      } else if (!res.configured && res.guilds.length > 1) {
+        setGuilds(res.guilds);
+        setMsg({ ok: true, text: tc.pickGuild });
+        return;
+      } else {
+        setPass('');
+        setGuilds(res.guilds);
+        setMsg({ ok: true, text: tc.connected });
+      }
+      onSaved();
+    } catch (e) {
+      setMsg({ ok: false, text: String(e) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="wcr-cloud">
+      <h4>
+        <Cloud size={14} strokeWidth={1.75} aria-hidden /> {t.wcrTitle}
+      </h4>
+      <p className="small muted">{t.wcrHint}</p>
+      <p className={`small ${current?.configured ? 'ok-text' : 'muted'}`}>
+        {current?.configured && current.guild ? t.wcrConnectedAs(current.guild) : t.wcrNotConnected}
+      </p>
+      {status.admin ? (
+        <>
+          <div className="field-row">
+            <label className="field">
+              {tc.user}
+              <input className="text-input" value={user} spellCheck={false} autoComplete="off" onChange={(e) => setUser(e.target.value)} />
+            </label>
+            <label className="field">
+              {tc.password}
+              <input
+                className="text-input"
+                type="password"
+                value={pass}
+                autoComplete="off"
+                placeholder={current?.configured ? tc.passwordSaved : ''}
+                onChange={(e) => setPass(e.target.value)}
+              />
+            </label>
+            <label className="field">
+              {tc.guild}
+              {guilds.length > 1 ? (
+                <select className="text-input" value={wcrGuild} onChange={(e) => setWcrGuild(e.target.value)}>
+                  <option value="">{tc.choose}</option>
+                  {guilds.map((g) => (
+                    <option key={g} value={g}>
+                      {g}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input className="text-input" value={wcrGuild} spellCheck={false} placeholder={tc.guildHint} onChange={(e) => setWcrGuild(e.target.value)} />
+              )}
+            </label>
+          </div>
+          {msg && <p className={`small ${msg.ok ? 'ok-text' : 'bad'}`}>{msg.text}</p>}
+          <div className="set-actions left">
+            <button className="btn primary sm" onClick={() => void save()} disabled={busy || !user.trim() || (!pass && !current?.configured)}>
+              {busy ? tc.checking : current?.configured ? tc.save : tc.connect}
+            </button>
+            {current?.configured && (
+              <button className="btn ghost sm" onClick={() => void save({ user: '', pass: '', wcrGuild: '' })} disabled={busy}>
+                {tc.disconnect}
+              </button>
+            )}
+          </div>
+        </>
+      ) : (
+        <p className="small muted">{t.wcrAdminOnly}</p>
+      )}
     </div>
   );
 }

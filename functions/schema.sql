@@ -1,12 +1,15 @@
 -- Índice das análises da guilda (docs/designs/guild-share.md). Aplicar com:
 --   npx wrangler d1 execute wipe-cause --remote --file functions/schema.sql
+-- Migração em banco existente:
+--   npx wrangler d1 execute wipe-cause --remote --command "ALTER TABLE guilds ADD COLUMN wcr_cloud TEXT;"
 CREATE TABLE IF NOT EXISTS guilds (
   id INTEGER PRIMARY KEY,
   name TEXT NOT NULL,
   server TEXT NOT NULL DEFAULT '',
   region TEXT NOT NULL DEFAULT '',
   salt TEXT,
-  prefs TEXT
+  prefs TEXT,
+  wcr_cloud TEXT
 );
 
 CREATE TABLE IF NOT EXISTS nights (
