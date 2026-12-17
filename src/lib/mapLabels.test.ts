@@ -17,23 +17,21 @@ describe('rótulos do mapa sem sobreposição', () => {
     expect(overlaps(placed.get('a')!.box, placed.get('b')!.box)).toBe(false);
   });
 
-  it('o mais importante entra primeiro e o que não cabe vira +N no vizinho', () => {
+  it('o mais importante entra primeiro e opcionais que não cabem ficam escondidos', () => {
     const reqs = [0, 1, 2, 3, 4, 5].map((i) => req(`p${i}`, 100 + i, 100, 2));
     reqs.push(req('vip', 103, 100, 0));
-    const { placed, extra, hidden } = placeLabels(reqs, [], 2, 50);
+    const { placed, hidden } = placeLabels(reqs, [], 2);
     expect(placed.get('vip')!.side).toBe('below');
     // quatro lados para sete nomes no mesmo lugar: três ficam de fora
     expect(placed.size).toBe(4);
     expect(hidden.length).toBe(3);
-    expect([...extra.values()].flat().sort()).toEqual([...hidden].sort());
   });
 
-  it('o +N não mistura grupos', () => {
-    const reqs = [0, 1, 2, 3].map((i) => req(`p${i}`, 100 + i, 100, 2, { group: 'p' }));
-    reqs.push(req('add', 104, 100, 3, { group: 'a' }));
-    const { extra, hidden } = placeLabels(reqs, [], 2, 50);
-    expect(hidden).toEqual(['add']);
-    expect(extra.size).toBe(0);
+  it('nomes obrigatórios (players) sempre entram, mesmo num grupo grande no mesmo ponto', () => {
+    const reqs = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => req(`p${i}`, 100 + i, 100, 2, { force: true }));
+    const { placed, hidden } = placeLabels(reqs, [], 2);
+    expect(placed.size).toBe(8);
+    expect(hidden).toEqual([]);
   });
 
   it('não cobre o que está bloqueado, mas ignora o próprio marcador', () => {

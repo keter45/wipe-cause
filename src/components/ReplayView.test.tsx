@@ -52,4 +52,32 @@ describe('replay hazard rendering', () => {
     expect(renderReplay(7000)).toContain('class="replay-blast impact"');
     expect(renderReplay(7000)).not.toContain('class="replay-pool-outline"');
   });
+  it('mostra o nome de cada player mesmo quando muitos estão no mesmo ponto, sem agrupar em +N', () => {
+    const names = ['Varggass', 'Shufflezin', 'Darq', 'Vessinir', 'Happynes', 'Limamaria', 'Kael', 'Mora'];
+    const data = decodeReplay({
+      tracks: {
+        stepMs: 250,
+        units: names.map((name, i) => ({
+          guid: `P${i}`,
+          name,
+          kind: 'player' as const,
+          segs: [{ t0: 0, xy: [0, 0, 0, 0] }],
+        })),
+      },
+    });
+    const markup = renderToStaticMarkup(
+      <ReplayView
+        data={data}
+        replay={{ t: 0, from: 0, to: 250, focus: [], stacks: [], marks: [] }}
+        classes={new Map()}
+        moment="failure"
+        full
+        autoplay={false}
+        initial={{ wide: true }}
+        playback={{ now: 0, setNow: () => {}, playing: false, setPlaying: () => {}, speed: 1, setSpeed: () => {}, nowRef: { current: 0 } }}
+      />,
+    );
+    for (const name of names) expect(markup).toContain(`>${name}<`);
+    expect(markup).not.toContain('replay-name-more');
+  });
 });
