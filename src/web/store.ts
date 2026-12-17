@@ -45,11 +45,17 @@ export const idbKeys = (prefix: string) => tx('readonly', (s) => s.getAllKeys(ID
 /** Apaga tudo que começa com `prefix`. */
 export const idbDelPrefix = (prefix: string) => tx('readwrite', (s) => s.delete(IDBKeyRange.bound(prefix, `${prefix}￿`))).then(() => {});
 
+import { inViewer } from '../lib/backend';
+import { realLocalStorage } from '../lib/viewerStorage';
+
 const LS = 'wipe-cause:web:';
+
+/** No link "Só para ver", o localStorage global é trocado por um em memória: credenciais usam o real. */
+const ls = () => (inViewer ? realLocalStorage : null) ?? (typeof localStorage !== 'undefined' ? localStorage : null);
 
 export function lsGet<T>(key: string): T | null {
   try {
-    const v = localStorage.getItem(LS + key);
+    const v = ls()?.getItem(LS + key);
     return v == null ? null : (JSON.parse(v) as T);
   } catch {
     return null;
@@ -58,8 +64,8 @@ export function lsGet<T>(key: string): T | null {
 
 export function lsSet(key: string, value: unknown) {
   try {
-    if (value == null) localStorage.removeItem(LS + key);
-    else localStorage.setItem(LS + key, JSON.stringify(value));
+    if (value == null) ls()?.removeItem(LS + key);
+    else ls()?.setItem(LS + key, JSON.stringify(value));
   } catch {
     /* sem storage: vale só nesta sessão */
   }
