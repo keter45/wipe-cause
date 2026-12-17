@@ -13,6 +13,10 @@ export const mechLevelMsg = defineMessages(
     undo: 'Desfazer',
     tableTitle: 'O que cada nível faz',
     level: 'Nível',
+    levels: 'Níveis',
+    levelsTitle: 'Como cada mecânica aparece',
+    levelsHelp: 'Vale no app inteiro (veredito, placar, Métricas), não só aqui. Causa do wipe e Grave aparecem na linha do tempo e nos momentos; Leve e Só dados ficam recolhidas; Escondida não aparece.',
+    levelsReset: 'Voltar ao padrão do boss',
   },
   {
     howItShows: 'How it shows',
@@ -26,5 +30,9 @@ export const mechLevelMsg = defineMessages(
     undo: 'Undo',
     tableTitle: 'What each level does',
     level: 'Level',
+    levels: 'Levels',
+    levelsTitle: 'How each mechanic shows',
+    levelsHelp: 'Applies to the whole app (verdict, score, Metrics), not just here. Wipe cause and Severe show on the timeline and in the key moments; Light and Data only stay collapsed; Hidden doesn’t show.',
+    levelsReset: 'Back to the boss defaults',
   },
 );

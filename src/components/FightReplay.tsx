@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleUserRound, Flag, Flame, SlidersHorizontal, Skull, TriangleAlert, X, ZoomOut } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleUserRound, Flag, Flame, Skull, TriangleAlert, X, ZoomOut } from 'lucide-react';
 import type { Pull, ReplayRef } from '../types';
 import { classColor, mmss, num, shortName } from '../lib/format';
 import { decodeReplay } from '../lib/replay';
@@ -7,9 +7,9 @@ import { auraUptimes, aurasAt, bossHpAt, crucialAt, crucialSpells, deadAt, EV, e
 import { canLoadFull, fightOverlays, headBadge, loadFullPull } from '../lib/fullReplay';
 import { nextCast, UPCOMING_MS } from '../lib/replayTimers';
 import { useTimeWindow, ZOOM_MIN_MS } from '../lib/useTimeWindow';
-import { clusterDeaths, fightMoments, isCollapsed, isPrimary, weighLanes, weightOf, WEIGHT_RANK, WEIGHTS, type MechanicWeight, type Moment, type WeightedLane } from '../lib/timelineMoments';
+import { clusterDeaths, fightMoments, isCollapsed, isPrimary, weighLanes, weightOf, type MechanicWeight, type Moment, type WeightedLane } from '../lib/timelineMoments';
 import { baseMechanic, defaultSeverity, displayName, levelPatch, setMechanicView, useMechanicViewVersion, useViewedPull, viewTuning } from '../lib/mechanicView';
-import { levelMsg } from '../lib/mechanicLevels';
+import { LevelsMenu } from './MechanicLevel';
 import { reportError } from '../lib/errors';
 import { useMessages } from '../i18n';
 import * as prefs from '../lib/replayPrefs';
@@ -17,7 +17,6 @@ import { fightMsg } from './FightReplay.i18n';
 import { ReplayView, usePlayback } from './ReplayView';
 import { ClipPullContext } from './ClipButton';
 import { SpellIcon, SpellName } from './SpellIcon';
-import { Popover } from './Popover';
 
 /** Janela do painel do player focado: o que aconteceu com ele até o instante (ms). */
 const FEED_WINDOW_MS = 15_000;
@@ -815,64 +814,14 @@ function FightTimeline({
 /** Nível de cada mecânica, direto da linha do tempo: vale no app inteiro; o padrão vem da regra do boss. */
 function WeightMenu({ pull, lanes, onSet }: { pull: Pull; lanes: WeightedLane[]; onSet: (key: string, w: MechanicWeight | null) => void }) {
   const t = useMessages(fightMsg);
-  const lv = useMessages(levelMsg);
-  const [open, setOpen] = useState(false);
-  const def = (l: WeightedLane): MechanicWeight => (l.key === 'orbs' ? 'major' : defaultSeverity(baseMechanic(pull.encounterId, l.key), pull.difficultyId, l.severity));
-  // pelo padrão do boss (fixo: a linha não pula ao mudar o nível) e, dentro dele, pelo nome
-  const nameOf = (l: WeightedLane) => (l.key === 'orbs' ? t.lanes.orbs : l.name);
-  const list = [...lanes].sort((a, b) => WEIGHT_RANK[def(a)] - WEIGHT_RANK[def(b)] || nameOf(a).localeCompare(nameOf(b)));
-  const changed = lanes.filter((l) => l.weight !== def(l));
-  return (
-    <span className="weight-menu">
-      <Popover
-        open={open}
-        onClose={() => setOpen(false)}
-        label={t.weightsTitle}
-        trigger={
-          <button className={`btn sm ghost ${open ? 'pressed' : ''}`} aria-expanded={open} onClick={() => setOpen(!open)} title={t.weightsTitle}>
-            <SlidersHorizontal size={13} strokeWidth={1.75} aria-hidden />
-            {t.weights}
-            {changed.length > 0 && <span className="num muted">{changed.length}</span>}
-          </button>
-        }
-      >
-        <div className="map-filter-head small">
-          <span className="muted">{t.weightsTitle}</span>
-          {changed.length > 0 && (
-            <button className="link small" onClick={() => changed.forEach((l) => onSet(l.key, null))}>
-              {t.weightsReset}
-            </button>
-          )}
-        </div>
-        <p className="small muted weight-help">{t.weightsHelp}</p>
-        <ul className="plain weight-list">
-          {list.map((l) => {
-            const d = def(l);
-            const name = nameOf(l);
-            return (
-              <li key={l.key} className="weight-row">
-                {l.spellId != null ? <SpellName spellId={l.spellId} name={name} size={16} /> : <span className="spell-name-text">{name}</span>}
-                <span className="segmented sm" role="radiogroup" aria-label={name}>
-                  {WEIGHTS.map((w) => (
-                    <button
-                      key={w}
-                      role="radio"
-                      aria-checked={l.weight === w}
-                      className={`level-${w} ${l.weight === w ? 'active' : ''} ${w === d ? 'default' : ''}`}
-                      title={w === d ? lv.defaultIs(lv.level[d]) : lv.levelHelp[w]}
-                      onClick={() => onSet(l.key, w === d ? null : w)}
-                    >
-                      {lv.level[w]}
-                    </button>
-                  ))}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-      </Popover>
-    </span>
-  );
+  const items = lanes.map((l) => ({
+    key: l.key,
+    name: l.key === 'orbs' ? t.lanes.orbs : l.name,
+    spellId: l.spellId,
+    level: l.weight,
+    defaultLevel: (l.key === 'orbs' ? 'major' : defaultSeverity(baseMechanic(pull.encounterId, l.key), pull.difficultyId, l.severity)) as MechanicWeight,
+  }));
+  return <LevelsMenu items={items} onSet={onSet} />;
 }
 
 /** Momentos principais do pull em chips, com setas para pular de um ao outro; o zoom fica no fim da linha. */
