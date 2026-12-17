@@ -159,6 +159,50 @@ export function aurasAt(v: FightView, guid: string, t: number): ActiveAura[] {
   return out.sort((a, b) => rank(a) - rank(b) || b.from - a.from);
 }
 
+/** Uma aura no player ao longo do pull (a tabela de buffs do Warcraft Logs): quando esteve nele e quanto do tempo. */
+export interface AuraUptime {
+  spellId: number;
+  name: string;
+  /** debuff de inimigo (false = defensivo) */
+  debuff: boolean;
+  /** trechos [de, até] em ms, sem sobreposição, dentro do pull */
+  spans: [number, number][];
+  /** fração do pull com a aura (0 a 1) */
+  uptime: number;
+}
+
+/**
+ * Debuffs da regra do boss e defensivos do player ao longo do pull, um por spell: os debuffs primeiro,
+ * depois os defensivos, cada grupo do que ficou mais tempo para o que ficou menos.
+ */
+export function auraUptimes(v: FightView, guid: string, duration: number): AuraUptime[] {
+  const i = v.index.get(guid);
+  if (i == null || duration <= 0) return [];
+  const bySpell = new Map<number, { debuff: boolean; spans: [number, number][] }>();
+  for (const a of v.aurasBy[i]) {
+    const debuff = a[5] === 1;
+    if (debuff && !v.data.ruleSpells[a[1]]) continue;
+    const from = Math.max(0, a[2]);
+    const to = Math.min(duration, a[3]);
+    if (to <= from) continue;
+    const e = bySpell.get(a[1]) ?? { debuff, spans: [] };
+    e.spans.push([from, to]);
+    bySpell.set(a[1], e);
+  }
+  const out: AuraUptime[] = [];
+  for (const [spellId, e] of bySpell) {
+    const merged: [number, number][] = [];
+    for (const [a, b] of e.spans.sort((x, y) => x[0] - y[0])) {
+      const last = merged[merged.length - 1];
+      if (last && a <= last[1]) last[1] = Math.max(last[1], b);
+      else merged.push([a, b]);
+    }
+    const total = merged.reduce((n, [a, b]) => n + b - a, 0);
+    out.push({ spellId, name: v.data.spells[spellId] ?? String(spellId), debuff: e.debuff, spans: merged, uptime: total / duration });
+  }
+  return out.sort((a, b) => Number(b.debuff) - Number(a.debuff) || b.uptime - a.uptime);
+}
+
 /** Debuff crucial (da regra do boss) no player em `t`, para o ícone no mapa e no quadro do raid. `allow`: só estes spells. */
 export function crucialAt(v: FightView, guid: string, t: number, allow?: (spellId: number) => boolean): ActiveAura | null {
   const i = v.index.get(guid);

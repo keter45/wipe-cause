@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Pull } from '../types';
-import { aurasAt, bossHpAt, crucialAt, deadAt, eventsBetween, EV, fightMarkers, fightView, hpAt, idleAxegrinders, mechanicLanes, meterAt, seriesAt, vacatedAreas, vacatedSince, vanishedAreas } from './fight';
+import { auraUptimes, aurasAt, bossHpAt, crucialAt, deadAt, eventsBetween, EV, fightMarkers, fightView, hpAt, idleAxegrinders, mechanicLanes, meterAt, seriesAt, vacatedAreas, vacatedSince, vanishedAreas } from './fight';
 import type { ReplayData, ReplayUnit } from './replay';
 
 const pull = {
@@ -111,6 +111,38 @@ describe('replay completo', () => {
       ['failure', 4000, 'P1'],
       ['death', 5000, 'P1'],
     ]);
+  });
+});
+
+describe('tempo de cada aura no player', () => {
+  it('debuffs da regra e defensivos, trechos juntos e a fração do pull', () => {
+    const base = {
+      players: ['P1'],
+      sources: [],
+      spells: { 7: 'Venom', 50: 'Ice Block', 60: 'Outro debuff' },
+      ruleSpells: { 7: 'venom' },
+      hp: [[]],
+      auras: [
+        [0, 7, 1000, 3000, 1, 1],
+        [0, 7, 2500, 4000, 1, 1],
+        [0, 50, 5000, 6000, 1, 0],
+        [0, 60, 0, 9000, 1, 1],
+        [0, 7, 9000, 12000, 1, 1],
+      ],
+      events: [],
+      bosses: [],
+      done: [],
+      healed: [],
+      healIn: [],
+    } as unknown as NonNullable<Pull['fight']>;
+    const v = fightView({ players: [], deaths: [], mechanics: [], casts: [], fight: base } as unknown as Pull)!;
+    const rows = auraUptimes(v, 'P1', 10_000);
+    // o debuff fora da regra não entra; o que passa do fim do pull é cortado
+    expect(rows.map((r) => [r.spellId, r.debuff, r.spans, r.uptime])).toEqual([
+      [7, true, [[1000, 4000], [9000, 10000]], 0.4],
+      [50, false, [[5000, 6000]], 0.1],
+    ]);
+    expect(auraUptimes(v, 'X', 10_000)).toEqual([]);
   });
 });
 

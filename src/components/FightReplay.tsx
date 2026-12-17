@@ -3,7 +3,7 @@ import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleUserRound, Fla
 import type { Pull, ReplayRef } from '../types';
 import { classColor, mmss, num, shortName } from '../lib/format';
 import { decodeReplay } from '../lib/replay';
-import { aurasAt, bossHpAt, crucialAt, crucialSpells, deadAt, EV, eventsBetween, fightView, hpAt, mechanicLanes, meterAt, METERS, type FightEventView, type FightMarker, type FightView, type MeterKind } from '../lib/fight';
+import { auraUptimes, aurasAt, bossHpAt, crucialAt, crucialSpells, deadAt, EV, eventsBetween, fightView, hpAt, mechanicLanes, meterAt, METERS, type FightEventView, type FightMarker, type FightView, type MeterKind } from '../lib/fight';
 import { canLoadFull, fightOverlays, headBadge, loadFullPull } from '../lib/fullReplay';
 import { nextCast, UPCOMING_MS } from '../lib/replayTimers';
 import { useTimeWindow, ZOOM_MIN_MS } from '../lib/useTimeWindow';
@@ -14,7 +14,7 @@ import { reportError } from '../lib/errors';
 import { useMessages } from '../i18n';
 import * as prefs from '../lib/replayPrefs';
 import { fightMsg } from './FightReplay.i18n';
-import { MapFilter, ReplayView, usePlayback } from './ReplayView';
+import { ReplayView, usePlayback } from './ReplayView';
 import { ClipPullContext } from './ClipButton';
 import { SpellIcon, SpellName } from './SpellIcon';
 import { Popover } from './Popover';
@@ -201,7 +201,20 @@ function FightReplayInner({ pull, raw, startAt, seekTo }: { pull: Pull; raw: Pul
         zones={zones}
         cc={cc}
         gateways={gateways}
-        legendExtra={heads.length > 0 && <HeadLegend heads={heads} hidden={hidden} onChange={setHeads} />}
+        extraFilters={
+          heads.length > 0
+            ? [
+                {
+                  key: 'heads',
+                  label: t.onHead,
+                  icon: <CircleUserRound size={14} strokeWidth={1.75} aria-hidden />,
+                  items: heads.map((h) => ({ key: String(h.spellId), spellId: h.spellId, name: h.name })),
+                  hidden: new Set([...hidden].map(String)),
+                  onChange: (next: Set<string>) => setHeads(new Set([...next].map(Number))),
+                },
+              ]
+            : []
+        }
         range={win}
         aboveDock={<MomentChips moments={moments} now={pb.now} onSeek={seek} classes={classes} win={win} duration={duration} onWin={setWin} />}
         belowMap={
@@ -211,20 +224,6 @@ function FightReplayInner({ pull, raw, startAt, seekTo }: { pull: Pull; raw: Pul
       </ClipPullContext.Provider>
       <FocusPanel pull={pull} view={view} now={pb.now} selected={selected} classes={classes} onClear={() => setSelected(null)} onSeek={seek} />
     </div>
-  );
-}
-
-/** Debuffs cruciais do pull: quais aparecem na cabeça dos players. */
-function HeadLegend({ heads, hidden, onChange }: { heads: { spellId: number; name: string }[]; hidden: Set<number>; onChange: (hidden: Set<number>) => void }) {
-  const t = useMessages(fightMsg);
-  return (
-    <MapFilter
-      icon={<CircleUserRound size={14} strokeWidth={1.75} aria-hidden />}
-      label={t.onHead}
-      items={heads.map((h) => ({ key: String(h.spellId), spellId: h.spellId, name: h.name }))}
-      hidden={new Set([...hidden].map(String))}
-      onChange={(next) => onChange(new Set([...next].map(Number)))}
-    />
   );
 }
 
@@ -514,6 +513,19 @@ function FightTimeline({
     setHover(x >= 0 && x <= geo.width ? w0 + (x / geo.width) * span : null);
   };
   const names = useMemo(() => new Map(pull.players.map((p) => [p.guid, shortName(p.name)] as const)), [pull]);
+  // casts do boss com duração, por spell: o segmento por baixo das marcas da faixa (como as barras do Warcraft Logs)
+  const castsBySpell = useMemo(() => {
+    const m = new Map<number, { t: number; end: number }[]>();
+    for (const c of pull.casts ?? []) {
+      if (c.end == null || c.end <= c.t) continue;
+      const list = m.get(c.spellId) ?? [];
+      list.push({ t: c.t, end: c.end });
+      m.set(c.spellId, list);
+    }
+    return m;
+  }, [pull]);
+  // player em foco: os debuffs da regra e os defensivos dele no pull inteiro, com o tempo de cada um
+  const focusAuras = useMemo(() => (selected ? auraUptimes(view, selected, duration) : []), [view, selected, duration]);
   const weightByKey = useMemo(() => new Map(lanes.map((l) => [l.key, l.weight] as const)), [lanes]);
   const markerWeight = (m: FightMarker): MechanicWeight => (m.mechanicKey ? (weightByKey.get(m.mechanicKey) ?? weightOf(m.mechanicKey, m.severity ?? 'none', weights)) : 'major');
   // falhas: as graves e gravíssimas de todo mundo; as leves só do player focado; as escondidas nunca
@@ -601,6 +613,23 @@ function FightTimeline({
       </button>
     );
   });
+  const segment = (a: number, b: number, key: string, className: string, title?: string, onClick?: () => void) =>
+    b < w0 || a > w1 ? null : (
+      <span
+        key={key}
+        className={className}
+        style={{ left: pct(Math.max(a, w0)), width: `max(2px, calc(${pct(Math.min(b, w1))} - ${pct(Math.max(a, w0))}))` }}
+        title={title}
+        onClick={
+          onClick &&
+          ((ev) => {
+            ev.stopPropagation();
+            onClick();
+          })
+        }
+        aria-hidden
+      />
+    );
   const deathCount = pull.deaths.filter((d) => !d.ignored).length;
   const rows: [string, React.ReactNode, string, React.ReactNode?][] = [
     [
@@ -612,7 +641,7 @@ function FightTimeline({
       )),
       'phase',
     ],
-    [t.lanes.deaths, deathNodes, 'death', deathCount > 0 ? <span className="num fight-lane-fails">{deathCount}</span> : null],
+    [t.lanes.deaths, deathNodes, 'death', deathCount > 0 ? <span className="num fight-lane-fails wipe">{deathCount}</span> : null],
     // com as faixas por mecânica, as falhas e os frontais aparecem nelas
     ...(byMechanic ? [] : ([[t.lanes.failures, lane('failure').map(markerButton), 'failure'], [t.lanes.casts, lane('cast').map(markerButton), 'cast']] as [string, React.ReactNode, string][])),
   ];
@@ -641,14 +670,15 @@ function FightTimeline({
   const laneRow = (l: WeightedLane) => {
     const name = l.key === 'orbs' ? t.lanes.orbs : l.name;
     return (
-      <div key={l.key} className="fight-lane mech">
-        <span className="small muted fight-lane-label" title={name}>
-          {l.spellId ? <SpellIcon spellId={l.spellId} size={12} hover={false} /> : null}
+      <div key={l.key} className={`fight-lane mech ${l.weight}`}>
+        <span className="small fight-lane-label" title={name}>
+          {l.spellId ? <SpellIcon spellId={l.spellId} size={14} hover={false} /> : null}
           <span className="fight-lane-name">{name}</span>
-          {l.failures > 0 && <span className="num fight-lane-fails">{l.failures}</span>}
+          <span className={`num fight-lane-fails ${l.weight}`}>{l.failures > 0 ? l.failures : ''}</span>
         </span>
         <div className="fight-track" onClick={seekFromTrack} onPointerDown={startPan}>
           {afterEnd}
+          {l.spellId != null && (castsBySpell.get(l.spellId) ?? []).map((c, i) => segment(c.t, c.end, `cast-${i}`, 'fight-cast-seg', t.castSeg(name, mmss(c.t))))}
           {l.series && (
             <svg className={`fight-series ${selected != null ? 'dim' : ''}`} viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden>
               <path d={seriesPath(l.series)} />
@@ -689,7 +719,10 @@ function FightTimeline({
     >
       {/* a régua fica colada embaixo do slider: os dois são o mesmo trilho */}
       <div className="fight-axis">
-        <span />
+        <span className="fight-col-head">
+          <span>{t.colName}</span>
+          <span>{t.colCount}</span>
+        </span>
         <div className="fight-track" aria-hidden onPointerDown={startPan}>
           {axis.map((x) => (
             <span key={x} className="fight-tick" style={{ left: pct(x) }}>
@@ -700,9 +733,9 @@ function FightTimeline({
       </div>
       {rows
         .filter(([, , kind]) => has.has(kind))
-        .map(([label, items, , extra]) => (
-          <div key={label} className="fight-lane">
-            <span className="small muted fight-lane-label">
+        .map(([label, items, kind, extra]) => (
+          <div key={label} className={`fight-lane ${kind}`}>
+            <span className="small fight-lane-label">
               <span className="fight-lane-name">{label}</span>
               {extra}
             </span>
@@ -737,6 +770,32 @@ function FightTimeline({
             </div>
           )}
           {showMinor && minor.map(laneRow)}
+        </div>
+      )}
+      {selected && focusAuras.length > 0 && (
+        <div className="fight-lanes fight-focus-lanes" role="group" aria-label={t.focusLanes(names.get(selected) ?? '')}>
+          <div className="fight-lane fight-focus-lanes-head">
+            <span className="fight-col-head">
+              <span className="fight-lane-name">
+                {t.focusLanesOn} <span style={{ color: classColor(classes.get(selected)) }}>{names.get(selected)}</span>
+              </span>
+              <span>{t.colUptime}</span>
+            </span>
+            <span />
+          </div>
+          {focusAuras.map((a) => (
+            <div key={a.spellId} className={`fight-lane aura ${a.debuff ? 'debuff' : 'defensive'}`}>
+              <span className="small fight-lane-label" title={a.name}>
+                <SpellIcon spellId={a.spellId} size={14} hover={false} />
+                <span className="fight-lane-name">{a.name}</span>
+                <span className="num fight-lane-fails">{Math.round(a.uptime * 100)}%</span>
+              </span>
+              <div className="fight-track" onClick={seekFromTrack} onPointerDown={startPan}>
+                {afterEnd}
+                {a.spans.map(([from, to], i) => segment(from, to, `a-${i}`, 'fight-aura-seg', t.auraSeg(a.name, mmss(from), mmss(to)), () => onSeek(Math.max(0, from - MARKER_LEAD_MS), selected)))}
+              </div>
+            </div>
+          ))}
         </div>
       )}
       {geo && (
@@ -850,7 +909,7 @@ function MomentChips({
       case 'firstFail':
         return (
           <>
-            <TriangleAlert size={13} strokeWidth={1.75} aria-hidden />
+            <TriangleAlert size={13} strokeWidth={1.75} className="fight-moment-icon minor" aria-hidden />
             {t.moment.firstFail}
             {m.label && <SpellName spellId={m.spellId} name={m.label} size={14} />}
           </>
@@ -858,7 +917,7 @@ function MomentChips({
       case 'firstDeath':
         return (
           <>
-            <Skull size={13} strokeWidth={1.75} aria-hidden />
+            <Skull size={13} strokeWidth={1.75} className="fight-moment-icon wipe" aria-hidden />
             {t.moment.firstDeath}
             {m.label && (
               <span className="fight-moment-who" style={{ color: classColor(m.guid ? classes.get(m.guid) : null) }}>
@@ -870,14 +929,14 @@ function MomentChips({
       case 'peak':
         return (
           <>
-            <Flame size={13} strokeWidth={1.75} aria-hidden />
+            <Flame size={13} strokeWidth={1.75} className="fight-moment-icon major" aria-hidden />
             {t.peak(m.count ?? 0)}
           </>
         );
       default:
         return (
           <>
-            <Flag size={13} strokeWidth={1.75} aria-hidden />
+            <Flag size={13} strokeWidth={1.75} className="fight-moment-icon" aria-hidden />
             {t.moment[m.kind]}
           </>
         );
@@ -893,12 +952,12 @@ function MomentChips({
           {moments.map((m, i) => (
             <button
               key={`${m.kind}-${m.t}`}
-              className={`btn sm ghost fight-moment ${i === current ? 'pressed' : ''}`}
+              className={`btn sm ghost fight-moment ${m.kind === 'firstDeath' || m.kind === 'wipeCall' ? 'key' : ''} ${i === current ? 'pressed' : ''}`}
               aria-pressed={i === current}
               onClick={() => go(m)}
               title={m.kind === 'peak' ? t.peakTitle(m.count ?? 0, mmss(m.t), mmss(m.end ?? m.t)) : undefined}
             >
-              <span className="num muted">{m.kind === 'peak' && mmss(m.end ?? m.t) !== mmss(m.t) ? `${mmss(m.t)}–${mmss(m.end ?? m.t)}` : mmss(m.t)}</span>
+              <span className="num muted fight-moment-time">{m.kind === 'peak' && mmss(m.end ?? m.t) !== mmss(m.t) ? `${mmss(m.t)}–${mmss(m.end ?? m.t)}` : mmss(m.t)}</span>
               {label(m)}
             </button>
           ))}

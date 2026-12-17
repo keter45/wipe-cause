@@ -1,5 +1,5 @@
 import { useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, CircleDot, Crosshair, Layers, Maximize2, Minimize2, Pause, Play, Radius, RotateCcw, Tag, MapPin } from 'lucide-react';
+import { ChevronDown, CircleDot, Crosshair, Layers, Maximize2, Minimize2, Pause, Play, Radius, RotateCcw, SlidersHorizontal, Tag, MapPin } from 'lucide-react';
 import type { ReplayRef } from '../types';
 import { classColor, mmss, num, shortName } from '../lib/format';
 import { coneDirection, movedUntil, npcOf, posAt, valueAt, type ReplayBounds, type ReplayData, type ReplayHit, type ReplayUnit } from '../lib/replay';
@@ -62,8 +62,8 @@ interface Props {
   belowMap?: ReactNode;
   /** em cima dos controles, na grade da linha do tempo (replay completo: os momentos principais) */
   aboveDock?: ReactNode;
-  /** logo depois da legenda do chão (replay completo: os debuffs na cabeça) */
-  legendExtra?: ReactNode;
+  /** seções a mais no menu de camadas, logo depois do chão (replay completo: os debuffs na cabeça) */
+  extraFilters?: MapFilterSection[];
   /** replay completo: quem tem esta aura neste instante (centros das áreas em volta de players) */
   holders?: (auraId: number, t: number) => AuraHolder[];
   /** replay completo: vida (%) dos adds que importam (a barra embaixo deles); null para os outros */
@@ -300,55 +300,77 @@ export interface MapFilterItem {
   color?: string;
 }
 
+/** Uma seção do menu de camadas do mapa (mecânicas no chão, debuffs na cabeça, áreas, detalhes). */
+export interface MapFilterSection {
+  key: string;
+  label: string;
+  icon?: ReactNode;
+  items: MapFilterItem[];
+  hidden: Set<string>;
+  onChange: (hidden: Set<string>) => void;
+}
+
 /**
- * Filtro compacto do que aparece no mapa: um botão com quantos estão ligados ("No chão · 8 de 9");
- * clicar abre a lista para ligar e desligar cada um, com atalhos para todos e nenhum.
+ * Menu único do que aparece no mapa, no canto dele: o botão diz quantos itens estão escondidos (só
+ * quando há algum); clicar abre as seções, cada uma com atalhos para todos e nenhum.
  */
-export function MapFilter({ label, icon, items, hidden, onChange }: { label: string; icon?: ReactNode; items: MapFilterItem[]; hidden: Set<string>; onChange: (hidden: Set<string>) => void }) {
+export function MapLayersMenu({ sections }: { sections: MapFilterSection[] }) {
   const t = useMessages(replayMsg);
   const [open, setOpen] = useState(false);
-  const on = items.filter((i) => !hidden.has(i.key)).length;
-  const toggle = (key: string) => {
-    const next = new Set(hidden);
+  const off = sections.reduce((n, s) => n + s.items.filter((i) => s.hidden.has(i.key)).length, 0);
+  const toggle = (s: MapFilterSection, key: string) => {
+    const next = new Set(s.hidden);
     if (!next.delete(key)) next.add(key);
-    onChange(next);
+    s.onChange(next);
   };
   return (
-    <span className="map-filter">
+    <span className="map-layers">
       <Popover
         open={open}
         onClose={() => setOpen(false)}
-        label={label}
+        label={t.mapLayers}
         trigger={
-          <button className={`btn sm ghost map-filter-btn ${open ? 'pressed' : ''}`} aria-expanded={open} onClick={() => setOpen(!open)}>
-            {icon}
-            {label} <span className="muted num">{t.countOf(on, items.length)}</span>
+          <button className={`btn sm map-tool ${open ? 'pressed' : ''}`} aria-expanded={open} onClick={() => setOpen(!open)} title={t.mapLayersTitle}>
+            <Layers size={14} strokeWidth={1.75} aria-hidden />
+            {t.mapLayers}
+            {off > 0 && <span className="map-layers-off num">{t.hiddenCount(off)}</span>}
             <ChevronDown size={14} strokeWidth={1.75} aria-hidden />
           </button>
         }
       >
-        <div className="map-filter-head small">
-          <span className="muted">{label}</span>
-          <button className="link small" onClick={() => onChange(new Set())}>
-            {t.all}
-          </button>
-          <button className="link small" onClick={() => onChange(new Set(items.map((i) => i.key)))}>
-            {t.none}
-          </button>
-        </div>
-        <ul className="plain map-filter-list">
-          {items.map((i) => {
-            const off = hidden.has(i.key);
-            return (
-              <li key={i.key}>
-                <button className={`replay-legend-item replay-legend-toggle ${off ? 'off' : ''}`} aria-pressed={!off} onClick={() => toggle(i.key)} title={off ? t.showOnMap : t.hideOnMap}>
-                  {i.color && <span className="replay-swatch" style={{ background: i.color }} aria-hidden />}
-                  {i.spellId != null ? <SpellName spellId={i.spellId} name={i.name} size={16} /> : <span>{i.name}</span>}
+        {sections.map((s) => {
+          const on = s.items.filter((i) => !s.hidden.has(i.key)).length;
+          return (
+            <section key={s.key} className="map-layers-section" aria-label={s.label}>
+              <div className="map-filter-head small">
+                <span className="map-layers-title">
+                  {s.icon}
+                  {s.label}
+                  <span className="muted num">{t.countOf(on, s.items.length)}</span>
+                </span>
+                <button className="link small" onClick={() => s.onChange(new Set())}>
+                  {t.all}
                 </button>
-              </li>
-            );
-          })}
-        </ul>
+                <button className="link small" onClick={() => s.onChange(new Set(s.items.map((i) => i.key)))}>
+                  {t.none}
+                </button>
+              </div>
+              <ul className="plain map-filter-list">
+                {s.items.map((i) => {
+                  const hidden = s.hidden.has(i.key);
+                  return (
+                    <li key={i.key}>
+                      <button className={`replay-legend-item replay-legend-toggle ${hidden ? 'off' : ''}`} aria-pressed={!hidden} onClick={() => toggle(s, i.key)} title={hidden ? t.showOnMap : t.hideOnMap}>
+                        {i.color && <span className="replay-swatch" style={{ background: i.color }} aria-hidden />}
+                        {i.spellId != null ? <SpellName spellId={i.spellId} name={i.name} size={16} /> : <span>{i.name}</span>}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          );
+        })}
       </Popover>
     </span>
   );
@@ -441,7 +463,7 @@ function WorldMarkerIcon({ marker, x, y, title }: { marker: number; x: number; y
 }
 
 /** Replay das posições em volta de um momento (morte, acerto, falha, encontro). */
-export function ReplayView({ data, replay: r, classes, moment, autoplay = true, hp, dies, hits, playback, onSelect, full = false, isDead, badge, overlay, belowMap, aboveDock, legendExtra, holders, unitHp, auraStacks, vacated, vanished, zones = [], cc = [], gateways = [], range, initial, frame, bounds }: Props) {
+export function ReplayView({ data, replay: r, classes, moment, autoplay = true, hp, dies, hits, playback, onSelect, full = false, isDead, badge, overlay, belowMap, aboveDock, extraFilters = [], holders, unitHp, auraStacks, vacated, vanished, zones = [], cc = [], gateways = [], range, initial, frame, bounds }: Props) {
   const clipCtx = useContext(ClipPullContext);
   const t = useMessages(replayMsg);
   // tempo: o de fora (replay completo) ou o próprio
@@ -844,11 +866,6 @@ export function ReplayView({ data, replay: r, classes, moment, autoplay = true, 
     {/* tempo de luta sempre; no trecho de uma morte/falha, também quanto falta para ela */}
     {!full && <span className="small num muted replay-fight-time" title={t.fightTime}>{mmss(now)}</span>}
     {!belowMap && <span className={`small num replay-clock ${after && !full ? 'bad' : 'muted'}`}>{clock}</span>}
-    {(view.floor || full) && (
-      <button className={`btn sm ghost ${wide ? 'pressed' : ''}`} aria-pressed={wide} onClick={toggleWide} title={wide ? t.zoomFocus : t.zoomArena} aria-label={wide ? t.zoomFocus : t.zoomArena}>
-        {wide ? <Minimize2 size={14} strokeWidth={1.75} aria-hidden /> : <Maximize2 size={14} strokeWidth={1.75} aria-hidden />}
-      </button>
-    )}
     <SpeedMenu speeds={full ? FULL_SPEEDS : SPEEDS} speed={speed} onChange={setSpeed} />
     {focus.length > 0 && (
       <label className="small muted replay-others">
@@ -863,6 +880,103 @@ export function ReplayView({ data, replay: r, classes, moment, autoplay = true, 
       </ul>
     </Hint>
     </span>
+  );
+
+  // o que aparece no mapa: um menu só, no canto dele (chão, cabeça, áreas, detalhes)
+  const hasAreas = data.areas.length > 0 || !!data.orbs || zones.length > 0 || data.soaks.length > 0 || (data.blasts?.length ?? 0) > 0 || !!data.pickups || (data.unitAuras?.length ?? 0) > 0 || (data.pools?.length ?? 0) > 0 || (data.waves?.length ?? 0) > 0;
+  const layerSections: MapFilterSection[] = [
+    ...(groundKinds.length > 0
+      ? [
+          {
+            key: 'ground',
+            label: t.onGround,
+            icon: <CircleDot size={14} strokeWidth={1.75} aria-hidden />,
+            items: groundKinds.map((k) => ({ key: data.groundKinds[k].key, spellId: data.groundKinds[k].spellId, name: data.groundKinds[k].name, color: groundColor(k) })),
+            hidden: hiddenGround,
+            onChange: (next: Set<string>) => {
+              prefs.setHiddenGround(next);
+              setHiddenGround(next);
+            },
+          },
+        ]
+      : []),
+    ...extraFilters,
+    ...(hasAreas
+      ? [
+          {
+            key: 'areas',
+            label: t.areas,
+            icon: <Radius size={14} strokeWidth={1.75} aria-hidden />,
+            items: [
+              ...[...new Map((data.blasts ?? []).map((blast) => [blast.key, blast] as const)).values()].map((blast) => ({ key: 'blast:' + blast.key, spellId: blast.spellId, name: blast.name })),
+              ...data.areas.map((a, ai) => ({ key: a.key, spellId: a.spellId ?? undefined, name: a.name, color: areaColor(ai) })),
+              ...(data.orbs?.kinds ?? []).map((k, i) => ({ key: `orb:${i}`, name: t.orb(tr(k.name)), color: ORB_COLORS[i] ?? ORB_COLORS[1] })),
+              // soaks, um por mecânica
+              ...[...new Map(data.soaks.map((k) => [k.key, k] as const)).values()].map((k) => ({ key: `soak:${k.key}`, spellId: k.spellId, name: k.name })),
+              // poças de tamanho conhecido, fragmentos no chão e escudos dos inimigos, um por mecânica
+              ...[...new Map((data.pools ?? []).map((p) => [p.key, p] as const)).values()].map((p) => ({ key: `pool:${p.key}`, spellId: p.spellId, name: p.name })),
+              ...[...new Map((data.waves ?? []).map((w) => [w.key, w] as const)).values()].map((w) => ({ key: `wave:${w.key}`, spellId: w.spellId, name: w.name })),
+              ...(data.pickups?.kinds ?? []).map((k) => ({ key: `pickup:${k.key}`, spellId: k.spellId, name: k.name })),
+              ...[...new Map((data.unitAuras ?? []).map((a) => [a.key, a] as const)).values()].map((a) => ({ key: `unit:${a.key}`, spellId: a.spellId, name: a.name })),
+              // defensivos de raid em área, um por spell
+              ...[...new Map(zones.map((z) => [z.spellId, z] as const)).values()].map((z) => ({ key: `def:${z.spellId}`, spellId: z.spellId, name: z.name })),
+            ],
+            hidden: hiddenAreas,
+            onChange: (next: Set<string>) => {
+              prefs.setHiddenAreas(next);
+              setHiddenAreas(next);
+            },
+          },
+        ]
+      : []),
+    {
+      key: 'layers',
+      label: t.layers,
+      icon: <SlidersHorizontal size={14} strokeWidth={1.75} aria-hidden />,
+      items: LAYERS.filter((k) => (full || !FULL_ONLY_LAYERS.includes(k)) && (k !== 'marks' || (map?.marks.length ?? 0) > 0)).map((k) => ({ key: k, name: t.layer[k] })),
+      hidden: hiddenLayers,
+      onChange: (next: Set<string>) => {
+        prefs.setHiddenLayers(next);
+        setHiddenLayers(next);
+      },
+    },
+  ];
+  // canto do mapa: camadas, nomes, marcas e enquadramento (os controles de tempo ficam embaixo)
+  const mapTools = (
+    <div className="replay-map-tools" role="toolbar" aria-label={t.mapTools}>
+      <MapLayersMenu sections={layerSections} />
+      {full && (
+        <button
+          className={`btn sm map-tool ${names ? 'pressed' : ''}`}
+          aria-pressed={names}
+          onClick={() => {
+            prefs.setShowNames(!names);
+            setNames(!names);
+          }}
+          title={names ? t.hideNames : t.showNames}
+        >
+          <Tag size={14} strokeWidth={1.75} aria-hidden /> {t.names}
+        </button>
+      )}
+      {data.markers.length > 0 && (
+        <button
+          className={`btn sm map-tool ${markersOn ? 'pressed' : ''}`}
+          aria-pressed={markersOn}
+          onClick={() => {
+            prefs.setShowMarkers(!markersOn);
+            setMarkersOn(!markersOn);
+          }}
+          title={markersOn ? t.hideMarkers : t.showMarkers}
+        >
+          <MapPin size={14} strokeWidth={1.75} aria-hidden /> {t.markers}
+        </button>
+      )}
+      {(view.floor || full) && (
+        <button className={`btn sm map-tool ${wide ? 'pressed' : ''}`} aria-pressed={wide} onClick={toggleWide} title={wide ? t.zoomFocus : t.zoomArena} aria-label={wide ? t.zoomFocus : t.zoomArena}>
+          {wide ? <Minimize2 size={14} strokeWidth={1.75} aria-hidden /> : <Maximize2 size={14} strokeWidth={1.75} aria-hidden />}
+        </button>
+      )}
+    </div>
   );
 
   return (
@@ -1481,7 +1595,7 @@ export function ReplayView({ data, replay: r, classes, moment, autoplay = true, 
             </g>
           );
         })}
-        <g className="replay-scale" transform={`translate(${PAD} ${full ? PAD + 6 : H - PAD})`}>
+        <g className="replay-scale" transform={`translate(${full ? (W - scaleBarPx) / 2 : PAD} ${H - PAD})`}>
           <line x1={0} y1={0} x2={scaleBarPx} y2={0} />
           <line x1={0} y1={-4} x2={0} y2={4} />
           <line x1={scaleBarPx} y1={-4} x2={scaleBarPx} y2={4} />
@@ -1496,11 +1610,17 @@ export function ReplayView({ data, replay: r, classes, moment, autoplay = true, 
           </text>
         )}
       </svg>
+      {mapTools}
       {overlay}
       </div>
       {/* controles colados no mapa e, embaixo, a linha do tempo na mesma grade: o trilho dela tem a largura do slider */}
       <div className={belowMap ? 'replay-dock' : undefined}>
-      {aboveDock}
+      {belowMap && (
+        <div className="replay-topbar">
+          {aboveDock}
+          {rightControls}
+        </div>
+      )}
       <div className="replay-controls">
         <span className="replay-left">
         <button className="btn sm" onClick={() => (now >= r.to ? restart() : setPlaying(!playing))} aria-label={playing ? t.pause : t.play} title={playing ? t.pause : t.play}>
@@ -1528,7 +1648,12 @@ export function ReplayView({ data, replay: r, classes, moment, autoplay = true, 
             <Crosshair size={14} strokeWidth={1.75} aria-hidden />
           </button>
         )}
-        {belowMap && <span className="small num muted replay-clock">{clock}</span>}
+        {belowMap && (
+          <span className="num replay-clock replay-clock-big">
+            <strong>{mmss(now)}</strong>
+            <span className="muted"> / {mmss(r.to)}</span>
+          </span>
+        )}
         </span>
         <input
           type="range"
@@ -1549,85 +1674,6 @@ export function ReplayView({ data, replay: r, classes, moment, autoplay = true, 
       {belowMap}
       </div>
       <div className="replay-panels">
-        {(groundKinds.length > 0 || legendExtra || full) && (
-          <div className="replay-filters">
-            {groundKinds.length > 0 && (
-              <MapFilter
-                icon={<CircleDot size={14} strokeWidth={1.75} aria-hidden />}
-                label={t.onGround}
-                items={groundKinds.map((k) => ({ key: data.groundKinds[k].key, spellId: data.groundKinds[k].spellId, name: data.groundKinds[k].name, color: groundColor(k) }))}
-                hidden={hiddenGround}
-                onChange={(next) => {
-                  prefs.setHiddenGround(next);
-                  setHiddenGround(next);
-                }}
-              />
-            )}
-            {legendExtra}
-            {(data.areas.length > 0 || data.orbs || zones.length > 0 || data.soaks.length > 0 || (data.blasts?.length ?? 0) > 0 || data.pickups || (data.unitAuras?.length ?? 0) > 0 || (data.pools?.length ?? 0) > 0 || (data.waves?.length ?? 0) > 0) && (
-              <MapFilter
-                icon={<Radius size={14} strokeWidth={1.75} aria-hidden />}
-                label={t.areas}
-                items={[
-                  ...[...new Map((data.blasts ?? []).map((blast) => [blast.key, blast] as const)).values()].map((blast) => ({ key: 'blast:' + blast.key, spellId: blast.spellId, name: blast.name })),
-                  ...data.areas.map((a, ai) => ({ key: a.key, spellId: a.spellId ?? undefined, name: a.name, color: areaColor(ai) })),
-                  ...(data.orbs?.kinds ?? []).map((k, i) => ({ key: `orb:${i}`, name: t.orb(tr(k.name)), color: ORB_COLORS[i] ?? ORB_COLORS[1] })),
-                  // soaks, um por mecânica
-                  ...[...new Map(data.soaks.map((k) => [k.key, k] as const)).values()].map((k) => ({ key: `soak:${k.key}`, spellId: k.spellId, name: k.name })),
-                  // poças de tamanho conhecido, fragmentos no chão e escudos dos inimigos, um por mecânica
-                  ...[...new Map((data.pools ?? []).map((p) => [p.key, p] as const)).values()].map((p) => ({ key: `pool:${p.key}`, spellId: p.spellId, name: p.name })),
-                  ...[...new Map((data.waves ?? []).map((w) => [w.key, w] as const)).values()].map((w) => ({ key: `wave:${w.key}`, spellId: w.spellId, name: w.name })),
-                  ...(data.pickups?.kinds ?? []).map((k) => ({ key: `pickup:${k.key}`, spellId: k.spellId, name: k.name })),
-                  ...[...new Map((data.unitAuras ?? []).map((a) => [a.key, a] as const)).values()].map((a) => ({ key: `unit:${a.key}`, spellId: a.spellId, name: a.name })),
-                  // defensivos de raid em área, um por spell
-                  ...[...new Map(zones.map((z) => [z.spellId, z] as const)).values()].map((z) => ({ key: `def:${z.spellId}`, spellId: z.spellId, name: z.name })),
-                ]}
-                hidden={hiddenAreas}
-                onChange={(next) => {
-                  prefs.setHiddenAreas(next);
-                  setHiddenAreas(next);
-                }}
-              />
-            )}
-            <MapFilter
-              icon={<Layers size={14} strokeWidth={1.75} aria-hidden />}
-              label={t.layers}
-              items={LAYERS.filter((k) => (full || !FULL_ONLY_LAYERS.includes(k)) && (k !== 'marks' || (map?.marks.length ?? 0) > 0)).map((k) => ({ key: k, name: t.layer[k] }))}
-              hidden={hiddenLayers}
-              onChange={(next) => {
-                prefs.setHiddenLayers(next);
-                setHiddenLayers(next);
-              }}
-            />
-            {full && (
-              <button
-                className={`btn sm ghost ${names ? 'pressed' : ''}`}
-                aria-pressed={names}
-                onClick={() => {
-                  prefs.setShowNames(!names);
-                  setNames(!names);
-                }}
-                title={names ? t.hideNames : t.showNames}
-              >
-                <Tag size={14} strokeWidth={1.75} aria-hidden /> {t.names}
-              </button>
-            )}
-            {data.markers.length > 0 && (
-              <button
-                className={`btn sm ghost ${markersOn ? 'pressed' : ''}`}
-                aria-pressed={markersOn}
-                onClick={() => {
-                  prefs.setShowMarkers(!markersOn);
-                  setMarkersOn(!markersOn);
-                }}
-                title={markersOn ? t.hideMarkers : t.showMarkers}
-              >
-                <MapPin size={14} strokeWidth={1.75} aria-hidden /> {t.markers}
-              </button>
-            )}
-            {belowMap && rightControls}
-          </div>
-        )}
         {casters.length > 0 && !full && (
           <div className="replay-casts">
             <span className="muted small">{t.castsTitle}</span>
