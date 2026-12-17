@@ -2,15 +2,31 @@ import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Check, Plus } from 'lucide-react';
 import type { MechanicSeverity, Pull } from '../types';
 import { num, damageSource } from '../lib/format';
-import { rulesGet } from '../lib/rules';
+import { rulesGet, type BossRules, type RuleMechanic } from '../lib/rules';
+import { displayName, levelOf, levelPatch, loadMechanicViews, setMechanicView, useMechanicViewVersion } from '../lib/mechanicView';
+import type { MechanicLevel } from '../lib/mechanicLevels';
+import { mechanicSpellId } from '../lib/spells';
+import { reportError } from '../lib/errors';
 import { SpellName } from './SpellIcon';
 import { CreateRule } from './CreateRule';
 import { readOnly } from '../lib/api';
-import { useMessages } from '../i18n';
+import { useMessages, type Loc } from '../i18n';
 import { enemySpellsMsg } from './EnemySpellsTable.i18n';
 import { suggestedSpells } from '../lib/rulesGuide';
 import { rulesGuideMsg } from './RulesGuide.i18n';
 import { GuideSteps, SuggestionReason } from './RulesGuide';
+import { defaultLevel, LevelsMenu, type LevelMenuItem } from './MechanicLevel';
+
+/** Spell que representa a regra (o ícone), quando ela não apareceu no pull. */
+function ruleSpell(m: RuleMechanic): number | null {
+  const d = (m.detect ?? {}) as Record<string, unknown>;
+  for (const k of ['damage_ids', 'aura_id', 'hit_aura_id', 'cast_id', 'fail_ids', 'fail_aura_ids', 'soak_aura_id', 'enrage_aura_id']) {
+    const v = d[k];
+    if (typeof v === 'number') return v;
+    if (Array.isArray(v) && typeof v[0] === 'number') return v[0];
+  }
+  return null;
+}
 
 /** IDs que alguma regra do boss (do app ou do usuário) já usa. */
 function coveredIds(mechs: { detect?: Record<string, unknown> }[]): Set<number> {
@@ -42,6 +58,8 @@ export function EnemySpellsTable({
 }) {
   const t = useMessages(enemySpellsMsg);
   const g = useMessages(rulesGuideMsg);
+  const mv = useMechanicViewVersion();
+  const [rules, setRules] = useState<BossRules | null>(null);
   const [covered, setCovered] = useState<Set<number>>(new Set());
   const [creating, setCreating] = useState<number | null>(null);
   const [created, setCreated] = useState(0);
@@ -56,26 +74,58 @@ export function EnemySpellsTable({
 
   useEffect(() => {
     let alive = true;
-    rulesGet(pull)
-      .then((r) => alive && setCovered(coveredIds([...r.mechanics, ...(r.tuning?.custom ?? [])])))
+    Promise.all([rulesGet(pull), loadMechanicViews()])
+      .then(([r]) => {
+        if (!alive) return;
+        setRules(r);
+        setCovered(coveredIds([...r.mechanics, ...(r.tuning?.custom ?? [])]));
+      })
       .catch(() => {});
     return () => {
       alive = false;
     };
-  }, [pull]);
+  }, [pull, created]);
+
+  const levelItems = useMemo<LevelMenuItem[]>(() => {
+    if (!rules || readOnly || hideIntro) return [];
+    const list = [...rules.mechanics, ...(rules.tuning?.custom ?? [])];
+    return list.map((m) => {
+      const sev = (m.severity ?? 'minor') as MechanicSeverity;
+      return {
+        key: m.key,
+        name: displayName(pull.encounterId, m.key, m.name, m.callout as Loc | undefined).name,
+        spellId: mechanicSpellId(pull, m.key) ?? ruleSpell(m),
+        level: levelOf(pull.encounterId, m.key, pull.difficultyId, sev),
+        defaultLevel: defaultLevel(pull.encounterId, m.key, pull.difficultyId, sev),
+      };
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rules, pull, hideIntro, mv]);
+
+  const setLevel = (key: string, level: MechanicLevel | null) => {
+    setMechanicView(pull.encounterId, key, level == null ? { severity: undefined, hidden: undefined } : levelPatch(level), pull.encounterName).catch((e) => reportError(e));
+  };
 
   if (spells.length === 0) return <p className="muted pad">{t.none}</p>;
   return (
     <>
       {guide ? (
         <div className="guide-live">
-          <GuideSteps current={step} />
+          <div className="spells-head">
+            <GuideSteps current={step} />
+            {levelItems.length > 0 && <LevelsMenu items={levelItems} onSet={setLevel} openDown />}
+          </div>
           <p className={step === 3 ? 'ok-text small' : 'small'} role="status">
             {g.now[step - 1]} {step === 3 && <span className="muted">{g.another}</span>}
           </p>
         </div>
       ) : (
-        !hideIntro && <p className="muted small">{t.intro()}</p>
+        !hideIntro && (
+          <div className="spells-head">
+            <p className="muted small">{t.intro()}</p>
+            {levelItems.length > 0 && <LevelsMenu items={levelItems} onSet={setLevel} openDown />}
+          </div>
+        )
       )}
       <div className="table-scroll">
       <table className="spells">

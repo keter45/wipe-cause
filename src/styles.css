@@ -10419,16 +10419,33 @@ button.vh-stat:hover {
   padding: 0 6px;
   font-size: 11px;
 }
-/* peso de cada habilidade: um balão para cima com a lista */
+/* peso de cada habilidade: um balão para cima com a lista (ou para baixo em Habilidades do boss) */
 .weight-menu .popover {
   top: auto;
   right: auto;
   bottom: calc(100% + 6px);
   left: 0;
   width: 460px;
+  max-width: calc(100vw - 32px);
   max-height: 380px;
   padding: 8px;
   overflow-y: auto;
+}
+.weight-menu.down .popover {
+  top: calc(100% + 6px);
+  right: 0;
+  bottom: auto;
+  left: auto;
+}
+.spells-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.spells-head > p {
+  margin: 0;
 }
 .weight-help {
   margin: 0 4px 8px;

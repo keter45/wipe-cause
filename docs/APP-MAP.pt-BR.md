@@ -178,7 +178,7 @@ Fontes: [NightSummary](../src/components/NightSummary.tsx), [SummaryPanels](../s
 
 O bloco **O que mais pesou** usa o veredito para destacar a causa e as mortes decisivas; outros avisos ficam recolhidos. Cada achado com habilidade tem **▶ Replay m:ss** (com replay completo): abre a aba Replay 3 s antes da primeira falha de quem foi culpado, senão da primeira falha registrada, senão da primeira morte decisiva por aquela habilidade (`findingMoment`). Com vídeo do Warcraft Recorder no pull, o achado também tem **Vídeo**, que abre o player no mesmo momento (5 s antes, como os outros ▶ de vídeo). Em Solo, o diagnóstico da raid é reduzido a uma linha e pode ser expandido, deixando a leitura individual em destaque.
 
-As abas são preservadas em memória por foco: Guilda começa em Mortes; Solo, em Você. Trocar de pull mantém a última aba daquele modo. `PullView` fecha vídeo e recolhe avisos ao mudar o pull. No modo visitante (`readOnly`), o topo exibe **← Voltar ao resumo (Try #N)** (lembrando o try visto no `ViewerHome`), aceita uma aba inicial pedida pelos atalhos contextuais (`initialTab`) e recolhe abas técnicas secundárias (`Interrupts`, `Habilidades do boss` e `CDs de cura` — mantida visível no perfil `Healer`; no foco Solo, também `Jogadores`) no menu **Mais ▾**.
+As abas são preservadas em memória por foco: Guilda começa em Mortes; Solo, em Você. Trocar de pull mantém a última aba daquele modo. `PullView` fecha vídeo e recolhe avisos ao mudar o pull. As abas técnicas secundárias (`Interrupts`, `CDs de cura` — mantida visível no perfil `Healer` do modo visitante — e `Habilidades do boss`; no foco Solo, também `Players`) ficam recolhidas no menu **Mais ▾** tanto para quem analisa log quanto no modo visitante. No modo visitante (`readOnly`), o topo também exibe **← Voltar ao resumo (Try #N)** (lembrando o try visto no `ViewerHome`) e aceita uma aba inicial pedida pelos atalhos contextuais (`initialTab`).
 
 | Aba | Componente principal | Dados e ações |
 | --- | --- | --- |
@@ -189,7 +189,7 @@ As abas são preservadas em memória por foco: Guilda começa em Mortes; Solo, e
 | Jogadores | `PlayersTable` | Nota, produção, dano tomado, mortes, defensivos, consumíveis e dados complementares |
 | Desempenho / Comparação detalhada | `PerformanceView` | Rotação e comparação com tops, própria raid ou simulação, conforme papel |
 | Replay | `FightReplay` | Luta completa, mapa, quadros da raid, medidores, fases e eventos |
-| Habilidades do boss | `EnemySpellsTable` | Casts, hits, dano, IDs e criação de regra |
+| Habilidades do boss | `EnemySpellsTable` | Casts, hits, dano, IDs, menu **Níveis** (`LevelsMenu`) e criação de regra |
 | Perguntar à IA | `AskView` | Dossiê, sugestões e conversa contextual |
 | Você, no foco Solo | `SoloPullView` | Sobrevivência, perdas, rotação/cura, cooldowns e próximos ajustes |
 

@@ -2,8 +2,8 @@
 // a tabela "O que cada nível faz" e o menu rápido "⋯" dos cartões e achados.
 
 import { useEffect, useState } from 'react';
-import { BarChart3, Check, CircleAlert, EyeOff, Minus, MoreHorizontal, Skull, TriangleAlert, type LucideIcon } from 'lucide-react';
-import { LEVEL_PLACES, LEVEL_TABLE, LEVELS, levelMsg, type MechanicLevel } from '../lib/mechanicLevels';
+import { BarChart3, Check, CircleAlert, EyeOff, Minus, MoreHorizontal, Skull, SlidersHorizontal, TriangleAlert, type LucideIcon } from 'lucide-react';
+import { LEVEL_PLACES, LEVEL_RANK, LEVEL_TABLE, LEVELS, levelMsg, type MechanicLevel } from '../lib/mechanicLevels';
 import { baseMechanic, defaultName, defaultSeverity, levelOf, levelPatch, setMechanicView, useMechanicViewVersion, viewTuning, type MechanicViewTuning } from '../lib/mechanicView';
 import { readOnly } from '../lib/api';
 import { reportError } from '../lib/errors';
@@ -11,6 +11,7 @@ import type { MechanicSeverity } from '../types';
 import { useMessages, type Loc } from '../i18n';
 import { mechLevelMsg } from './MechanicLevel.i18n';
 import { Popover } from './Popover';
+import { SpellName } from './SpellIcon';
 
 const ICONS: Record<MechanicLevel, LucideIcon> = { wipe: Skull, major: TriangleAlert, minor: CircleAlert, none: BarChart3, hidden: EyeOff };
 
@@ -210,6 +211,82 @@ export function MechanicQuickMenu({
             </button>
           )}
         </div>
+      </Popover>
+    </span>
+  );
+}
+
+export interface LevelMenuItem {
+  key: string;
+  name: string;
+  spellId?: number | null;
+  level: MechanicLevel;
+  defaultLevel: MechanicLevel;
+}
+
+/**
+ * Menu "Níveis": lista as mecânicas do boss com os cinco níveis lado a lado (vale no app inteiro).
+ * Usado na linha do tempo do replay (abre para cima) e na aba Habilidades do boss (`openDown`).
+ */
+export function LevelsMenu({
+  items,
+  onSet,
+  openDown = false,
+}: {
+  items: LevelMenuItem[];
+  onSet: (key: string, level: MechanicLevel | null) => void;
+  openDown?: boolean;
+}) {
+  const t = useMessages(mechLevelMsg);
+  const lv = useMessages(levelMsg);
+  const [open, setOpen] = useState(false);
+  // pelo padrão do boss (fixo: a linha não pula ao mudar o nível) e, dentro dele, pelo nome
+  const list = [...items].sort((a, b) => LEVEL_RANK[a.defaultLevel] - LEVEL_RANK[b.defaultLevel] || a.name.localeCompare(b.name));
+  const changed = items.filter((l) => l.level !== l.defaultLevel);
+  return (
+    <span className={`weight-menu${openDown ? ' down' : ''}`}>
+      <Popover
+        open={open}
+        onClose={() => setOpen(false)}
+        label={t.levelsTitle}
+        trigger={
+          <button className={`btn sm ${openDown ? '' : 'ghost'} ${open ? 'pressed' : ''}`} aria-expanded={open} onClick={() => setOpen(!open)} title={t.levelsTitle}>
+            <SlidersHorizontal size={13} strokeWidth={1.75} aria-hidden />
+            {t.levels}
+            {changed.length > 0 && <span className="num muted">{changed.length}</span>}
+          </button>
+        }
+      >
+        <div className="map-filter-head small">
+          <span className="muted">{t.levelsTitle}</span>
+          {changed.length > 0 && (
+            <button className="link small" onClick={() => changed.forEach((l) => onSet(l.key, null))}>
+              {t.levelsReset}
+            </button>
+          )}
+        </div>
+        <p className="small muted weight-help">{t.levelsHelp}</p>
+        <ul className="plain weight-list">
+          {list.map((l) => (
+            <li key={l.key} className="weight-row">
+              {l.spellId != null ? <SpellName spellId={l.spellId} name={l.name} size={16} /> : <span className="spell-name-text">{l.name}</span>}
+              <span className="segmented sm" role="radiogroup" aria-label={l.name}>
+                {LEVELS.map((w) => (
+                  <button
+                    key={w}
+                    role="radio"
+                    aria-checked={l.level === w}
+                    className={`level-${w} ${l.level === w ? 'active' : ''} ${w === l.defaultLevel ? 'default' : ''}`}
+                    title={w === l.defaultLevel ? lv.defaultIs(lv.level[l.defaultLevel]) : lv.levelHelp[w]}
+                    onClick={() => onSet(l.key, w === l.defaultLevel ? null : w)}
+                  >
+                    {lv.level[w]}
+                  </button>
+                ))}
+              </span>
+            </li>
+          ))}
+        </ul>
       </Popover>
     </span>
   );

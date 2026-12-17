@@ -50,6 +50,14 @@ import { wipeCallText } from '../lib/wipeCall';
 export type PullTab = 'me' | 'mechanics' | 'deaths' | 'interrupts' | 'healcds' | 'players' | 'perf' | 'spells' | 'replay' | 'ask';
 type Tab = PullTab;
 
+/** Abas técnicas secundárias que ficam recolhidas em "Mais ▾" (no modo visitante com perfil Healer, CDs de cura fica visível). */
+export function secondaryTabKeys(opts: { solo: boolean; readOnly: boolean; viewerPreset: string }): Set<PullTab> {
+  if (opts.solo) return new Set<PullTab>(['interrupts', 'players', 'spells']);
+  const s = new Set<PullTab>(['interrupts', 'spells']);
+  if (!opts.readOnly || opts.viewerPreset !== 'healer') s.add('healcds');
+  return s;
+}
+
 /** Aba aberta por último em cada modo: continua nela ao trocar de pull ou voltar das Configurações. */
 const lastTab: Record<AppMode, Tab> = { guild: 'deaths', solo: 'me' };
 
@@ -218,14 +226,11 @@ function PullViewInner({ pull, wclCode, povs, nightPulls, onRulesChanged, live =
     { label: t.groups.fight, tabs: [{ key: 'replay', label: t.tabs.replay }, { key: 'spells', label: t.tabs.spells }] },
       ];
 
-  // no modo visitante ("Só para ver"), abas técnicas secundárias ficam recolhidas em "Mais ▾"
-  const secondaryKeys = useMemo((): Set<Tab> => {
-    if (!readOnly) return new Set();
-    if (solo) return new Set<Tab>(['interrupts', 'players', 'spells']);
-    const s = new Set<Tab>(['interrupts', 'spells']);
-    if (viewerPrefs.preset !== 'healer') s.add('healcds');
-    return s;
-  }, [solo, viewerPrefs.preset]);
+  // abas técnicas secundárias ficam recolhidas em "Mais ▾" (no modo visitante com perfil Healer, CDs de cura fica visível)
+  const secondaryKeys = useMemo(
+    () => secondaryTabKeys({ solo, readOnly, viewerPreset: viewerPrefs.preset }),
+    [solo, viewerPrefs.preset],
+  );
   const primaryGroups = useMemo(
     () => tabGroups.map((g) => ({ ...g, tabs: g.tabs.filter((x) => !secondaryKeys.has(x.key)) })).filter((g) => g.tabs.length > 0),
     [tabGroups, secondaryKeys],
