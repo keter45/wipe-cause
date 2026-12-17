@@ -17,6 +17,7 @@ import { StartupSwitch } from './StartupForm';
 import { Hint } from '../ui/Hint';
 import { startupMsg } from '../misc.i18n';
 import { WcrCloudForm } from './WcrCloudForm';
+import { WebWcrFolderForm } from './WebWcrFolderForm';
 import { ShareForm } from './ShareForm';
 import { GuildForm } from './GuildForm';
 import { defaultGuild, ensureSession, guildStatus } from '../../lib/guild';
@@ -260,16 +261,25 @@ export function SettingsView({ focus, report, appVersion, updateState, onCheckUp
             status?.discord?.webhook ? t.on : t.off,
             hasBackend ? <DiscordForm current={status?.discord ?? null} onSaved={reload} /> : <OnlyInApp />,
           )}
-          {!inWeb && card(
+          {card(
             'videos',
             Video,
             t.videos.title,
             t.videos.desc,
-            status?.wcrDir || status?.wcrCloud?.configured ? 'ok' : 'off',
-            [status?.wcrDir ? t.videos.folderFound : null, status?.wcrCloud?.configured ? t.videos.cloud(status.wcrCloud.guild ?? '') : null].filter(Boolean).join(' · ') || t.videos.noFolder,
+            status?.wcrCloud?.configured || (status?.wcrDir && !status.wcrDirNeedsPermission) ? 'ok' : status?.wcrDirNeedsPermission ? 'todo' : 'off',
+            [
+              status?.wcrDir ? (status.wcrDirNeedsPermission ? t.videos.needsPermission : t.videos.folderFound) : null,
+              status?.wcrCloud?.configured ? t.videos.cloud(status.wcrCloud.guild ?? '') : null,
+            ]
+              .filter(Boolean)
+              .join(' · ') || t.videos.noFolder,
             <>
-              <FolderForm api={VIDEOS_API} pickTitle={t.videos.pickTitle} placeholder="D:\WarcraftRecorder" detectedLabel={t.videos.detectedLabel} onSaved={reload} />
-              {inDesktop && <WcrCloudForm current={status?.wcrCloud ?? null} onSaved={reload} />}
+              {inWeb ? (
+                <WebWcrFolderForm onSaved={reload} />
+              ) : (
+                <FolderForm api={VIDEOS_API} pickTitle={t.videos.pickTitle} placeholder="D:\WarcraftRecorder" detectedLabel={t.videos.detectedLabel} onSaved={reload} />
+              )}
+              {(inDesktop || inWeb) && <WcrCloudForm current={status?.wcrCloud ?? null} onSaved={reload} />}
             </>,
           )}
           {card(

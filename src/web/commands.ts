@@ -1,6 +1,6 @@
 // Os comandos do backend do app (`invoke` do Tauri), implementados no navegador. Mesmos nomes,
 // argumentos e respostas: a UI não muda. A pasta de logs e o ao vivo usam a pasta escolhida no
-// Chrome/Edge (folder.ts, live.ts); o que depende do PC (bandeja, Warcraft Recorder, SimC) responde
+// Chrome/Edge (folder.ts, live.ts); o que depende do PC (bandeja, SimC) responde
 // vazio ou avisa que é só do app.
 
 import type { LogReport, Pull } from '../types';
@@ -17,6 +17,7 @@ import { liveStart, liveStatus, liveStop } from './live';
 import { historyDelete, historyDeleteUnpinned, historyList, historyLoad, historySetPinned, historyTrends, saveAnalysis, type Summary } from './history';
 import { aiChat, aiGetConfig, aiListModels, aiSetConfig, discordGetConfig, discordPost, discordPostFiles, discordSetConfig } from './integrations';
 import { analyzeReports, replayFight, wclGetConfig, wclLogin, wclLogout, wclQuery, wclSetConfig } from './wcl';
+import { wcrCloudGetConfig, wcrCloudSetConfig, wcrCloudVideos, wcrGetDir, wcrGrantDir, wcrNeedsPermission, wcrPickDir, wcrSetDir, wcrVideos } from './wcr';
 import { idbDel, idbGet, idbKeys, idbSet } from './store';
 
 const m = () => messagesOf(webMsg);
@@ -161,13 +162,16 @@ const commands: Record<string, (a: Args) => unknown> = {
   // só no app: dependem de programas do PC
   startup_get: () => false,
   startup_set: appOnly,
-  wcr_videos: () => ({ dir: null, source: 'none', videos: [], warning: null }),
-  wcr_get_dir: () => null,
-  wcr_set_dir: appOnly,
+  wcr_videos: () => wcrVideos(),
+  wcr_get_dir: () => wcrGetDir(),
+  wcr_set_dir: (a) => wcrSetDir(a.dir ?? null),
   wcr_detect_dir: () => null,
-  wcr_cloud_get_config: () => ({ configured: false, user: null, guild: null }),
-  wcr_cloud_set_config: appOnly,
-  wcr_cloud_videos: () => [],
+  wcr_pick_dir: () => wcrPickDir(),
+  wcr_grant_dir: () => wcrGrantDir(),
+  wcr_needs_permission: () => wcrNeedsPermission(),
+  wcr_cloud_get_config: () => wcrCloudGetConfig(),
+  wcr_cloud_set_config: (a) => wcrCloudSetConfig(a.user ?? '', a.pass ?? '', a.guild ?? ''),
+  wcr_cloud_videos: () => wcrCloudVideos(),
   simc_status: () => ({ available: false, installed: null, latest: null, update: false, error: null }),
   simc_install: appOnly,
   simc_run: appOnly,

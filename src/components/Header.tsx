@@ -5,7 +5,7 @@ import { inWeb, viewerGuild } from '../lib/backend';
 import { fullAppUrl, type ActiveGuildLink } from '../lib/guildAutoLink';
 import { guildMsg } from '../lib/guild.i18n';
 import type { LogReport, Pull } from '../types';
-import { discordSetConfig, hasBackend, migrateWcrDir, openExternal, sameLog, savedWclAuto, savedWclLink, saveWclAuto, saveWclLink, sourceName, wcrCloudVideos, wcrVideos, type HistoryEntry, type LiveStatus, type WcrScan, type WcrVideo, inDesktop, readOnly } from '../lib/api';
+import { canEdit, discordSetConfig, hasBackend, migrateWcrDir, openExternal, sameLog, savedWclAuto, savedWclLink, saveWclAuto, saveWclLink, sourceName, wcrCloudVideos, wcrVideos, type HistoryEntry, type LiveStatus, type WcrScan, type WcrVideo, inDesktop, readOnly } from '../lib/api';
 import { viewerMsg } from '../lib/viewer.i18n';
 import { reportCode } from '../lib/wcl';
 import { findNightReport } from '../lib/guildNights';
@@ -115,7 +115,7 @@ export function Header(props: Props) {
         {inDesktop && <DiscordAutoButton />}
         {report && !readOnly && <WclButton logFile={report.file} pulls={report.pulls} onWcl={props.onWcl} />}
         {report && !readOnly && hasBackend && <GuildPublishButton report={report} history={props.history ?? []} liveNight={props.live.active && !!props.live.file && sameLog(report.file, props.live.file)} />}
-        {report && inDesktop && <VideosButton pulls={report.pulls} onVideos={props.onVideos} />}
+        {report && canEdit && <VideosButton pulls={report.pulls} onVideos={props.onVideos} />}
       </div>
     </header>
   );
@@ -426,9 +426,9 @@ function VideosButton({ pulls, onVideos }: { pulls: Pull[]; onVideos: (videos: M
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pulls, status?.wcrDir, status?.wcrCloud?.guild]);
+  }, [pulls, status?.wcrDir, status?.wcrDirNeedsPermission, status?.wcrCloud?.configured, status?.wcrCloud?.guild]);
 
-  const ok = (scan?.dir && !scan.warning) || status?.wcrCloud?.configured;
+  const ok = (scan?.dir && !scan.warning && !scan.needsPermission) || status?.wcrCloud?.configured;
   return (
     <button
       className="btn ghost"
@@ -437,8 +437,10 @@ function VideosButton({ pulls, onVideos }: { pulls: Pull[]; onVideos: (videos: M
       title={
         scan?.warning ??
         (ok
-          ? t.videosOk(count, pulls.length, cloud, scan?.dir ?? null)
-          : t.videosSetup)
+          ? t.videosOk(count, pulls.length, cloud, scan?.needsPermission ? null : (scan?.dir ?? null))
+          : scan?.needsPermission
+            ? t.videosAllow(scan.dir ?? '')
+            : t.videosSetup)
       }
     >
       {scan?.warning ? <CircleAlert {...ICON} className="warn" /> : <Video {...ICON} />}
@@ -448,7 +450,7 @@ function VideosButton({ pulls, onVideos }: { pulls: Pull[]; onVideos: (videos: M
           {count}/{pulls.length}
         </span>
       ) : (
-        <span className="small muted">{scan?.warning ? t.check : t.configure}</span>
+        <span className="small muted">{scan?.warning ? t.check : scan?.needsPermission ? t.allow : t.configure}</span>
       )}
     </button>
   );

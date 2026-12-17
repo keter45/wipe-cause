@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Cloud } from 'lucide-react';
-import { wcrCloudSetConfig, type WcrCloudConfig } from '../../lib/api';
+import { inWeb, wcrCloudSetConfig, type WcrCloudConfig } from '../../lib/api';
 import { useMessages } from '../../i18n';
 import { wcrCloudMsg } from './WcrCloudForm.i18n';
 
@@ -46,7 +46,7 @@ export function WcrCloudForm({ current, onSaved }: { current: WcrCloudConfig | n
       <h4>
         <Cloud size={14} strokeWidth={1.75} aria-hidden /> {t.title}
       </h4>
-      <p className="muted small">{t.text}</p>
+      <p className="muted small">{inWeb ? t.textWeb : t.text}</p>
       <div className="field-row">
         <label className="field">
           {t.user}

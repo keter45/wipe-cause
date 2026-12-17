@@ -49,6 +49,18 @@ export const webMsg = defineMessages(
     aiOffline: (e: string) => `Sem conexão com o provedor (ou ele não aceita chamadas do navegador): ${e}`,
     aiOfflineOllama: (origin: string) => `Sem conexão com o Ollama. Confira se ele está aberto e se OLLAMA_ORIGINS inclui ${origin} (no Windows: setx OLLAMA_ORIGINS ${origin}, depois feche e abra o Ollama).`,
     aiEmpty: (j: string) => `Resposta vazia do provedor: ${j}`,
+    // Warcraft Recorder
+    wcrFolderMissing: 'A pasta não existe mais ou não está acessível.',
+    wcrNoVideos: 'Nenhum vídeo do Warcraft Recorder (.mp4 + .json) nesta pasta.',
+    wcrPermissionDenied: 'Permissão recusada pelo navegador. Clique em Permitir acesso para ler os vídeos.',
+    wcrCloudAuth: 'A nuvem do Warcraft Recorder recusou a conta: confira o usuário e a senha (os mesmos do Recorder).',
+    wcrCloudForbidden: 'Sua conta não tem acesso aos vídeos desta guilda na nuvem do Warcraft Recorder.',
+    wcrCloudStatus: (code: number) => `A nuvem do Warcraft Recorder respondeu ${code}.`,
+    wcrCloudOffline: (e: string) => `Sem conexão com a nuvem do Warcraft Recorder: ${e}`,
+    wcrCloudProxyMissing: 'A nuvem do Warcraft Recorder no site precisa do proxy configurado (VITE_WCR_CLOUD_API), porque a API do Warcraft Recorder bloqueia chamadas diretas do navegador.',
+    wcrCloudPassRequired: 'Digite a senha da nuvem do Warcraft Recorder.',
+    wcrCloudGuildNotFound: (chosen: string, available: string[]) =>
+      `A conta não está na guilda "${chosen}" da nuvem. Guildas da conta: ${available.length ? available.join(', ') : 'nenhuma'}.`,
   },
   {
     appOnly: 'This only works in the installed app.',
@@ -94,5 +106,16 @@ export const webMsg = defineMessages(
     aiOffline: (e: string) => `No connection to the provider (or it doesn't accept calls from the browser): ${e}`,
     aiOfflineOllama: (origin: string) => `No connection to Ollama. Check that it's running and that OLLAMA_ORIGINS includes ${origin} (on Windows: setx OLLAMA_ORIGINS ${origin}, then quit and reopen Ollama).`,
     aiEmpty: (j: string) => `Empty answer from the provider: ${j}`,
+    wcrFolderMissing: "The folder no longer exists or isn't accessible.",
+    wcrNoVideos: 'No Warcraft Recorder video (.mp4 + .json) in this folder.',
+    wcrPermissionDenied: 'Permission was denied by the browser. Click Allow access to read the videos.',
+    wcrCloudAuth: 'The Warcraft Recorder cloud rejected the account: check the user and password (the same as in the Recorder).',
+    wcrCloudForbidden: "Your account has no access to this guild's videos in the Warcraft Recorder cloud.",
+    wcrCloudStatus: (code: number) => `The Warcraft Recorder cloud replied ${code}.`,
+    wcrCloudOffline: (e: string) => `No connection to the Warcraft Recorder cloud: ${e}`,
+    wcrCloudProxyMissing: 'The Warcraft Recorder cloud on the web needs the proxy configured (VITE_WCR_CLOUD_API), because the Warcraft Recorder API blocks direct browser requests.',
+    wcrCloudPassRequired: 'Type the Warcraft Recorder cloud password.',
+    wcrCloudGuildNotFound: (chosen: string, available: string[]) =>
+      `The account isn't in the "${chosen}" guild in the cloud. Account guilds: ${available.length ? available.join(', ') : 'none'}.`,
   },
 );

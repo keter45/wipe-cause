@@ -157,11 +157,52 @@ function webSiteAssets(enabled: boolean): Plugin {
   };
 }
 
+/**
+ * Só em dev no navegador (`npm run dev:web`): repassa as duas consultas JSON da nuvem do
+ * Warcraft Recorder em /__wcr_cloud/api/... para api.warcraftrecorder.com (contorna o CORS
+ * da API durante o desenvolvimento local).
+ */
+function devWcrCloud(): Plugin {
+  return {
+    name: 'dev-wcr-cloud',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use('/__wcr_cloud', async (req, res) => {
+        const pathname = new URL(req.url ?? '/', 'http://x').pathname;
+        if (req.method !== 'GET') {
+          res.statusCode = 405;
+          return res.end('Method not allowed');
+        }
+        if (pathname !== '/api/user/affiliations' && !/^\/api\/guild\/[^/]+\/video$/.test(pathname)) {
+          res.statusCode = 404;
+          return res.end('Not found');
+        }
+        const auth = req.headers.authorization;
+        if (!auth?.startsWith('Basic ')) {
+          res.statusCode = 401;
+          return res.end('Not Authorized');
+        }
+        try {
+          const upstream = await fetch(`https://api.warcraftrecorder.com${pathname}`, {
+            headers: { Authorization: auth, Accept: 'application/json' },
+          });
+          res.statusCode = upstream.status;
+          res.setHeader('Content-Type', upstream.headers.get('content-type') ?? 'application/json');
+          res.end(Buffer.from(await upstream.arrayBuffer()));
+        } catch (err) {
+          res.statusCode = 502;
+          res.end(String(err));
+        }
+      });
+    },
+  };
+}
+
 // Porta fixa: o Tauri aponta o devUrl para ela (src-tauri/tauri.conf.json).
 // `--mode web` (npm run dev:web / build:web) é o site: .env.web liga o VITE_TARGET, o build sai
 // em dist-web com o caminho do GitHub Pages, e o núcleo em WASM vem de src/web/pkg (npm run wasm).
 export default defineConfig(({ mode, command, isPreview }) => ({
-  plugins: [react(), devVideos(), devSimc(), webSiteAssets(mode === 'web')],
+  plugins: [react(), devVideos(), devSimc(), devWcrCloud(), webSiteAssets(mode === 'web')],
   clearScreen: false,
   // versão mostrada no site (no app vem do Tauri)
   define: { __APP_VERSION__: JSON.stringify(JSON.parse(fs.readFileSync('package.json', 'utf8')).version) },
