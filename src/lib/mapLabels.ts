@@ -1,7 +1,7 @@
 /**
- * Rótulos do mapa do replay sem um em cima do outro: cada nome tenta embaixo, em cima, à direita e à
- * esquerda de quem ele nomeia, na ordem de importância; o que não cabe some e vira "+N" no rótulo
- * mais perto que coube (como a colisão de rótulos dos mapas, com prioridade por item).
+ * Rótulos do mapa do replay: cada nome tenta embaixo, em cima, à direita e à esquerda de quem ele
+ * nomeia, na ordem de importância; os obrigatórios (bosses e players) entram no lado que cobre menos
+ * coisa quando não há lugar livre, e os opcionais (adds) ficam de fora se não couberem.
  */
 
 /** Caixa na tela do mapa (unidades do viewBox). */
@@ -24,10 +24,8 @@ export interface LabelReq {
   h: number;
   /** menor = mais importante (entra primeiro) */
   prio: number;
-  /** entra mesmo cobrindo outro (o nome do boss: sem ele, dois bosses são iguais) */
+  /** entra mesmo cobrindo outro (bosses e players) */
   force?: boolean;
-  /** o "+N" só junta nomes do mesmo grupo (players com players, adds com adds) */
-  group?: string;
 }
 
 export type LabelSide = 'below' | 'above' | 'right' | 'left';
@@ -44,8 +42,6 @@ export interface PlacedLabel {
 
 export interface LabelLayout {
   placed: Map<string, PlacedLabel>;
-  /** os nomes escondidos que cada rótulo que coube representa (o "+N") */
-  extra: Map<string, string[]>;
   hidden: string[];
 }
 
@@ -86,9 +82,8 @@ export const overlaps = (a: LabelBox, b: LabelBox) => a.x0 < b.x1 && b.x0 < a.x1
 /**
  * Posiciona os rótulos. `blocked` é o que nenhum nome pode cobrir (marcadores dos outros, etiquetas das
  * mecânicas, a área de quem o replay acompanha); o próprio marcador de cada um não conta.
- * `groupDist`: até onde um nome escondido conta no "+N" de um vizinho.
  */
-export function placeLabels(reqs: LabelReq[], blocked: (LabelBox & { owner?: string })[] = [], gap = 2, groupDist = Infinity): LabelLayout {
+export function placeLabels(reqs: LabelReq[], blocked: (LabelBox & { owner?: string })[] = [], gap = 2): LabelLayout {
   const order = reqs.map((q, i) => ({ q, i })).sort((a, b) => a.q.prio - b.q.prio || a.i - b.i);
   const taken: LabelBox[] = [];
   const placed = new Map<string, PlacedLabel>();
@@ -116,20 +111,7 @@ export function placeLabels(reqs: LabelReq[], blocked: (LabelBox & { owner?: str
       taken.push(pick.box);
     } else hidden.push(q.key);
   }
-  const extra = new Map<string, string[]>();
-  const at = new Map(reqs.map((q) => [q.key, q]));
-  for (const k of hidden) {
-    const h = at.get(k)!;
-    let best: { key: string; d: number } | null = null;
-    for (const p of placed.keys()) {
-      const o = at.get(p)!;
-      if (o.group !== h.group) continue;
-      const d = Math.hypot(o.x - h.x, o.y - h.y);
-      if (d <= groupDist && (!best || d < best.d)) best = { key: p, d };
-    }
-    if (best) extra.set(best.key, [...(extra.get(best.key) ?? []), k]);
-  }
-  return { placed, extra, hidden };
+  return { placed, hidden };
 }
 
 /**

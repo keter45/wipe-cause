@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
-import { findActiveGuildLink, isBareWebEntry, orderedGuilds } from './guildAutoLink';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { findActiveGuildLink, isLinkDismissed, markLinkDismissed, orderedGuilds, shouldCheckGuildLink } from './guildAutoLink';
 import { GuildError, type GuildInfo, type GuildSession, type GuildStatus } from './guild';
 
 const guild = (id: number, name: string): GuildInfo => ({
@@ -47,17 +47,26 @@ const statusOf = (id: number, name: string, key: string | null, publishedAts: nu
 });
 
 describe('guildAutoLink', () => {
-  it('detecta entrada básica do site corretamente', () => {
-    expect(isBareWebEntry('')).toBe(true);
-    expect(isBareWebEntry('?utm_source=discord')).toBe(true);
-    expect(isBareWebEntry('', true)).toBe(false);
-    expect(isBareWebEntry('?g=123')).toBe(false);
-    expect(isBareWebEntry('?v=abc')).toBe(false);
-    expect(isBareWebEntry('?report=XYZ&fight=1')).toBe(false);
-    expect(isBareWebEntry('?settings=guild')).toBe(false);
-    expect(isBareWebEntry('?stay=1')).toBe(false);
-    expect(isBareWebEntry('?viewer=1')).toBe(false);
-    expect(isBareWebEntry('?demoTrends=1')).toBe(false);
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('guarda o fechamento da notificação na sessão e para novas verificações', () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal('sessionStorage', {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => store.set(k, v),
+      removeItem: (k: string) => store.delete(k),
+    });
+    expect(isLinkDismissed()).toBe(false);
+    expect(shouldCheckGuildLink({ readOnly: false, hasBackend: true, setupReady: true, loggedIn: true, dismissed: false })).toBe(true);
+
+    markLinkDismissed();
+    expect(isLinkDismissed()).toBe(true);
+    expect(shouldCheckGuildLink({ readOnly: false, hasBackend: true, setupReady: true, loggedIn: true, dismissed: true })).toBe(false);
+    expect(shouldCheckGuildLink({ readOnly: true, hasBackend: true, setupReady: true, loggedIn: true, dismissed: false })).toBe(false);
+    expect(shouldCheckGuildLink({ readOnly: false, hasBackend: true, setupReady: false, loggedIn: true, dismissed: false })).toBe(false);
+    expect(shouldCheckGuildLink({ readOnly: false, hasBackend: true, setupReady: true, loggedIn: false, dismissed: false })).toBe(false);
   });
 
   it('limita e ordena guildas sem duplicatas', () => {

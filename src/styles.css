@@ -8347,7 +8347,7 @@ button.kpi:hover {
   font-weight: 600;
 }
 .fight .fight-timeline {
-  margin-top: 2px;
+  margin-top: 4px;
 }
 .fight .fight-track {
   height: 18px;
@@ -8434,12 +8434,6 @@ button.kpi:hover {
 .replay-map .replay-dmg {
   font-size: calc(12px * var(--tk, 1));
   stroke-width: calc(3px * var(--tk, 1));
-}
-/* "+N": os nomes que não couberam (passar o mouse mostra quem) */
-.replay-name-more {
-  fill: var(--muted);
-  font-weight: 600;
-  pointer-events: auto;
 }
 /* nome do grupo de adds: de apoio, abaixo dos players */
 .replay-add-label {
@@ -10318,11 +10312,7 @@ button.vh-stat:hover {
   background: var(--kill);
 }
 
-/* linha do tempo do replay completo: a régua colada embaixo do slider (um trilho só) */
-.replay-dock .fight-axis {
-  margin-top: -9px;
-  pointer-events: none;
-}
+/* linha do tempo do replay completo: marcas da régua abaixo do slider, alinhadas com Nome/Qtd. */
 .replay-dock .fight-tick {
   top: 3px;
 }

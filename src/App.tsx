@@ -95,8 +95,6 @@ export default function App() {
   const guildAuto = useGuildAutoLink({
     setupReady: setup.status != null,
     loggedIn: !!setup.status?.wcl?.user,
-    hasReport: report != null,
-    onSettings: page === 'settings',
   });
   const openSettings = (section?: SettingsSection) => {
     setPage('settings');
