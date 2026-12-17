@@ -255,7 +255,7 @@ meça a distância de cada atingido até o centro (o meio do soak) e escolha o r
 - **Vida de add**: `units` com `replay: true` guarda a vida (barra embaixo dele no mapa).
 - **Quem é quem**: com vários tipos de add, cada um ganha `color` e `icon` em `units` (o ícone de uma
   habilidade dele num anel da cor; a cor pela origem: fonte de fogo laranja, de sombra roxa). Os bosses
-  ficam no losango vermelho.
+  ficam com o ícone da luta num anel vermelho (o losango vermelho só sem `encounterId`).
 
 ### Utilidades dos players (CC, portal do warlock)
 
