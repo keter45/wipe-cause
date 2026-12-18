@@ -23,6 +23,7 @@ import { postPullImage, useNightRecap } from './lib/discordLive';
 import { LiveToast } from './components/LiveToast';
 import { TrendsView } from './components/TrendsView';
 import { TierView } from './components/TierView';
+import { DonateView } from './components/DonateView';
 import { NIGHT } from './components/PullList';
 import { bossKey } from './lib/night';
 import { savedDeathCutoff, saveDeathCutoff } from './lib/cutoff';
@@ -50,7 +51,7 @@ const NO_PULLS: Pull[] = [];
 
 /** O que ocupa a área principal: a análise aberta, a lista de logs, a evolução ou as configurações. */
 /** `home`: início do link de visualização (o try da vez e o resumo do boss). */
-type Page = 'home' | 'analysis' | 'browse' | 'trends' | 'tier' | 'settings';
+type Page = 'home' | 'analysis' | 'browse' | 'trends' | 'tier' | 'settings' | 'donate';
 
 /** Link de visualização com `#tier` (a mensagem do Resumo do tier no Discord): abre direto no Tier. */
 const viewerStartsOnTier = () => typeof window !== 'undefined' && window.location.hash === '#tier';
@@ -157,7 +158,7 @@ export default function App() {
   function onLiveReport(r: LogReport, fresh: Pull[]) {
     const sameFile = report != null && sameLog(report.file, r.file);
     const lastId = report?.pulls[report.pulls.length - 1]?.id;
-    const following = page !== 'settings' && (!sameFile || summary === NIGHT || page === 'browse' || selected === lastId);
+    const following = page !== 'settings' && page !== 'donate' && (!sameFile || summary === NIGHT || page === 'browse' || selected === lastId);
     if (sameFile) setReport(withUnifiedGuids(r));
     else showReport(r);
     setStatus({ kind: 'idle' });
@@ -240,7 +241,7 @@ export default function App() {
         const v = viewerState.current;
         const open = v.report;
         const lastId = open?.pulls[open.pulls.length - 1]?.id;
-        const following = v.page !== 'trends' && v.page !== 'tier' && (v.summary === NIGHT || v.selected === lastId || !open);
+        const following = v.page !== 'trends' && v.page !== 'tier' && v.page !== 'donate' && (v.summary === NIGHT || v.selected === lastId || !open);
         const newest = [...h].sort((a, b) => b.savedAt - a.savedAt)[0];
         const current = open ? h.find((x) => sameLog(x.logPath, open.file)) : undefined;
         if (newest && (!open || (following && newest !== current && newest.savedAt > (shownSavedAt.current ?? 0)))) {
@@ -611,6 +612,7 @@ export default function App() {
             onTier={solo ? undefined : () => setPage('tier')}
             onHome={readOnly ? () => setPage('home') : undefined}
             onSettings={() => openSettings()}
+            onDonate={() => setPage('donate')}
             appVersion={updater.version}
             updateState={updateState}
             onCheckUpdates={() => updater.checkNow(true)}
@@ -639,6 +641,7 @@ export default function App() {
             onTier={solo ? undefined : () => setPage('tier')}
             onHome={readOnly ? () => setPage('home') : undefined}
             onSettings={() => openSettings()}
+            onDonate={() => setPage('donate')}
             onOpenEntry={openEntry}
             onExpand={toggleSidebar}
           />
@@ -670,6 +673,8 @@ export default function App() {
                 setPage('browse');
               }}
             />
+          ) : page === 'donate' ? (
+            <DonateView />
           ) : page === 'tier' && !solo ? (
             <TierView guild={wclGuild ?? demoTierGuild} history={history} onAnalyzeAll={canEdit ? analyzeAll : null} busy={status.kind === 'loading'} />
           ) : page === 'trends' ? (

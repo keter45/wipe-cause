@@ -1,0 +1,36 @@
+import { defineMessages } from '../i18n';
+
+export const donateMsg = defineMessages(
+  {
+    title: 'Apoie o Wipe Cause',
+    lead: 'O app é grátis e feito por uma pessoa só. A doação paga o tempo de manter os bosses, as specs e as correções em dia.',
+    coffeeKicker: 'Internacional · cartão',
+    coffeeTitle: 'Buy me a coffee',
+    coffeeText: 'Um café, uma vez ou todo mês.',
+    coffeeAction: 'Abrir o Buy me a coffee',
+    pixKicker: 'Brasil · Pix',
+    pixTitle: 'Escaneie ou copie',
+    pixText: 'Qualquer valor ajuda.',
+    pixQrAlt: 'QR code do Pix para Vinicius de Andrade',
+    pixCopy: 'Copiar código Pix',
+    pixCopied: 'Código copiado',
+    pixCopyFailed: 'Não deu para copiar',
+    note: 'Doar é opcional. Nada no app fica preso a doação.',
+  },
+  {
+    title: 'Support Wipe Cause',
+    lead: 'The app is free and made by one person. Donations pay for the time to keep bosses, specs and fixes up to date.',
+    coffeeKicker: 'International · card',
+    coffeeTitle: 'Buy me a coffee',
+    coffeeText: 'One coffee, once or every month.',
+    coffeeAction: 'Open Buy me a coffee',
+    pixKicker: 'Brazil · Pix',
+    pixTitle: 'Scan or copy',
+    pixText: 'Any amount helps.',
+    pixQrAlt: 'Pix QR code for Vinicius de Andrade',
+    pixCopy: 'Copy Pix code',
+    pixCopied: 'Code copied',
+    pixCopyFailed: "Couldn't copy",
+    note: 'Donating is optional. Nothing in the app is locked behind a donation.',
+  },
+);
