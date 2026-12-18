@@ -33,7 +33,8 @@
   <a href="#see-it-in-action">See it in action</a> ·
   <a href="#get-started">Get started</a> ·
   <a href="docs/USAGE.md">User guide</a> ·
-  <a href="docs/CONTRIBUTING.md">Contribute</a>
+  <a href="docs/CONTRIBUTING.md">Contribute</a> ·
+  <a href="#support-the-project">Support ♥</a>
 </p>
 
 ![Current replay of The Coiled Altar with the arena, ghosts, damage meter, raid frames and timeline](docs/screenshots/en/replay-overview.webp)
@@ -127,3 +128,35 @@ Your combat log is analyzed on your PC. Optional integrations connect to their o
 Need setup details or want to contribute? Read the **[user guide](docs/USAGE.md)** or **[development guide](docs/CONTRIBUTING.md)**.
 
 The arena maps in the replay come from [RaidPlan.io](https://raidplan.io).
+
+## Support the project
+
+Wipe Cause is free and made by one person. If it helps your raid, you can help keep bosses, specs and fixes up to date. Donating is optional: nothing in the app is locked behind it.
+
+<table>
+  <tr>
+    <th>International</th>
+    <th>Brazil · Pix</th>
+  </tr>
+  <tr>
+    <td align="center">
+      <a href="https://buymeacoffee.com/vine120b"><img src="https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black" alt="Buy me a coffee" height="40"></a><br>
+      <sub>buymeacoffee.com/vine120b</sub>
+    </td>
+    <td align="center">
+      <img src="src/assets/pix-qr.svg" width="180" alt="Pix QR code for Vinicius de Andrade"><br>
+      <sub>Scan with your bank app</sub>
+    </td>
+  </tr>
+</table>
+
+<details>
+<summary>Pix copy-and-paste code</summary>
+
+```
+00020126390014BR.GOV.BCB.PIX0117vine120@gmail.com5204000053039865802BR5919Vinicius de Andrade6009SAO PAULO62140510FN8Jaz8wdZ6304FD4B
+```
+
+</details>
+
+In the app, the heart at the bottom of the sidebar opens the same page.

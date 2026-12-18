@@ -44,6 +44,7 @@ export const sidebarMsg = defineMessages(
     version: 'versão',
     expand: 'Mostrar barra lateral',
     settingsMissing: 'Configurações (falta configurar a pasta de logs)',
+    donate: 'Apoiar o Wipe Cause',
   },
   {
     aria: 'Analyses',
@@ -85,5 +86,6 @@ export const sidebarMsg = defineMessages(
     version: 'version',
     expand: 'Show sidebar',
     settingsMissing: 'Settings (the logs folder is not set up)',
+    donate: 'Support Wipe Cause',
   },
 );

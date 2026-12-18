@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, ChevronLeft, FileX, PanelLeftOpen, Pin, PinOff, Plus, Radio, RefreshCw, Settings, Trash, TrendingUp, Trophy } from 'lucide-react';
+import { ChevronDown, ChevronLeft, FileX, Heart, PanelLeftOpen, Pin, PinOff, Plus, Radio, RefreshCw, Settings, Trash, TrendingUp, Trophy } from 'lucide-react';
 import type { LogReport, Pull } from '../types';
 import { canEdit, hasBackend, historyLoad, readOnly, readReportFile, sameLog, type HistoryEntry, inDesktop } from '../lib/api';
 import { logTitle, mainEncounterId, pct } from '../lib/format';
@@ -19,13 +19,15 @@ interface Props extends PullListProps {
   busy: boolean;
   onNew: () => void;
   /** página aberta na área principal (destaca o item da navegação) */
-  page: 'home' | 'analysis' | 'browse' | 'trends' | 'tier' | 'settings';
+  page: 'home' | 'analysis' | 'browse' | 'trends' | 'tier' | 'settings' | 'donate';
   onTrends: () => void;
   /** Resumo do tier (só a raid da guilda, fora do modo solo) */
   onTier?: () => void;
   /** link de visualização: o início (try da vez e resumo) */
   onHome?: () => void;
   onSettings: () => void;
+  /** tela de doação (coração no rodapé) */
+  onDonate: () => void;
   appVersion: string | null;
   updateState: UpdateState;
   onCheckUpdates: () => void;
@@ -207,6 +209,15 @@ export function Sidebar(props: Props) {
 
       <div className="sidebar-foot">
         {!readOnly && <SettingsItem active={props.page === 'settings'} onClick={props.onSettings} />}
+        <button
+          className={`icon-btn donate-btn ${props.page === 'donate' ? 'active' : ''}`}
+          onClick={props.onDonate}
+          title={t.donate}
+          aria-label={t.donate}
+          aria-current={props.page === 'donate' ? 'page' : undefined}
+        >
+          <Heart size={16} strokeWidth={1.75} aria-hidden />
+        </button>
         {inDesktop && <VersionChip version={props.appVersion} state={props.updateState} onCheck={props.onCheckUpdates} />}
       </div>
     </aside>
@@ -409,12 +420,13 @@ interface RailProps {
   onTier?: () => void;
   onHome?: () => void;
   onSettings: () => void;
+  onDonate: () => void;
   onOpenEntry: (e: HistoryEntry) => void;
   onExpand: () => void;
 }
 
 /** Barra lateral recolhida: uma coluna de ícones (40px) com os atalhos e as análises recentes. */
-export function SidebarRail({ history, report, page, onNew, onTrends, onTier, onHome, onSettings, onOpenEntry, onExpand }: RailProps) {
+export function SidebarRail({ history, report, page, onNew, onTrends, onTier, onHome, onSettings, onDonate, onOpenEntry, onExpand }: RailProps) {
   const t = useMessages(sidebarMsg);
   const { status } = useSetup();
   const isOpen = (e: HistoryEntry) => report != null && sameLog(e.logPath, report.file);
@@ -446,6 +458,7 @@ export function SidebarRail({ history, report, page, onNew, onTrends, onTier, on
         <Settings size={16} strokeWidth={1.5} aria-hidden />,
         missingRequired(status) ? 'alert' : undefined,
       )}
+      {item(t.donate, page === 'donate', onDonate, <Heart size={16} strokeWidth={1.75} aria-hidden />, 'donate')}
     </nav>
   );
 }
