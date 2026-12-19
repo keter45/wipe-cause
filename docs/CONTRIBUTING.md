@@ -18,7 +18,7 @@
 | `site/` | static overview/SEO pages (`about/`, `pt-br/`), `robots.txt`, `sitemap.xml`, `site.webmanifest`, `og-image.png` and Google verification, included only in the web build (`--mode web`) |
 | `workers/wcr-proxy/` | CORS proxy (Cloudflare Worker) so the web version can call the Warcraft Recorder cloud API, without storing credentials |
 | `scripts/` | the `npm run` commands (refresh, boss:new, replay:check, sim:check, release and others) |
-| `data/` | editable tables: defensives per class, consumables, interrupts, player utility such as CC (`utility.json`), the healing CDs of the [healing CD note](heal-cd-note.md) (in Portuguese) (`heal-cooldowns.json`) and the boss arenas (`arenas.json`) |
+| `data/` | editable tables: defensives per class, consumables, interrupts, player utility such as CC (`utility.json`), the healing CDs of the [healing CD note](heal-cd-note.md) (in Portuguese) (`heal-cooldowns.json`) and the boss arenas (`arenas.json`); the tiers, the raids of each one and the bosses in Journal order (`raids.json`, [design](designs/raid-tiers.md), in Portuguese) |
 | `docs/screenshots/` | screenshots and animated clips of the README, the user guide and the static pages in `site/` (`pt/` and `en/`) |
 | [`docs/designs/`](designs/SITEMAP.md) | design docs for big features (in Portuguese), indexed in `SITEMAP.md` |
 | [`docs/APP-MAP.pt-BR.md`](APP-MAP.pt-BR.md) | map of the screens and how they connect (in Portuguese) |
@@ -138,6 +138,7 @@ Each piece of a boss and of a spec has its own process: a script does what is nu
 
 | What | Numbers | REVISAR |
 |---|---|---|
+| New raid in the tier (bosses in Journal order, rules folder, Raider.IO slug and date) | `npm run raid:new` | by hand: WCL zone and date |
 | New boss, end to end (collection, rule draft, measurement, arena, checks) | `npm run boss:new` | `boss-new` skill |
 | Boss rules (what is a mistake, who is blamed) | `wipe-cli spells` / `wipe-cli radius` | `boss-rules` skill |
 | Boss replay (abilities on the map, arena) | `npm run replay:check` | `replay-build` skill |
@@ -145,6 +146,8 @@ Each piece of a boss and of a spec has its own process: a script does what is nu
 | Boss simulation (the SimulationCraft bot) | `npm run sim:check` | `sim-calibrate` skill |
 
 A new boss starts with `npm run boss:new -- <encounter_id> [--log <log>] [--tops N] [--wcl <code>] [--difficulty Mythic] [--only <stage>] [--fresh] [--no-build]` (`--log` and `--wcl` take several, repeated or comma-separated; [design](designs/boss-new.md), in Portuguese; options at the top of `scripts/boss-new.mjs`), which runs the boss rows below in order; a patch or a new raid also goes through `refresh`.
+
+A new raid comes first, with `npm run raid:new -- <journalInstance> --tier <id> [--branch wowxptr]` ([design](designs/raid-tiers.md), in Portuguese): it reads the raid from wago.tools' Encounter Journal (`--branch wowxptr` for the PTR), puts it in the tier in `data/raids.json` with the bosses in Journal order, creates `encounters/<raid>/` and checks the slug and date on Raider.IO. A new tier takes `--expansion` and `--season` (and `--release` once it has a date); `--wcl-zone` goes in when Warcraft Logs opens the zone. A tier can have several raids: the first is the main one (the tier icon and the rank in the Tier header). On the PTR, `boss:new` also takes `--branch wowxptr`, and the rule goes to the registry raid's folder.
 
 <details>
 <summary><b>Updating everything after a patch, a new raid or a nerf</b></summary>

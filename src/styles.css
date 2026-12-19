@@ -1976,6 +1976,146 @@ ul.plain {
 .side-section {
   margin-top: 12px;
 }
+
+/* ---------------------------------------------------------------- tier do escopo (raid-tiers.md) */
+.tier-picker {
+  position: relative;
+  margin-bottom: 2px;
+}
+.tier-picker-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 46px;
+  padding: 6px 8px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  box-shadow: var(--ring);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition-property: background-color;
+  transition-duration: 120ms;
+}
+.tier-picker-btn:hover,
+.tier-picker-btn[aria-expanded='true'] {
+  background: var(--panel-2);
+}
+.tier-picker-text {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+.tier-picker-name {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tier-picker-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.tier-picker-list {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 30;
+  width: 320px;
+  padding: 6px;
+  background: var(--panel);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-pop);
+  outline: none;
+}
+.tier-picker.compact .tier-picker-list {
+  top: 0;
+  left: calc(100% + 8px);
+}
+.tier-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.tier-option.active,
+.tier-option.selected {
+  background: var(--panel-2);
+}
+.tier-option-auto {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  color: var(--accent);
+}
+.tier-option-text {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+.tier-option-name {
+  font-weight: 600;
+}
+.tier-option-sub {
+  font-size: 12px;
+  color: var(--muted);
+}
+.tier-option-check {
+  flex-shrink: 0;
+  color: var(--text);
+}
+.tier-status {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.tier-status.current {
+  background: color-mix(in srgb, var(--kill) 16%, transparent);
+  color: var(--kill);
+}
+.tier-status.ptr {
+  background: color-mix(in srgb, var(--minor) 16%, transparent);
+  color: var(--minor);
+}
+.tier-status.past {
+  background: color-mix(in srgb, var(--muted) 16%, transparent);
+  color: var(--muted);
+}
+.side-tier-divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 4px 4px 8px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.side-tier-divider::after {
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+  content: '';
+}
 .side-section > h3 {
   display: flex;
   align-items: center;
@@ -12302,4 +12442,62 @@ table.spells td:last-child {
   .donate-grid {
     grid-template-columns: 1fr;
   }
+}
+
+/* ---------------------------------------------------------------- tier do escopo nas telas (raid-tiers.md) */
+.night-head-scope {
+  align-self: center;
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--panel-2);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text);
+}
+.tier-upcoming {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.tier-upcoming .tier-hero-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tier-upcoming-raids {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 14px;
+}
+.tier-upcoming-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.tier-upcoming-head h3 {
+  margin: 0;
+  font-size: 16px;
+}
+.tier-upcoming-bosses {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.logs-other-tiers {
+  color: var(--muted);
+}
+.verdict-ptr {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  color: var(--muted);
+}
+.tier-progress.upcoming {
+  color: var(--text);
 }

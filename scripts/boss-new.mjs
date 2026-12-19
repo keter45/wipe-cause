@@ -8,6 +8,7 @@
 //   npm run boss:new -- <encounter_id> --wcl <código>[,<código>]          + reports do WCL escolhidos
 //   --difficulty Mythic|Heroic|Normal (padrão Mythic)   --only <coleta|rascunho|medicao|arena|conferencia>
 //   --fresh (baixa tudo de novo)   --no-build (não recompila o wipe-cli)
+//   --branch wowxptr (Journal e spells do PTR; o boss precisa estar no data/raids.json: npm run raid:new)
 //
 // Credenciais do WCL: as do `refresh` (ambiente ou samples/wcl-credentials.env). Nada pessoal vai nas
 // requisições. A regra existente nunca é sobrescrita: o rascunho vai para <boss>.draft.yaml ao lado.
@@ -18,6 +19,7 @@ import { spawnSync } from 'node:child_process';
 import { ROOT, WIPE_CLI, wipeCli } from './lib/checks.mjs';
 import { bigwigs, fetchWclReport, journal, wclTopReports } from './lib/bossSources.mjs';
 import { draftRule, slug } from './lib/bossDraft.mjs';
+import { isPtrRaid, loadRegistry, raidOf, releaseOf } from './lib/raidRegistry.mjs';
 
 const argv = process.argv.slice(2);
 const opt = (n, d) => (argv.includes(`--${n}`) ? argv[argv.indexOf(`--${n}`) + 1] : d);
@@ -71,7 +73,7 @@ let sources = readJson(path.join(dir, 'sources.json'));
   if (runs('coleta') || !sources) {
     const bw = bigwigs(encounterId, { fresh });
     const extra = [...new Set([...(bw?.auras ?? []).map((a) => a.spellId), ...(bw?.options ?? []).filter((x) => typeof x === 'number'), ...(bw?.logs ?? []).flatMap((l) => l.ids)])];
-    const j = await journal(encounterId, { fresh, extraSpellIds: extra });
+    const j = await journal(encounterId, { fresh, extraSpellIds: extra, branch: opt('branch', null) });
     sources = { encounterId, journal: j, bigwigs: bw, fetched: new Date().toISOString() };
   }
   const j = sources.journal;
@@ -140,8 +142,17 @@ function existingRule() {
 }
 let ruleFile = existingRule();
 let idsData = null;
+const inRegistry = raidOf(loadRegistry(), encounterId);
 {
   const s = stage('2. Rascunho da regra');
+  // tier e raide do boss (docs/designs/raid-tiers.md)
+  if (!inRegistry) add(s, 'REVISAR', `o encounter ${encounterId} não está em data/raids.json: rode \`npm run raid:new -- <journalInstance> --tier <id>\` antes, para a regra ir para a pasta da raide.`);
+  else if (isPtrRaid(inRegistry.tier, inRegistry.raid)) add(s, 'ATENÇÃO', `${inRegistry.raid.name} ainda não saiu (${releaseOf(inRegistry.tier, inRegistry.raid) ?? 'sem data'}): a regra é de PTR e as habilidades podem mudar até o lançamento.`);
+  else if (ruleFile) {
+    const updated = /^updated:\s*(\S+)/m.exec(fs.readFileSync(ruleFile, 'utf8'))?.[1];
+    const rel = releaseOf(inRegistry.tier, inRegistry.raid);
+    if (updated && rel && updated < rel) add(s, 'ATENÇÃO', `regra feita no PTR (updated ${updated}, lançamento ${rel}): confira com log live.`);
+  }
   if (!j) {
     s.status = 'PULADO';
     s.lines.push('- sem Journal, sem rascunho');
@@ -165,7 +176,8 @@ let idsData = null;
       fs.writeFileSync(draft, text);
       s.lines.push(`- regra existente: \`${rel(ruleFile)}\` (não mexida); rascunho ao lado em \`${rel(draft)}\` para comparar`);
     } else {
-      ruleFile = path.join(ROOT, 'encounters', slug(j.instance?.name ?? 'raid'), `${slug(j.name)}.yaml`);
+      // a pasta é a da raide no registro (data/raids.json); fora dele, o slug do Journal (REVISAR abaixo)
+      ruleFile = path.join(ROOT, 'encounters', inRegistry?.raid.id ?? slug(j.instance?.name ?? 'raid'), `${slug(j.name)}.yaml`);
       fs.mkdirSync(path.dirname(ruleFile), { recursive: true });
       fs.writeFileSync(ruleFile, text);
       s.lines.push(`- regra nova: \`${rel(ruleFile)}\``);

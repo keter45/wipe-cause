@@ -19,15 +19,34 @@ const TIER_REPORTS_QUERY = `query TierReports($guild: Int!, $zone: Int!, $page: 
 /** Páginas de reports, no máximo (50 cada; 100 com os fights passa do limite de complexidade do WCL). */
 const MAX_REPORT_PAGES = 20;
 
-/** Todos os reports da guilda na zona da raide (com o login, inclui os não listados). */
-export async function fetchTierReports(guild: WclGuild, raid: TierRaid): Promise<GuildReport[]> {
+/** Todos os reports da guilda na zona da raide (com o login, inclui os não listados); sem zona, nenhum. */
+export async function fetchTierReports(guild: WclGuild, raid: Pick<TierRaid, 'zoneId'>): Promise<GuildReport[]> {
   const out: GuildReport[] = [];
+  if (raid.zoneId == null) return out;
   for (let page = 1; page <= MAX_REPORT_PAGES; page++) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const d = await invoke<any>('wcl_query', { query: TIER_REPORTS_QUERY, variables: { guild: guild.id, zone: raid.zoneId, page }, cacheKey: null });
     const r = d?.reportData?.reports;
     out.push(...(r?.data ?? []).map(toReport));
     if (!r?.has_more_pages) break;
+  }
+  return out;
+}
+
+/**
+ * Os reports de todas as zonas das raides do tier (docs/designs/raid-tiers.md): raides que dividem a
+ * zona buscam uma vez; um report só entra uma vez.
+ */
+export async function fetchTierZonesReports(guild: WclGuild, raids: Pick<TierRaid, 'zoneId'>[]): Promise<GuildReport[]> {
+  const zones = [...new Set(raids.map((r) => r.zoneId).filter((z): z is number => z != null))];
+  const seen = new Set<string>();
+  const out: GuildReport[] = [];
+  for (const zoneId of zones) {
+    for (const r of await fetchTierReports(guild, { zoneId })) {
+      if (seen.has(r.code)) continue;
+      seen.add(r.code);
+      out.push(r);
+    }
   }
   return out;
 }
@@ -46,10 +65,12 @@ export interface RioGuildRef {
 export const rioGuildOf = (g: WclGuild): RioGuildRef => ({ region: g.region.toLowerCase(), realm: g.serverSlug, name: g.name });
 
 export async function fetchRioRaid(raid: TierRaid): Promise<RioRaid | null> {
+  if (!raid.rioSlug) return null;
   return parseRioStatic(await ext('rio_static', { expansionId: raid.rioExpansion }), raid.rioSlug);
 }
 
 export async function fetchRioRanks(g: RioGuildRef, raid: TierRaid, difficulty: number): Promise<RioRanks | null> {
+  if (!raid.rioSlug) return null;
   return parseRioProfile(await ext('rio_profile', { ...g }), raid.rioSlug, difficulty);
 }
 
@@ -63,6 +84,7 @@ const MAX_RANK_PAGES = 40;
  */
 export async function fetchRioGroup(group: CompareGroup, g: RioGuildRef, raid: TierRaid, difficulty: number, total: number): Promise<RioGuild[]> {
   const pages: unknown[] = [];
+  if (!raid.rioSlug) return [];
   for (let page = 0; page < MAX_RANK_PAGES; page++) {
     const params: Record<string, unknown> = { raid: raid.rioSlug, difficulty: rioDifficulty(difficulty), region: group === 'world' ? 'world' : g.region, page };
     if (group === 'realm') params.realm = g.realm;
@@ -93,7 +115,7 @@ export interface TierShared {
 }
 
 /** Os reports enxutos: só os campos que o cálculo usa e só as lutas dos bosses da raide. */
-export function tierShared(guild: WclGuild, tzHours: number, reports: GuildReport[], raid: TierRaid): TierShared {
+export function tierShared(guild: WclGuild, tzHours: number, reports: GuildReport[], raid: Pick<TierRaid, 'encounters'>): TierShared {
   const ids = new Set(raid.encounters);
   return {
     guild: { id: guild.id, name: guild.name, serverSlug: guild.serverSlug, serverName: guild.serverName, region: guild.region },

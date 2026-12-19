@@ -13,12 +13,15 @@ mecânica é, **quem leva a culpa**, **que forma** ela tem no replay e se o núm
 ## Rodar
 
 1. Ache o `encounter_id` (o do `ENCOUNTER_START`; o BigWigs usa `SetEncounterID`, o WCL mostra na URL do
-   ranking).
+   ranking). O boss precisa estar em `data/raids.json`: raide nova entra antes pelo
+   `npm run raid:new -- <journalInstance> --tier <id> [--branch wowxptr]` (a regra vai para a pasta da
+   raide do registro; fora dele, o relatório marca REVISAR).
 2. Escolha as fontes, da mais forte para a mais fraca:
    - `--log <WoWCombatLog.txt>`: a noite da guilda (também roda o `sim:check` e o `arena-check`);
    - `--tops N`: os N reports mais recentes com kill no Warcraft Logs (credenciais do `refresh`);
    - `--wcl <código>`: reports escolhidos;
-   - nenhuma: só coleta e rascunho (boss do próximo patch).
+   - nenhuma: só coleta e rascunho (boss do próximo patch; com `--branch wowxptr`, o Journal e as spells do
+     PTR, e a etapa marca ATENÇÃO: as habilidades podem mudar até o lançamento).
 3. `npm run boss:new -- <id> [fontes] --difficulty Mythic`. Rodar de novo reaproveita o cache; `--only
    <etapa>` refaz uma; `--fresh` baixa tudo de novo.
 

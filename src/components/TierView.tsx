@@ -3,7 +3,8 @@ import { RefreshCw } from 'lucide-react';
 import { useViewedNights } from '../lib/mechanicView';
 import { historyKey, loadNights, nightsKey, useCached, useKept, type Loadable } from '../lib/pageCache';
 import { byGroup, tierBoard, type NightInput } from '../lib/trends';
-import { TIER_RAIDS } from '../lib/raids';
+import { isPtr, tierRaidOf, tierReleaseMs, tierStatus, wholeTier } from '../lib/raids';
+import { scopeNights, tierLabel, useTier } from '../lib/tierScope';
 import type { WclGuild } from '../lib/wclApi';
 import type { GuildReport } from '../lib/guildNights';
 import type { HistoryEntry } from '../lib/api';
@@ -34,13 +35,13 @@ import {
   type RioRanks,
   type TypicalRange,
 } from '../lib/tierReview';
-import { fetchRioGroup, fetchRioRaid, fetchRioRanks, fetchTierReports, fetchTypical, parseTierShared, rioGuildOf, tierShared } from '../lib/tierSources';
+import { fetchRioGroup, fetchRioRaid, fetchRioRanks, fetchTierZonesReports, fetchTypical, parseTierShared, rioGuildOf, tierShared } from '../lib/tierSources';
 import { KEYS, ls } from '../lib/storage';
 import { versusRealm } from '../lib/tierReview';
 import { withErrorBoundary } from './ErrorBoundary';
 import { messagesOf, useMessages } from '../i18n';
 import { tierMsg, type MemeArgs } from './TierView.i18n';
-import { TierAwards, TierBosses, TierHero, TierMissing, TierNumbers, TierTime, TierTimeline, TierTitles, TierVersus, type BossCardData } from './TierPanels';
+import { TierAwards, TierBosses, TierHero, TierUpcoming, TierMissing, TierNumbers, TierTime, TierTimeline, TierTitles, TierVersus, type BossCardData } from './TierPanels';
 import { decimals } from '../lib/format';
 import { hasBackend, readOnly } from '../lib/api';
 import { ShareMenu } from './share/ShareMenu';
@@ -70,7 +71,9 @@ function TierViewInner({ guild: ownGuild, history = [], onAnalyzeAll = null, bus
   const sharedRaw = readOnly ? ls.get(KEYS.tierShared) : null;
   const shared = useMemo(() => parseTierShared(sharedRaw), [sharedRaw]);
   const guild = readOnly ? (shared?.guild ?? null) : ownGuild;
-  const raid = TIER_RAIDS[0];
+  // o tier do escopo (docs/designs/raid-tiers.md): todas as raides dele juntas
+  const tier = useTier(history);
+  const zones = [...new Set(tier.raids.map((r) => r.wclZone).filter((z) => z != null))].join(',');
   // tudo o que a tela lê ou baixa fica guardado (src/lib/pageCache.ts): voltar para o Tier não refaz
   // nada; relê quando o histórico muda ou no Atualizar
   const [refresh, setRefresh] = useState(0);
@@ -89,8 +92,8 @@ function TierViewInner({ guild: ownGuild, history = [], onAnalyzeAll = null, bus
 
   // reports da guilda na zona (com o login do WCL); no link de visualização, os de quem compartilhou
   const ownReports = useCached<GuildReport[]>(
-    !readOnly && guild && hasBackend ? `tier-reports:${guild.id}:${raid.zoneId}:${historyKey(history)}` : null,
-    () => fetchTierReports(guild!, raid),
+    !readOnly && guild && hasBackend && zones ? `tier-reports:${guild.id}:${zones}:${historyKey(history)}` : null,
+    () => fetchTierZonesReports(guild!, tier.raids.map((r) => ({ zoneId: r.wclZone }))),
     refresh,
   );
   const reports: Loadable<GuildReport[]> = readOnly ? { state: 'ready', data: shared?.reports ?? null, error: null } : ownReports;
@@ -98,22 +101,38 @@ function TierViewInner({ guild: ownGuild, history = [], onAnalyzeAll = null, bus
   // os reports vão junto para o link de visualização (sharedPrefs), enxutos
   useEffect(() => {
     if (readOnly || !guild || !reports.data) return;
-    ls.set(KEYS.tierShared, JSON.stringify(tierShared(guild, -new Date().getTimezoneOffset() / 60, reports.data, raid)));
-  }, [guild, reports.data, raid]);
+    ls.set(KEYS.tierShared, JSON.stringify(tierShared(guild, -new Date().getTimezoneOffset() / 60, reports.data, wholeTier(tier))));
+  }, [guild, reports.data, tier]);
 
-  const rioRaid = useCached<RioRaid | null>(`rio-raid:${raid.zoneId}`, () => fetchRioRaid(raid), refresh).data ?? null;
-
-  // a Evolução é da raid da guilda: noites com gente aleatória ficam de fora
-  const guildNights = useKept('tier:guild', [nights], () => (nights ? byGroup(nights, 'guild').nights : null));
+  // a Evolução é da raid da guilda: noites com gente aleatória ficam de fora; só os pulls do tier, sem os
+  // de PTR (o tier em PTR mostra o estado vazio)
+  const guildNights = useKept('tier:guild', [nights, tier], () => (nights ? scopeNights(byGroup(nights, 'guild').nights, tier) : null));
   const tz = shared?.tzHours ?? -new Date().getTimezoneOffset() / 60;
-  const pulls = useKept('tier:pulls', [guildNights, reports.data, tz], () => (guildNights ? mergePulls(pullsFromNights(guildNights), reports.data ? pullsFromReports(reports.data, tz) : []) : null));
-  const difficulty = useMemo(() => (pulls ? tierDifficulty(pulls, raid) : 0), [pulls, raid]);
+  const pulls = useKept('tier:pulls', [guildNights, reports.data, tz], () =>
+    guildNights ? mergePulls(pullsFromNights(guildNights), reports.data ? pullsFromReports(reports.data, tz) : []).filter((p) => !isPtr(p.encounterId, p.startMs)) : null,
+  );
+  const difficulty = useMemo(() => (pulls ? tierDifficulty(pulls, wholeTier(tier)) : 0), [pulls, tier]);
+  // as raides do tier que a guilda jogou na dificuldade do tier (a raide de um boss que ninguém puxou não
+  // conta no 9/10); sem nenhuma, todas
+  const activeIds = useMemo(() => {
+    const played = tier.raids.filter((r) => pulls?.some((p) => p.difficulty === difficulty && r.encounters.includes(p.encounterId)));
+    return (played.length ? played : tier.raids).map((r) => r.id).join(',');
+  }, [tier, pulls, difficulty]);
+  const active = useMemo(() => tier.raids.filter((r) => activeIds.split(',').includes(r.id)), [tier, activeIds]);
+  const raid = useMemo(() => wholeTier(tier, active), [tier, active]);
+  const rioRaidsOf = useMemo(() => active.map((r) => tierRaidOf(tier, r)), [tier, active]);
+  const main = rioRaidsOf[0];
+  const slugs = rioRaidsOf.map((r) => r.rioSlug ?? '-').join(',');
+
+  // Raider.IO: uma raide de cada vez (ele ranqueia cada raide à parte); o cabeçalho usa a principal
+  const rioRaids = useCached<(RioRaid | null)[]>(`rio-raids:${slugs}`, () => Promise.all(rioRaidsOf.map((r) => fetchRioRaid(r).catch(() => null))), refresh).data ?? null;
+  const rioRaid = rioRaids?.[0] ?? null;
 
   const rioKey = guild ? JSON.stringify(rioGuildOf(guild)) : '';
-  const ranks = useCached<RioRanks | null>(guild && difficulty ? `rio-ranks:${rioKey}:${raid.zoneId}:${difficulty}` : null, () => fetchRioRanks(rioGuildOf(guild!), raid, difficulty), refresh);
-  const realm = useCached<RioGuild[]>(
-    guild && difficulty && rioRaid ? `rio-group:${group}:${rioKey}:${raid.zoneId}:${difficulty}` : null,
-    () => fetchRioGroup(group, rioGuildOf(guild!), raid, difficulty, rioRaid!.encounters.length),
+  const ranks = useCached<RioRanks | null>(guild && difficulty && main ? `rio-ranks:${rioKey}:${main.rioSlug}:${difficulty}` : null, () => fetchRioRanks(rioGuildOf(guild!), main, difficulty), refresh);
+  const realm = useCached<RioGuild[][]>(
+    guild && difficulty && rioRaids ? `rio-group:${group}:${rioKey}:${slugs}:${difficulty}` : null,
+    () => Promise.all(rioRaidsOf.map((r, i) => (rioRaids![i] ? fetchRioGroup(group, rioGuildOf(guild!), r, difficulty, rioRaids![i]!.encounters.length) : Promise.resolve([])))),
     refresh,
   );
 
@@ -138,9 +157,17 @@ function TierViewInner({ guild: ownGuild, history = [], onAnalyzeAll = null, bus
     ).data ?? NO_TYPICAL;
 
   const boards = useKept('tier:boards', [guildNights, raid, difficulty], () => (guildNights && difficulty ? bossBoards(guildNights, raid, difficulty) : []));
-  // região e mundo: só as guildas que fecharam a raide (a mesma conquista); o realm, todas
-  const peers = useMemo(() => (realm.data && rioRaid ? (group === 'realm' ? realm.data : realm.data.filter((g) => clearedRaid(g, rioRaid))) : null), [realm.data, rioRaid, group]);
-  const versus = useMemo(() => (guild && rioRaid && peers ? versusRealm(peers, { name: guild.name, realm: guild.serverSlug }, progs, rioRaid) : []), [guild, rioRaid, peers, progs]);
+  // região e mundo: só as guildas que fecharam a raide (a mesma conquista); o realm, todas. Uma lista por
+  // raide do tier; a contagem de guildas é a da raide principal
+  const peerLists = useMemo(
+    () => (realm.data && rioRaids ? realm.data.map((list, i) => { const rr = rioRaids[i]; return !rr ? [] : group === 'realm' ? list : list.filter((g) => clearedRaid(g, rr)); }) : null),
+    [realm.data, rioRaids, group],
+  );
+  const peers = peerLists?.[0] ?? null;
+  const versus = useMemo(
+    () => (guild && rioRaids && peerLists ? peerLists.flatMap((list, i) => { const rr = rioRaids[i]; return rr ? versusRealm(list, { name: guild.name, realm: guild.serverSlug }, progs, rr) : []; }) : []),
+    [guild, rioRaids, peerLists, progs],
+  );
   const best = useMemo(() => bestBoss(versus), [versus]);
   const board = useKept('tier:board', [boards], () => tierBoardOf(boards));
   const awards = useKept('tier:awards', [board], () => tierAwards(board));
@@ -150,9 +177,9 @@ function TierViewInner({ guild: ownGuild, history = [], onAnalyzeAll = null, bus
 
   const raidStartMs = useMemo(() => {
     const iso = guild && rioRaid?.starts[guild.region.toLowerCase()];
-    const ms = iso ? Date.parse(iso) : NaN;
+    const ms = iso ? Date.parse(iso) : tierReleaseMs(tier);
     return Number.isFinite(ms) ? ms : (times?.firstPullMs ?? 0);
-  }, [guild, rioRaid, times]);
+  }, [guild, rioRaid, times, tier]);
 
   // na ordem das kills (sem kill, depois, pelo primeiro pull)
   const cards: BossCardData[] = useMemo(
@@ -182,16 +209,28 @@ function TierViewInner({ guild: ownGuild, history = [], onAnalyzeAll = null, bus
 
   const historyFirst = guildNights && !reports.data ? (pullsFromNights(guildNights).filter((p) => raid.encounters.includes(p.encounterId))[0]?.night ?? null) : null;
   const realmName = guild?.serverName ?? '';
-  const versusState: 'loading' | 'ready' | 'error' | 'empty' = realm.state === 'error' ? 'error' : realm.state === 'loading' || !rioRaid ? 'loading' : versus.length ? 'ready' : 'empty';
-  const progress = times ? (ranks.data?.summary ?? t.progress(times.killed, times.total, t.difficultyLetter(difficulty))) : '';
+  const versusState: 'loading' | 'ready' | 'error' | 'empty' = realm.state === 'error' ? 'error' : realm.state === 'loading' || !rioRaids ? 'loading' : versus.length ? 'ready' : 'empty';
+  // várias raides: a conta é do tier inteiro (o resumo do Raider.IO é de uma raide só)
+  const progress = times ? ((active.length === 1 ? ranks.data?.summary : null) ?? t.progress(times.killed, times.total, t.difficultyLetter(difficulty))) : '';
   const guildInfo = guild ? { name: guild.name, realm: realmName, region: guild.region } : null;
+  // uma raide: o nome do Raider.IO; várias: as raides jogadas, juntas
+  const raidName = active.length === 1 ? (rioRaid?.name ?? raid.name) : raid.name;
+  const tierName = tierLabel(tier);
+  const ranksOf = active.length > 1 && main ? main.name : null;
 
   // o que os cartões de compartilhar desenham (docs/designs/tier-share.md)
   const shareData: TierShareData | null = times
-    ? { raidName: rioRaid?.name ?? raid.name, guild: guildInfo, progress, lastKill, ranks: ranks.data, times, raidStartMs, names, missing: missingSet, progs, versus: versusState === 'ready' ? versus : [], best: versusState === 'ready' ? best : null, typical, group, peers: peers?.length ?? 0, cards, awards, titles, facts }
+    ? { raidName, tierName, ranksOf, guild: guildInfo, progress, lastKill, ranks: ranks.data, times, raidStartMs, names, missing: missingSet, progs, versus: versusState === 'ready' ? versus : [], best: versusState === 'ready' ? best : null, typical, group, peers: peers?.length ?? 0, cards, awards, titles, facts }
     : null;
 
   const busyLoading = loadedNights.state === 'loading' || reports.state === 'loading' || ranks.state === 'loading' || realm.state === 'loading';
+
+  // tier que ainda não saiu: o que vem, sem contas (os testes do PTR não são a prog)
+  if (tierStatus(tier) === 'ptr') return (
+    <div className="night tier">
+      <TierUpcoming tier={tier} />
+    </div>
+  );
 
   return (
     <div className="night tier">
@@ -208,7 +247,9 @@ function TierViewInner({ guild: ownGuild, history = [], onAnalyzeAll = null, bus
             {shareData && <ShareMenu posts={(detail) => tierPosts(shareData, detail)} wholeImage />}
           </div>
           <TierHero
-            raidName={rioRaid?.name ?? raid.name}
+            raidName={raidName}
+            tierName={tierName}
+            ranksOf={ranksOf}
             guild={guildInfo}
             progress={progress}
             lastKill={lastKill}

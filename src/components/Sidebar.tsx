@@ -12,6 +12,9 @@ import { Fold, PullList, type PullListProps } from './PullList';
 const CURRENT = 'current';
 import { intlLocale, useMessages } from '../i18n';
 import { sidebarMsg } from './Sidebar.i18n';
+import { TierPicker, TierStatusBadge } from './TierPicker';
+import { entryTier, isPtrEntry, tierLabel, tierScopeMsg } from '../lib/tierScope';
+import type { Tier } from '../lib/raids';
 
 interface Props extends PullListProps {
   history: HistoryEntry[];
@@ -52,6 +55,8 @@ export function Sidebar(props: Props) {
   const pinned = history.filter((e) => e.pinned);
   const recent = history.filter((e) => !e.pinned);
   const current = report && !history.some(isOpen) ? report : null;
+  // divisória com o nome do tier onde o tier muda, só quando o histórico tem mais de um tier
+  const multiTier = new Set(history.map((e) => entryTier(e)?.id).filter(Boolean)).size > 1;
   const [confirmAll, setConfirmAll] = useState(false);
   // Cada noite abre e fecha sozinha e só mostra os pulls: não troca a tela. Uma noite salva que não está aberta
   // é lida do histórico só para a lista; escolher um pull ou um resumo nela é que abre a noite.
@@ -147,6 +152,7 @@ export function Sidebar(props: Props) {
       </div>
       {/* páginas do app em linhas de menu, separadas da lista de noites (não são abas da lista) */}
       <nav className="side-nav" aria-label={t.pagesAria}>
+        <TierPicker history={history} />
         <button className={`side-item ${props.page === 'trends' ? 'active' : ''}`} onClick={props.onTrends} aria-current={props.page === 'trends' ? 'page' : undefined}>
           <TrendingUp size={16} strokeWidth={1.5} aria-hidden /> {t.trends}
         </button>
@@ -198,7 +204,7 @@ export function Sidebar(props: Props) {
               </NightRow>
             )}
             {pinned.map(row)}
-            {recent.map(row)}
+            {withTierDividers(recent, multiTier).map((x) => ('divider' in x ? <TierDivider key={`tier-${x.divider.id}-${x.key}`} tier={x.divider} /> : row(x.entry)))}
           </Section>
         )}
 
@@ -272,6 +278,7 @@ function EntryRow({
       expanded={expanded}
       pinned={e.pinned}
       missing={!e.logExists}
+      ptr={isPtrEntry(e)}
       onToggle={() => (open || hasBackend ? onToggle() : props.onOpenEntry(e))}
       confirm={
         confirm && (
@@ -310,6 +317,30 @@ function EntryRow({
   );
 }
 
+/** As noites com uma divisória antes de cada mudança de tier (noite sem tier conhecido não muda nada). */
+function withTierDividers(entries: HistoryEntry[], on: boolean): ({ entry: HistoryEntry } | { divider: Tier; key: string })[] {
+  if (!on) return entries.map((entry) => ({ entry }));
+  const out: ({ entry: HistoryEntry } | { divider: Tier; key: string })[] = [];
+  let last: Tier | null = null;
+  for (const entry of entries) {
+    const tier = entryTier(entry);
+    if (tier && tier !== last) {
+      out.push({ divider: tier, key: entry.id });
+      last = tier;
+    }
+    out.push({ entry });
+  }
+  return out;
+}
+
+function TierDivider({ tier }: { tier: Tier }) {
+  return (
+    <div className="side-tier-divider" role="separator" aria-label={tierLabel(tier)}>
+      <span>{tierLabel(tier)}</span>
+    </div>
+  );
+}
+
 /** "15/10 · The Coiled Altar Mythic" -> data e título, para a data ficar em destaque à esquerda. */
 function splitTitle(title: string): { date: string | null; name: string } {
   const m = title.match(/^(\d{1,2}\/\d{1,2})\s*·\s*(.+)$/);
@@ -328,6 +359,7 @@ function NightRow({
   expanded,
   pinned = false,
   missing = false,
+  ptr = false,
   onToggle,
   confirm,
   actions,
@@ -340,12 +372,15 @@ function NightRow({
   expanded: boolean;
   pinned?: boolean;
   missing?: boolean;
+  /** noite de PTR (antes do lançamento da raide) */
+  ptr?: boolean;
   onToggle: () => void;
   confirm?: ReactNode;
   actions?: ReactNode;
   children: ReactNode;
 }) {
   const t = useMessages(sidebarMsg);
+  const tierText = useMessages(tierScopeMsg);
   const { date, name } = splitTitle(title);
   return (
     <div className={`side-night ${expanded ? 'expanded' : ''} ${open ? 'active' : ''}`}>
@@ -358,6 +393,11 @@ function NightRow({
             <span className="side-night-title">
               <BossName encounterId={encounterId} name={name} size={18} />
             </span>
+            {ptr && (
+              <span title={tierText.ptrNight}>
+                <TierStatusBadge status="ptr" />
+              </span>
+            )}
             {pinned && <Pin size={12} strokeWidth={1.75} className="side-night-pinned" aria-label={t.pinned} />}
             {missing && <FileX size={13} strokeWidth={1.5} className="side-night-missing" aria-label={t.logMissing} />}
             <ChevronDown size={14} strokeWidth={1.5} className={`chev-down ${expanded ? 'open' : ''}`} aria-hidden />
@@ -441,6 +481,7 @@ export function SidebarRail({ history, report, page, onNew, onTrends, onTier, on
       {item(t.expand, false, onExpand, <PanelLeftOpen size={16} strokeWidth={1.5} aria-hidden />)}
       {onHome && item(t.home, page === 'home', onHome, <Radio size={16} strokeWidth={1.5} aria-hidden />)}
       {canEdit && item(t.newAnalysis, page === 'browse', onNew, <Plus size={16} strokeWidth={2} aria-hidden />, 'new')}
+      <TierPicker history={history} compact />
       {item(t.trends, page === 'trends', onTrends, <TrendingUp size={16} strokeWidth={1.5} aria-hidden />)}
       {onTier && item(t.tier, page === 'tier', onTier, <Trophy size={16} strokeWidth={1.5} aria-hidden />)}
       <span className="rail-sep" aria-hidden />

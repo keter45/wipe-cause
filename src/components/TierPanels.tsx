@@ -10,6 +10,9 @@ import { SpellIcon, SpellName } from './SpellIcon';
 import { useMessages } from '../i18n';
 import { tierMsg, type MemeArgs } from './TierView.i18n';
 import { classColor, decimals, mmss, num } from '../lib/format';
+import { bossName, tierReleaseMs, type Tier } from '../lib/raids';
+import { tierLabel, tierScopeMsg } from '../lib/tierScope';
+import { TierStatusBadge } from './TierPicker';
 
 /** Porcentagem no formato do idioma (0,16% / 0.16%). */
 const fmtPct = (v: number | null, digits = 1) => (v == null ? '—' : `${decimals(v, digits)}%`);
@@ -21,14 +24,26 @@ const nightMs = (night: string) => Date.parse(`${night}T12:00:00Z`);
 
 // ---------------------------------------------------------------- cabeçalho
 
-export function TierHero(props: { raidName: string; guild: { name: string; realm: string; region: string } | null; progress: string; lastKill: string | null; ranks: RioRanks | null; ranksState: 'loading' | 'ready' | 'none' }) {
+export function TierHero(props: {
+  raidName: string;
+  /** "Midnight · Temporada 2" (docs/designs/raid-tiers.md) */
+  tierName?: string;
+  /** tier com várias raides: de qual raide é a colocação */
+  ranksOf?: string | null;
+  guild: { name: string; realm: string; region: string } | null;
+  progress: string;
+  lastKill: string | null;
+  ranks: RioRanks | null;
+  ranksState: 'loading' | 'ready' | 'none';
+}) {
   const t = useMessages(tierMsg);
   const { ranks, guild } = props;
+  const kicker = [props.tierName ?? t.title, guild && `${guild.name} · ${guild.realm} (${guild.region.toUpperCase()})`].filter(Boolean).join(' · ');
   return (
     <header className="tier-hero">
       <div className="tier-hero-top">
         <div className="tier-hero-title">
-          {guild && <span className="tier-kicker">{`${t.title} · ${guild.name} · ${guild.realm} (${guild.region.toUpperCase()})`}</span>}
+          {(guild || props.tierName) && <span className="tier-kicker">{kicker}</span>}
           <h2>{props.raidName}</h2>
         </div>
         <div className="tier-hero-progress">
@@ -38,6 +53,7 @@ export function TierHero(props: { raidName: string; guild: { name: string; realm
       </div>
       {guild && props.ranksState === 'loading' && <p className="muted small">{t.rankLoading}</p>}
       {guild && props.ranksState === 'none' && <p className="muted small">{t.noRanks}</p>}
+      {ranks && guild && props.ranksOf && <p className="muted small">{t.ranksOf(props.ranksOf)}</p>}
       {ranks && guild && (
         <div className="tier-ranks">
           <Rank value={ranks.realm} label={t.rankRealm} sub={guild.realm} />
@@ -46,6 +62,48 @@ export function TierHero(props: { raidName: string; guild: { name: string; realm
         </div>
       )}
     </header>
+  );
+}
+
+/** Tier que ainda não saiu (PTR): a data, as raides e os bosses. */
+export function TierUpcoming({ tier }: { tier: Tier }) {
+  const t = useMessages(tierMsg);
+  const s = useMessages(tierScopeMsg);
+  const rel = tierReleaseMs(tier);
+  const date = Number.isFinite(rel) ? new Date(rel).toLocaleDateString(undefined, { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' }) : null;
+  return (
+    <section className="tier-upcoming">
+      <header className="tier-hero">
+        <div className="tier-hero-top">
+          <div className="tier-hero-title">
+            <span className="tier-kicker">{t.title}</span>
+            <h2>{tierLabel(tier)}</h2>
+          </div>
+          <div className="tier-hero-progress">
+            <TierStatusBadge status="ptr" />
+            <span className="tier-progress num upcoming">{date ? s.releases(date) : s.noDate}</span>
+          </div>
+        </div>
+        <p className="muted small">{t.upcomingBody}</p>
+      </header>
+      <div className="tier-upcoming-raids">
+        {tier.raids.map((r) => (
+          <div key={r.id} className="tier-card tier-upcoming-raid">
+            <div className="tier-upcoming-head">
+              <h3>{r.name}</h3>
+              <span className="muted small">{t.bosses(r.encounters.length)}</span>
+            </div>
+            <ol className="tier-upcoming-bosses">
+              {r.encounters.map((id) => (
+                <li key={id}>
+                  <BossName encounterId={id} name={bossName(id) ?? String(id)} size={22} />
+                </li>
+              ))}
+            </ol>
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }
 

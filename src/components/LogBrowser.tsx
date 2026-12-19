@@ -6,6 +6,8 @@ import { fetchGuildReports, groupNights, saveGuildId, savedGuildId, type GuildNi
 import { buildNights, completePath, downloadMinutes, pendingLogs, type Night } from '../lib/nights';
 import { bossOptions, filterNights, matchesBoss, saveLogFilter, savedLogFilter, type BossOption, type LogFilter, inGroup } from '../lib/logFilter';
 import { BossName } from './Names';
+import { useTier } from '../lib/tierScope';
+import { tierEncounters, type Tier } from '../lib/raids';
 import { WclOpen } from './WclOpen';
 import { FirstRun, type Acl } from './FirstRun';
 import { intlLocale, useMessages } from '../i18n';
@@ -104,6 +106,7 @@ export function LogBrowser({ history, busy, onAnalyze, onAnalyzeAll, onOpenFile,
   const groups = useMemo(() => ({ guild: nights.filter((n) => n.kind !== 'pug').length, pug: nights.filter((n) => n.kind === 'pug' || n.kind === 'mixed').length }), [nights]);
   const group = groups.pug > 0 ? filter.group : 'all';
   const bosses = useMemo(() => bossOptions(nights, group), [nights, group]);
+  const tier = useTier(history);
   const setFilter = (f: LogFilter) => {
     setFilterState(f);
     saveLogFilter(f);
@@ -237,7 +240,7 @@ export function LogBrowser({ history, busy, onAnalyze, onAnalyzeAll, onOpenFile,
           </span>
         </div>
       )}
-      {bosses.length > 1 && <BossFilter bosses={bosses} filter={active} onChange={setFilter} shown={shown.length} total={nights.length} />}
+      {bosses.length > 1 && <BossFilter bosses={bosses} tier={tier} filter={active} onChange={setFilter} shown={shown.length} total={nights.length} />}
 
       {shown.length > 0 && (
         <ul className="plain log-list">
@@ -323,9 +326,16 @@ function useGuild() {
 }
 
 /** Filtro da lista por boss (os mais recentes primeiro) e, com o boss escolhido, pela dificuldade. */
-function BossFilter({ bosses, filter, onChange, shown, total }: { bosses: BossOption[]; filter: LogFilter; onChange: (f: LogFilter) => void; shown: number; total: number }) {
+function BossFilter({ bosses: all, tier, filter, onChange, shown, total }: { bosses: BossOption[]; tier: Tier; filter: LogFilter; onChange: (f: LogFilter) => void; shown: number; total: number }) {
   const t = useMessages(logsMsg);
-  const chosen = bosses.find((b) => b.encounterId === filter.encounterId) ?? null;
+  const chosen = all.find((b) => b.encounterId === filter.encounterId) ?? null;
+  // os bosses do tier do escopo primeiro (docs/designs/raid-tiers.md); os de outros tiers atrás de um chip
+  const ids = new Set(tierEncounters(tier));
+  const inTier = all.filter((b) => ids.has(b.encounterId));
+  const others = inTier.length ? all.filter((b) => !ids.has(b.encounterId)) : [];
+  const [showOthers, setShowOthers] = useState(false);
+  const othersOpen = showOthers || (chosen != null && others.includes(chosen));
+  const bosses = inTier.length ? (othersOpen ? [...inTier, ...others] : inTier) : all;
   return (
     <div className="logs-filter">
       <div className="chips boss-chips" role="radiogroup" aria-label={t.filterAria}>
@@ -348,6 +358,11 @@ function BossFilter({ bosses, filter, onChange, shown, total }: { bosses: BossOp
             </button>
           );
         })}
+        {others.length > 0 && !(chosen && others.includes(chosen)) && (
+          <button className="logs-other-tiers" aria-expanded={othersOpen} onClick={() => setShowOthers((v) => !v)}>
+            {othersOpen ? t.fewerTiers : t.otherTiers(others.length)}
+          </button>
+        )}
       </div>
       {chosen && (
         <div className="logs-filter-row">
