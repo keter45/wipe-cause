@@ -33,6 +33,7 @@ import { pullPosts } from '../lib/sharePosts';
 import { AskView } from './AskView';
 import { ErrorBoundary } from './ErrorBoundary';
 import { PerformanceView } from './perf/PerformanceView';
+import type { PerfTab } from './perf/PerfTabs';
 import { SpellIcon } from './SpellIcon';
 import { mechanicSpellId, mechanicSpellMap } from '../lib/spells';
 import { pullPayload } from '../lib/discord';
@@ -130,6 +131,8 @@ function PullViewInner({ pull, wclCode, povs, nightPulls, onRulesChanged, live =
     setReplayAt(0);
     setMechanicsScreen((m) => (m.open ? { ...m, open: false } : m));
   };
+  // o placar da página Você abre o Desempenho numa aba
+  const [perfTab, setPerfTab] = useState<{ tab: PerfTab; n: number }>({ tab: 'lost', n: 0 });
   // guia da primeira regra: a aba Habilidades do boss com os passos (fica ligado depois de salvar)
   const [rulesGuide, setRulesGuide] = useState(false);
   const [, setGuideHidden] = useState(0);
@@ -474,8 +477,26 @@ function PullViewInner({ pull, wclCode, povs, nightPulls, onRulesChanged, live =
       {tab === 'interrupts' && <InterruptsView pull={pull} nightPulls={nightPulls ?? [pull]} live={live} />}
       {tab === 'healcds' && <HealNotePanel key={pull.id} pulls={nightPulls ?? [pull]} focus={pull} live={live} onReplay={replayFrom} />}
       {tab === 'players' && <PlayersTab pull={pull} nightPulls={nightPulls ?? [pull]} wclCode={wclCode} />}
-      {tab === 'me' && <SoloPullView pull={pull} nightPulls={nightPulls ?? [pull]} />}
-      {tab === 'perf' && <PerformanceView pull={pull} nightPulls={nightPulls ?? [pull]} wclCode={wclCode} defaultGuid={solo ? meIn(pull, chosen)?.guid : undefined} solo={solo && !!meIn(pull, chosen)} />}
+      {tab === 'me' && (
+        <SoloPullView
+          pull={pull}
+          nightPulls={nightPulls ?? [pull]}
+          onOpenPerf={(k) => {
+            setPerfTab((x) => ({ tab: k, n: x.n + 1 }));
+            setTab('perf');
+          }}
+        />
+      )}
+      {tab === 'perf' && (
+        <PerformanceView
+          pull={pull}
+          nightPulls={nightPulls ?? [pull]}
+          wclCode={wclCode}
+          defaultGuid={solo ? meIn(pull, chosen)?.guid : undefined}
+          solo={solo && !!meIn(pull, chosen)}
+          initialTab={perfTab.n > 0 ? perfTab : undefined}
+        />
+      )}
       {tab === 'spells' && <EnemySpellsTable pull={pull} onRulesChanged={onRulesChanged} guide={!readOnly && (rulesGuide || (!isDungeon(pull) && !hasBossRules(pull)))} />}
       {tab === 'replay' && <FightReplay key={`${pull.logFile ?? ''}:${pull.logOffset ?? ''}:${pull.startMs}:${pull.id}`} pull={pull} startAt={replayAt} />}
       {tab === 'ask' && <AskView pull={pull} nightPulls={nightPulls ?? [pull]} />}

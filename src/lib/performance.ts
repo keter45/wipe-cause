@@ -204,6 +204,23 @@ export function compareCooldowns(me: Sample, ref: Sample, cds: Map<number, Coold
   return { windowMs, rows };
 }
 
+/**
+ * Os trechos em que o cooldown estava pronto e não foi usado: do começo (ou da recarga depois de cada
+ * uso) até o uso seguinte, com uma folga de `CD_LATE_MS`. Recarga desconhecida ou curta (menos de
+ * `COOLDOWN_MIN_GAP_MS`) não tem trechos: um uso de diferença ali é ruído.
+ */
+export function cooldownReadyIdle(times: number[], gapMs: number | null, startMs: number, endMs: number): [number, number][] {
+  if (gapMs == null || gapMs < COOLDOWN_MIN_GAP_MS || endMs <= startMs) return [];
+  const out: [number, number][] = [];
+  let readyAt = startMs;
+  for (const t of [...times].filter((x) => x >= startMs && x <= endMs).sort((a, b) => a - b)) {
+    if (t - readyAt > CD_LATE_MS) out.push([readyAt, t]);
+    readyAt = Math.max(readyAt, t + gapMs);
+  }
+  if (endMs - readyAt > CD_LATE_MS) out.push([readyAt, endMs]);
+  return out;
+}
+
 // ---- janelas de burst
 
 /** Cooldown "maior" (de burst): recarga de pelo menos isto (ou só um uso por pull). */

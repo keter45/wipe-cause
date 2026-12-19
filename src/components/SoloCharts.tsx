@@ -14,12 +14,23 @@ export function OutputChart({
   windows,
   unit,
   refLabel,
+  idle,
+  marks,
+  selected,
+  onSelect,
 }: {
   mine: number[];
   ref: number[] | null;
   windows: { startMs: number; endMs: number }[];
   unit: string;
   refLabel: string;
+  /** trechos em que você ficou parado (ms do pull), sombreados */
+  idle?: [number, number][];
+  /** habilidades do boss marcadas no topo (◆), com o texto do tooltip */
+  marks?: { t: number; label: string }[];
+  /** trecho escolhido; com `onSelect`, os números dos trechos viram botões */
+  selected?: number | null;
+  onSelect?: (i: number) => void;
 }) {
   const t = useMessages(soloChartMsg);
   const box = useRef<HTMLDivElement>(null);
@@ -51,7 +62,18 @@ export function OutputChart({
             <span className="out-key ref" aria-hidden /> {refLabel}
           </span>
         )}
+        {idle && idle.length > 0 && (
+          <span>
+            <span className="out-key idle" aria-hidden /> {t.idle}
+          </span>
+        )}
+        {marks && marks.length > 0 && (
+          <span>
+            <span className="out-mark-key" aria-hidden>◆</span> {t.bossCast}
+          </span>
+        )}
         <span className="muted">{t.every5s(unit)}</span>
+        {onSelect && windows.length > 1 && <span className="muted out-pick">{t.pickStretch}</span>}
       </figcaption>
       <div className="out-plot">
         <div className="out-yaxis small muted" aria-hidden>
@@ -67,10 +89,31 @@ export function OutputChart({
           role="img"
           aria-label={t.aria(unit, refLabel, windows.map((w) => t.range(mmss(w.startMs), mmss(w.endMs))).join(', '))}
         >
+          {idle?.map(([a, b], i) => (
+            <div key={`idle-${i}`} className="out-idle" style={{ left: at(a), width: `calc(${at(b)} - ${at(a)})` }} aria-hidden />
+          ))}
           {windows.map((w, i) => (
-            <div key={i} className="out-band" style={{ left: at(w.startMs), width: `calc(${at(w.endMs)} - ${at(w.startMs)})` }}>
-              <span className="out-band-n small">{i + 1}</span>
+            <div key={i} className={`out-band ${selected === i ? 'selected' : ''}`} style={{ left: at(w.startMs), width: `calc(${at(w.endMs)} - ${at(w.startMs)})` }}>
+              {onSelect ? (
+                <button
+                  type="button"
+                  className="out-band-n small"
+                  aria-pressed={selected === i}
+                  aria-label={t.stretch(i + 1, mmss(w.startMs), mmss(w.endMs))}
+                  onClick={() => onSelect(i)}
+                  onPointerMove={(e) => e.stopPropagation()}
+                >
+                  {i + 1}
+                </button>
+              ) : (
+                <span className="out-band-n small">{i + 1}</span>
+              )}
             </div>
+          ))}
+          {marks?.map((m, i) => (
+            <span key={`mark-${i}`} className="out-mark" style={{ left: at(m.t) }} title={m.label}>
+              ◆
+            </span>
           ))}
           <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
             <line x1="0" x2="100" y1="50" y2="50" className="out-grid" vectorEffect="non-scaling-stroke" />

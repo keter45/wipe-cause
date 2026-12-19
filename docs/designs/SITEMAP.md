@@ -29,6 +29,7 @@ Quando usar o fluxo: seção "Fluxo de feature" do
 | [guild-compact-storage.md](guild-compact-storage.md) | Approved | 2026-12-14 | @keter45 | `src/lib/`, `functions/`, `src-tauri/` | Armazenamento compacto da guilda: formato binário colunar e deduplicado (`WCR1`/`WCP1`) com Zstd descompactado no navegador (~3,6× menor e 3–10× mais rápido) |
 | [mechanic-customization.md](mechanic-customization.md) | Implemented | 2026-12-16 | @keter45 | `src/`, `crates/wipe-core`, `encounters/`, `scripts/boss-new.mjs` | Mecânicas do jeito da guilda: cinco níveis (Causa, Grave, Leve, Só dados, Escondida) que valem na hora e no histórico, apelido por mecânica e tela Mecânicas do boss |
 | [raid-tiers.md](raid-tiers.md) | Implemented | 2026-12-19 | @keter45 | `data/raids.json`, `src/`, `scripts/`, `encounters/` | Tier como escopo do app: registro dos tiers e raides, seletor na lateral, Tier com várias raides, divisória e selo de PTR, `raid:new` (preparo para The Worldcore) |
+| [performance-redesign.md](performance-redesign.md) | Implemented | 2026-12-19 | @keter45 | `src/` | Desempenho em três níveis: placar com barras contra a referência, uma lista só do que corrigir pelo custo e o detalhe em abas (Onde perdeu dano, Cooldowns, Abertura, Casts, Guia da spec) |
 
 Status: Proposed → Approved → Implemented → Superseded by `<design>`.
 

@@ -8,6 +8,7 @@ import {
   compareCooldowns,
   compareItems,
   compareRotation,
+  cooldownReadyIdle,
   defaultReference,
   detectCooldowns,
   outputPerSec,
@@ -169,5 +170,24 @@ describe('setup', () => {
   it('distribuição dos secundários', () => {
     const s = statSplit({ strength: 0, agility: 0, stamina: 0, intellect: 0, crit: 500, haste: 250, mastery: 250, versatility: 0, leech: 0, avoidance: 0, speed: 0 });
     expect(s).toEqual({ crit: 50, haste: 25, mastery: 25, versatility: 0 });
+  });
+});
+
+describe('cooldown pronto e parado', () => {
+  it('do começo até o 1º uso e da recarga até o uso seguinte, com folga de 5s', () => {
+    expect(cooldownReadyIdle([10_000, 100_000], 60_000, 0, 180_000)).toEqual([
+      [0, 10_000],
+      [70_000, 100_000],
+      [160_000, 180_000],
+    ]);
+    // usado na hora: nada
+    expect(cooldownReadyIdle([2_000, 63_000], 60_000, 0, 120_000)).toEqual([]);
+  });
+  it('recarga desconhecida ou curta não tem trechos', () => {
+    expect(cooldownReadyIdle([], null, 0, 120_000)).toEqual([]);
+    expect(cooldownReadyIdle([0, 20_000], 20_000, 0, 120_000)).toEqual([]);
+  });
+  it('nunca usado: pronto a luta toda', () => {
+    expect(cooldownReadyIdle([], 120_000, 0, 90_000)).toEqual([[0, 90_000]]);
   });
 });

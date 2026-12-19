@@ -154,13 +154,14 @@ It works with any provider using OpenAI's chat format, with presets for free opt
 
 Each pull's **Performance** tab compares a player with the **top players of the same spec on Warcraft Logs**, with a similar item level (and a similar kill time, if the pull was a kill). In progression there's no kill time: the top's fight is cut at the same time the player stayed alive, so a 2:30 wipe is compared with the first 2:30 of the kill.
 
-- **At the top**: damage (or healing) per second alive, time alive, casts per minute and item level, then **Main differences**. In guild mode you pick the player, and the app remembers the choice.
-- **Burst windows**: pick the cooldowns to compare; each use shows the casts from 3s before to 20s after on a timeline, side by side with the same use by the top.
-- **Cooldowns**: when each one was used, how many times (and how many fit in the time) and whether the 1st use came late or early.
-- **Where the reference pulled ahead**: your damage every 5s against the reference's, with the 3 stretches with the biggest difference and each one's casts side by side.
-- **Casts by ability**: casts per minute and % of damage per ability, and the reading of the [spec's base rotation](#-rotation).
-- **Extra damage taken**: the boss abilities that hit you much more than the reference, per minute alive.
-- **Setup**: combat potion, stat distribution, different talents and items side by side, with missing enchants and gems.
+- **At the top**: in guild mode, the player (the app remembers the choice). On one line, **Compare with** (Tops, In the raid or Bot), the reference (click to change it), the Warcraft Logs menu and **Share**. Below, four numbers with a bar against the reference: damage (or effective HPS) per second alive, idle time, cooldowns on time and rotation score. Clicking a number opens the tab that explains it.
+- **For the next pull**: a single list, from what cost the most to what cost the least, joining your mistakes and what the reference did differently (a cooldown with fewer uses or used late, an ability cast much less, potion, procs). Each row has the moment (▶ in the video), the cost as a bar and you × reference. Three in view, the rest under **N more**; what you did right shows with ✓.
+- **Tabs** (the page opens on the one for the costliest mistake):
+  - **Where you lost damage**: your damage every 5s against the reference's, with the time you stood idle, the boss hits after which you stopped (◆) and the stretches with the biggest difference: click a number to see that stretch's casts side by side, on a ruler in seconds, with the time each of you stood idle (hatched) and how many casts each made. Click an ability to see only its casts on both rows. For healers, **Healing**.
+  - **Cooldowns**: one row per cooldown, with the reference's uses behind, yours as dots and the time it sat ready and unused in red. Those on time are grouped below. Click a use to see the casts of the next 20s next to the reference's same use.
+  - **Opener**: the tops' opener, with **missing** under what didn't make it into yours.
+  - **Casts**: casts per minute of each ability as bars, starting with only the differences (**All** shows the rest). Collapsed below: potions, extra damage taken and setup (stats, talents, items, enchants and gems).
+  - **Spec guide**: key points and priority, with **you missed here** on the rows where you made mistakes.
 - **Share**: the player's report becomes a card (see [Share](#-share)) — for people who don't have the app.
 
 To use the tops, sign in with Warcraft Logs in **Settings → Warcraft Logs** (the tab shows a **Connect** button that opens it). Your own API client ([warcraftlogs.com/api/clients](https://www.warcraftlogs.com/api/clients/)) is an advanced option on the same screen, kept in the Windows Credential Manager. Queries only send the boss, spec and report codes; responses are cached. To compare with someone from your own raid, pick **In your own raid** in **Compare with**, in the same tab. If the night's report link is set, the pull also gets links to your fight on Warcraft Logs and WoWAnalyzer; with a top as the reference, the tab also links to their Raider.IO and Warcraft Logs profiles and to both logs side by side.
@@ -169,12 +170,8 @@ To use the tops, sign in with Warcraft Logs in **Settings → Warcraft Logs** (t
 
 At the top, **Guild / Solo** switches the app's focus. In guild mode, the question is why the raid wiped. In solo, it's how **you** can improve. "You" is whoever recorded the log; when analyzing from Warcraft Logs, or to look at another character, choose on the screen itself.
 
-- **Pull → You tab**: at the top, four colored cards (green good, yellow attention, red bad, gray context only): output, rotation, survival and mechanic mistakes. Then **For the next pull**: your mistakes sorted by what they cost, each with the moment (▶ in the video) and what to do. Below, tabs:
-  - **Mechanics:** your deaths and mechanic mistakes, each with a **replay** of the seconds before (your path, the hits you took, what was on the ground), and the defensives the spec's tops use on this boss's mechanics.
-  - **Rotation** (or **Healing**, for healers): the reading of the [spec's base rotation](#-rotation), with the tops on the same boss on every item; for healers, the [healing comparison](#-healers).
-  - **Cooldowns:** cooldown usage and, for healers, on which boss mechanic the reference uses each big cooldown.
-  - **Spec guide:** key points, priority and sources.
-- **Pull → Detailed comparison tab**: you against a reference (a top of your spec on Warcraft Logs, someone in the raid or yourself on another pull), with everything from the [Performance](#-performance) tab. For healers, the Warcraft Logs search brings kills from other guilds with at least 70% of our healer composition.
+- **Pull → You tab**: at the top, four colored cards (green good, yellow attention, red bad, gray context only): output, rotation, survival and mechanic mistakes. Then **For the next pull**, the same list as in [Performance](#-performance), and **Survival and mechanics**: your deaths and mechanic mistakes, each with a **replay** of the seconds before (your path, the hits you took, what was on the ground), and the defensives the spec's tops use on this boss's mechanics. The rotation card opens the Detailed comparison.
+- **Pull → Detailed comparison tab**: the [Performance](#-performance) screen for you: the [spec's base rotation](#-rotation), cooldowns, opener, casts and guide, against a reference (a top of your spec on Warcraft Logs, someone in the raid or yourself on another pull). For healers, the first tab is the [healing comparison](#-healers), and the Warcraft Logs search brings kills from other guilds with at least 70% of our healer composition; under Cooldowns, on which boss mechanic the reference uses each big cooldown.
 - **Night and boss summary**: your pulls boss by boss, the best of each and the mistakes that repeat.
 - **Progress**: a boss across the saved nights: your best output, rotation, deaths and mechanic mistakes per pull.
 

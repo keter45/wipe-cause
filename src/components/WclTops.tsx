@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { ExternalLink, Settings2, Trophy } from 'lucide-react';
+import { Settings2, Trophy } from 'lucide-react';
 import type { Pull } from '../types';
-import { hasBackend, openExternal } from '../lib/api';
+import { hasBackend } from '../lib/api';
 import { shortName } from '../lib/format';
 import { fetchRankings, healerCompCandidates, ownFight, pickTops, TOPS_SHOWN, withoutExternalPI, profileUrls, wclCompareUrl, wclRangeUrl, wowAnalyzerUrl, type TopRanking, type WclFightRef, type WclView } from '../lib/wclApi';
 import { useSetup } from '../lib/setup';
@@ -12,43 +12,21 @@ import { wclTopsMsg } from './WclTops.i18n';
 
 /**
  * Busca dos tops da spec, automática quando o client da API já está salvo (os rankings ficam em
- * cache por dia). Sem client, leva à página de Configurações.
+ * cache por dia). `state`: só no app, ainda lendo as configurações, sem client (leva às
+ * Configurações) ou pronto. A tela mostra "buscando", a mensagem e os botões onde couber.
  */
-export function WclTopsButton({ me, onTops }: { me: Sample; onTops: (tops: TopRanking[]) => void }) {
+export function useWclTops(me: Sample, onTops: (tops: TopRanking[]) => void) {
   const { status, openSettings } = useSetup();
-  const t = useMessages(wclTopsMsg);
+  const t = messagesOf(wclTopsMsg);
   const configured = !!status?.wcl?.configured;
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   /** resultado da busca de healer (quantos logs passaram no filtro de composição) */
   const [info, setInfo] = useState<string | null>(null);
   const [searched, setSearched] = useState(false);
-
-  useEffect(() => {
-    if (hasBackend && configured && !searched) {
-      setSearched(true);
-      void search();
-    }
-  }); // eslint-disable-line react-hooks/exhaustive-deps
-
-  if (!hasBackend) return <p className="muted small">{t.appOnly}</p>;
-  if (!status) return null;
-  if (!configured)
-    return (
-      <div className="panel setup-cta">
-        <Trophy size={20} strokeWidth={1.5} className="muted" aria-hidden />
-        <div>
-          <h3>{t.ctaTitle}</h3>
-          <p className="muted small">{t.ctaText}</p>
-        </div>
-        <button className="btn primary" onClick={() => openSettings('wcl')}>
-          <Settings2 size={14} strokeWidth={1.5} aria-hidden /> {t.connect}
-        </button>
-      </div>
-    );
-
   // healer: kills de outras guildas com composição de healers parecida (nunca os tops nem a nossa raid)
   const healer = me.player.role === 'healer';
+
   async function search() {
     setBusy(true);
     setMsg(null);
@@ -73,23 +51,46 @@ export function WclTopsButton({ me, onTops }: { me: Sample; onTops: (tops: TopRa
     }
   }
 
+  useEffect(() => {
+    if (hasBackend && configured && !searched) {
+      setSearched(true);
+      void search();
+    }
+  }); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const state: 'appOnly' | 'loading' | 'unconfigured' | 'ready' = !hasBackend ? 'appOnly' : !status ? 'loading' : !configured ? 'unconfigured' : 'ready';
+  return { state, busy, msg, info, healer, search, openSettings: () => openSettings('wcl') };
+}
+
+/** Sem client da API: o convite para ligar o Warcraft Logs nas Configurações. */
+export function WclTopsCta({ onOpen }: { onOpen: () => void }) {
+  const t = useMessages(wclTopsMsg);
   return (
-    <div className="wcl-tops">
-      {busy ? (
-        <span className="muted small">
-          <Trophy size={14} strokeWidth={1.5} className="inline-icon" aria-hidden /> {healer ? t.compSearching : t.searching}
-        </span>
-      ) : (
-        <button className="link small" onClick={search}>
-          {t.searchAgain}
-        </button>
-      )}
-      <button className="link small" onClick={() => openSettings('wcl')}>
+    <div className="panel setup-cta">
+      <Trophy size={20} strokeWidth={1.5} className="muted" aria-hidden />
+      <div>
+        <h3>{t.ctaTitle}</h3>
+        <p className="muted small">{t.ctaText}</p>
+      </div>
+      <button className="btn primary" onClick={onOpen}>
+        <Settings2 size={14} strokeWidth={1.5} aria-hidden /> {t.connect}
+      </button>
+    </div>
+  );
+}
+
+/** "Buscar de novo" e "trocar client" (o rodapé da lista de referências). */
+export function WclTopsActions({ tops }: { tops: ReturnType<typeof useWclTops> }) {
+  const t = useMessages(wclTopsMsg);
+  return (
+    <>
+      <button className="link small" onClick={() => void tops.search()} disabled={tops.busy}>
+        {tops.busy ? (tops.healer ? t.compSearching : t.searching) : t.searchAgain}
+      </button>
+      <button className="link small" onClick={tops.openSettings}>
         {t.changeClient}
       </button>
-      {info && <p className="small muted">{info}</p>}
-      {msg && <p className="small bad">{msg}</p>}
-    </div>
+    </>
   );
 }
 
@@ -151,21 +152,4 @@ export function perfLinks(
     for (const p of profileUrls(profile)) out.push({ who: 'profile', label: t.site[p.site](profile.name), url: p.url });
   }
   return out;
-}
-
-/** Links na tela (abrem no navegador padrão). */
-export function PerfLinks({ links }: { links: PerfLink[] }) {
-  if (links.length === 0) return null;
-  return (
-    <p className="perf-links small">
-      {links.map((l, i) => (
-        <span key={l.url}>
-          {(i === 0 || links[i - 1].who !== l.who) && <span className="muted">{messagesOf(wclTopsMsg).who[l.who]}: </span>}
-          <button className="link" onClick={() => openExternal(l.url)}>
-            {l.label} <ExternalLink size={12} strokeWidth={1.5} aria-hidden />
-          </button>
-        </span>
-      ))}
-    </p>
-  );
 }

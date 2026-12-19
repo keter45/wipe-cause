@@ -1,18 +1,16 @@
 import { useMemo, useState } from 'react';
-import { ChevronDown, Footprints, ShieldAlert, Skull, Target } from 'lucide-react';
+import { Footprints, ShieldAlert, Skull, Target } from 'lucide-react';
 import type { PlayerStats, Pull } from '../types';
 import { mmss, num, shortName } from '../lib/format';
-import { candidates, defaultReference, detectCooldowns, isHealer, outputPerSec, type Sample, outputUnit } from '../lib/performance';
-import { costLabel, fairReference, losses, myDeaths, myMechanicFailures, type Loss } from '../lib/solo';
+import { candidates, defaultReference, detectCooldowns, isHealer, outputPerSec, type Sample } from '../lib/performance';
+import { fairReference, losses, myDeaths, myMechanicFailures } from '../lib/solo';
 import { meIn, setSoloCharacter, useSoloCharacter } from '../lib/mode';
 import { useSeek } from '../lib/wcr';
 import { specLabel } from '../lib/specs';
 import { scoreTone } from '../lib/score';
 import { PlayAt } from './VideoPanel';
 import { SpellIcon } from './SpellIcon';
-import { Colored, PlayerName, useMentionsSpell } from './Names';
-import { RotationPanel, uniqueSeconds } from './RotationPanel';
-import { HealerPanel } from './HealerPanel';
+import { Colored, PlayerName } from './Names';
 import { compareHealer } from '../lib/healer';
 import { compareWithTops, type BenchView } from '../lib/bench';
 import { killParseOf, ownPreviousParses } from '../lib/wclParses';
@@ -28,16 +26,18 @@ import { deathReplayExtras, decodeReplay, playerReplay } from '../lib/replay';
 import type { Death } from '../types';
 import { Clamp } from './ui/Clamp';
 import { hasBossRules } from '../lib/rulesGuide';
+import { FixList } from './perf/FixList';
+import type { PerfTab } from './perf/PerfTabs';
 
 /** Modo solo: o pull do ponto de vista de um player só, com o que ele pode corrigir. */
-export function SoloPullView({ pull, nightPulls }: { pull: Pull; nightPulls: Pull[] }) {
+export function SoloPullView({ pull, nightPulls, onOpenPerf }: { pull: Pull; nightPulls: Pull[]; onOpenPerf?: (tab: PerfTab) => void }) {
   const chosen = useSoloCharacter();
   const me = meIn(pull, chosen);
   if (!me) return <WhoAreYou pull={pull} />;
   return (
     <ErrorBoundary label={messagesOf(soloPullMsg).errorScope} resetKey={`${pull.id}:${me.guid}`}>
       {/* a escolha da referência vale para os pulls do mesmo boss; trocou de boss, volta ao padrão */}
-      <SoloPull key={`${me.guid}:${pull.encounterId}:${pull.difficultyId}`} me={{ pull, player: me }} nightPulls={nightPulls} />
+      <SoloPull key={`${me.guid}:${pull.encounterId}:${pull.difficultyId}`} me={{ pull, player: me }} nightPulls={nightPulls} onOpenPerf={onOpenPerf} />
     </ErrorBoundary>
   );
 }
@@ -90,12 +90,10 @@ function sampleLabel(me: Sample, s: Sample): string {
   return s.pull.id === me.pull.id ? shortName(s.player.name) : `${shortName(s.player.name)} · ${pullLabel(s.pull)}`;
 }
 
-function SoloPull({ me, nightPulls }: { me: Sample; nightPulls: Pull[] }) {
+function SoloPull({ me, nightPulls, onOpenPerf }: { me: Sample; nightPulls: Pull[]; onOpenPerf?: (tab: PerfTab) => void }) {
   const t = useMessages(soloPullMsg);
   const seek = useSeek();
   const healer = isHealer(me.player);
-  const unit = outputUnit(me.player);
-  const ls = useMemo(() => losses(me), [me]);
   const out = outputPerSec(me);
 
   // referência do resumo e do cartão: o melhor da mesma spec na noite (ou você num pull melhor);
@@ -114,6 +112,7 @@ function SoloPull({ me, nightPulls }: { me: Sample; nightPulls: Pull[] }) {
   const diff = refOut > 0 ? ((out - refOut) / refOut) * 100 : null;
   const cds = useMemo(() => detectCooldowns([me, ...list]), [me, list]);
   const bench = useMemo(() => compareWithTops(me.pull, me.player), [me]);
+  const ls = useMemo(() => losses(me, bench), [me, bench]);
   // kill: o parse do Warcraft Logs (salvo) e o dele nos kills anteriores deste boss
   const parse = killParseOf(me.pull, me.player);
   const own = ownPreviousParses(me.pull, me.player.name);
@@ -124,16 +123,6 @@ function SoloPull({ me, nightPulls }: { me: Sample; nightPulls: Pull[] }) {
   const r = me.player.rotation;
   const healerCmp = useMemo(() => (healer ? compareHealer(me.pull, me.player) : null), [healer, me]);
   const healerRef = healerCmp?.context.hps ?? null;
-  const problems = r ? r.findings.filter((f) => f.count > 0 && f.id !== 'cooldowns').length : 0;
-  const tabs: { key: SoloTab; label: string; count?: number; tone?: string }[] = [
-    { key: 'mechanics', label: t.tabs.mechanics, count: mechCount + deaths.length, tone: deaths.length || mechCount > 2 ? 'bad' : 'warn' },
-    { key: 'main', label: healer ? t.tabs.healing : t.tabs.rotation, count: (healerCmp?.tips.length ?? 0) + problems, tone: 'warn' },
-    { key: 'cooldowns', label: t.tabs.cooldowns },
-    ...(r ? [{ key: 'guide' as const, label: t.tabs.guide }] : []),
-  ];
-  // abre onde há o que ver: mecânica errada primeiro, senão a cura/rotação
-  const [tab, setTab] = useState<SoloTab>(mechCount + deaths.length > 0 ? 'mechanics' : 'main');
-
   return (
     <div className="solo">
       <div className="solo-head">
@@ -172,6 +161,7 @@ function SoloPull({ me, nightPulls }: { me: Sample; nightPulls: Pull[] }) {
           label={t.rotation}
           value={r ? String(r.score) : t.underConstruction}
           sub={r ? t.idle(mmss(r.downtimeMs)) : specLabel(me.player.specId)}
+          onClick={r && onOpenPerf ? () => onOpenPerf('lost') : undefined}
         />
         <Stat
           tone={deaths.length ? 'bad' : 'good'}
@@ -187,42 +177,13 @@ function SoloPull({ me, nightPulls }: { me: Sample; nightPulls: Pull[] }) {
         />
       </StatGrid>
 
-      <NextPull losses={ls} unit={unit} seek={seek} />
+      <FixList losses={ls} healer={healer} who="tops" fine={(r?.findings ?? []).filter((f) => f.count === 0 && f.id !== 'cooldowns').map((f) => trLoc(f.title))} seek={seek} />
 
-      <div className="solo-tabs" role="tablist" aria-label={t.tabsAria}>
-        {tabs.map((x) => (
-          <button key={x.key} role="tab" aria-selected={tab === x.key} className={tab === x.key ? 'active' : ''} onClick={() => setTab(x.key)}>
-            {x.label}
-            {x.count != null && x.count > 0 && <span className={`tab-count ${x.tone ?? ''}`}>{x.count}</span>}
-          </button>
-        ))}
-      </div>
-
-      {tab === 'mechanics' && <Mechanics me={me} bench={bench} seek={seek} />}
-      {tab === 'main' && (
-        <>
-          {healer && <HealerPanel pull={me.pull} me={me.player} part="healing" />}
-          {r ? (
-            <RotationPanel rotation={r} bench={bench} boss={me.pull.encounterName} part="findings" />
-          ) : (
-            <p className="rot-wip small">
-              <span className="chip">{t.wipChip}</span> {t.wipText(specLabel(me.player.specId))}
-            </p>
-          )}
-        </>
-      )}
-      {tab === 'cooldowns' && (
-        <>
-          {healer && <HealerPanel pull={me.pull} me={me.player} part="cooldowns" />}
-          {r && <RotationPanel rotation={r} bench={bench} boss={me.pull.encounterName} part="cooldowns" />}
-        </>
-      )}
-      {tab === 'guide' && r && <RotationPanel rotation={r} bench={bench} boss={me.pull.encounterName} part="guide" />}
+      <Mechanics me={me} bench={bench} seek={seek} />
     </div>
   );
 }
 
-type SoloTab = 'mechanics' | 'main' | 'cooldowns' | 'guide';
 
 /**
  * Um número do resumo com a cor do que ele significa: verde bom, amarelo atenção, vermelho ruim,
@@ -237,73 +198,6 @@ function At({ t, seek }: { t: number; seek: ((t: number) => void) | null }) {
     </span>
   );
 }
-
-// ---- o que corrigir primeiro: o resumo (o que fazer e quando); o detalhe fica na seção de cada assunto
-
-const LOSS_ICON: Partial<Record<Loss['kind'], typeof Skull>> = { death: Skull, mechanic: ShieldAlert, avoidable: ShieldAlert };
-
-function NextPull({ losses: ls, unit, seek }: { losses: Loss[]; unit: string; seek: ((t: number) => void) | null }) {
-  const t = useMessages(soloPullMsg);
-  const mentions = useMentionsSpell();
-  const [all, setAll] = useState(false);
-  if (ls.length === 0)
-    return (
-      <section className="perf-section">
-        <h4>{t.nextPull}</h4>
-        <p className="muted">{t.nothingSerious}</p>
-      </section>
-    );
-  const shown = all ? ls : ls.slice(0, 3);
-  return (
-    <section className="perf-section">
-      <h4>
-        {t.nextPull} <span className="muted small">{t.byCost}</span>
-      </h4>
-      <ol className="solo-losses">
-        {shown.map((l, i) => {
-          const Icon = LOSS_ICON[l.kind];
-          return (
-            <li key={l.key} className={`solo-loss ${i < 3 ? 'top' : ''} cost-${l.weightSec >= 25 ? 'high' : l.weightSec >= 8 ? 'mid' : 'low'}`}>
-              <span className="solo-rank tabular">{i + 1}</span>
-              <div>
-                <div className="solo-loss-title">
-                  {l.spellId != null ? !mentions(l.title) && <SpellIcon spellId={l.spellId} size={18} /> : Icon && <Icon size={16} strokeWidth={1.5} aria-hidden />}
-                  <strong>
-                    <Colored text={l.title} />
-                  </strong>
-                  <span className="muted small">{l.lost != null ? t.lost(num(l.lost), unit === 'HPS', Math.round(l.weightSec), unit) : costLabel(l)}</span>
-                </div>
-                {l.tip && (
-                  <p className="muted small">
-                    <Clamp lines={2}>
-                      <Colored text={l.tip} />
-                    </Clamp>
-                  </p>
-                )}
-                {l.times.length > 0 && (
-                  <span className="chips solo-times">
-                    {uniqueSeconds(l.times)
-                      .slice(0, 6)
-                      .map((t) => (
-                        <At key={t} t={t} seek={seek} />
-                      ))}
-                  </span>
-                )}
-              </div>
-            </li>
-          );
-        })}
-      </ol>
-      {ls.length > 3 && (
-        <button className="link small more-toggle" onClick={() => setAll(!all)} aria-expanded={all}>
-          <ChevronDown size={14} strokeWidth={1.5} className={`chev-down ${all ? 'open' : ''}`} aria-hidden />
-          {all ? t.showTop3 : t.showOthers(ls.length - 3)}
-        </button>
-      )}
-    </section>
-  );
-}
-
 
 // ---- sobrevivência e mecânicas
 

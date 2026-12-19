@@ -20,12 +20,20 @@ export const soloChartMsg = defineMessages(
     every5s: (unit: string) => `${unit} a cada 5s`,
     aria: (unit: string, ref: string, windows: string) => `${unit} ao longo do pull: você e ${ref}. Trechos destacados: ${windows}.`,
     range: (a: string, b: string) => `${a} a ${b}`,
+    idle: 'você parado',
+    bossCast: 'habilidade do boss',
+    pickStretch: 'clique num trecho numerado',
+    stretch: (n: number, a: string, b: string) => `Trecho ${n}: ${a} a ${b}`,
   },
   {
     you: 'You',
     every5s: (unit: string) => `${unit} every 5s`,
     aria: (unit: string, ref: string, windows: string) => `${unit} over the pull: you and ${ref}. Highlighted stretches: ${windows}.`,
     range: (a: string, b: string) => `${a} to ${b}`,
+    idle: 'you idle',
+    bossCast: 'boss ability',
+    pickStretch: 'click a numbered stretch',
+    stretch: (n: number, a: string, b: string) => `Stretch ${n}: ${a} to ${b}`,
   },
 );
 

@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Desempenho — proposta de remodelagem (mockup)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Unbounded:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#131115;--panel:#1b181e;--panel-2:#241f28;--border:#322b36;--text:#f2ecf0;--muted:#a297a5;
+  --accent:#ffb13b;--wipe:#f34455;--kill:#4cc38a;--major:#ff8a3d;--minor:#e7c45a;--info:#8170ff;
+  --radius-sm:6px;--radius:10px;--radius-pill:999px;
+  --font-display:'Unbounded','Segoe UI',system-ui,sans-serif;
+  --ring:0 0 0 1px oklch(0.95 0.01 330 / 0.08);
+  --shadow-card:var(--ring),0 1px 2px oklch(0 0 0 / 0.3);
+  --shaman:#0070dd;
+  color-scheme:dark;font-family:'Instrument Sans','Segoe UI',system-ui,sans-serif;font-size:14px;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);line-height:1.4}
+.page{max-width:1240px;margin:0 auto;padding:20px 24px 60px}
+.tabular{font-variant-numeric:tabular-nums}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+h2,h3{margin:0}
+.btn,.seg button,.tab,.t-chip{white-space:nowrap}
+.btn{background:var(--panel-2);color:var(--text);border:0;box-shadow:var(--ring);border-radius:var(--radius-pill);padding:7px 14px;font:inherit;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.btn:hover{background:#2d2732}
+.btn.ghost{background:transparent;box-shadow:none;color:var(--muted);font-weight:500}
+.btn.ghost:hover{color:var(--text);background:var(--panel-2)}
+.btn:focus-visible,.tab:focus-visible,.seg button:focus-visible,.t-chip:focus-visible{outline:2px solid var(--info);outline-offset:2px}
+.seg{display:inline-flex;background:var(--panel);box-shadow:var(--ring);border-radius:var(--radius-pill);padding:3px}
+.seg button{background:transparent;border:0;color:var(--muted);font:inherit;font-weight:500;padding:6px 14px;border-radius:var(--radius-pill);cursor:pointer}
+.seg button.active{background:var(--text);color:#131115;font-weight:600}
+.ico{width:18px;height:18px;border-radius:4px;vertical-align:-4px;object-fit:cover;box-shadow:0 0 0 1px #0006;display:inline-block;background:#3a3340}
+.ico.lg{width:28px;height:28px;border-radius:6px}
+.sp{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font-weight:500}
+.cls{color:var(--shaman);font-weight:600}
+
+/* cabeçalho */
+.head{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:18px}
+.who{display:flex;align-items:center;gap:10px;margin-right:auto}
+.who .name{font-family:var(--font-display);font-size:20px;font-weight:600}
+.ref{display:flex;align-items:center;gap:8px}
+.ref-pick{display:inline-flex;align-items:center;gap:8px;background:var(--panel);box-shadow:var(--ring);border-radius:var(--radius-pill);padding:6px 12px 6px 8px;cursor:pointer;border:0;color:var(--text);font:inherit}
+.rank{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--panel-2);font-size:12px;font-weight:700;color:var(--accent)}
+
+/* placar */
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:22px}
+.kpi{background:var(--panel);box-shadow:var(--shadow-card);border-radius:var(--radius);padding:14px 16px;display:flex;flex-direction:column;gap:6px;cursor:pointer;border:0;color:inherit;font:inherit;text-align:left}
+.kpi:hover{background:#211d25}
+.kpi-label{color:var(--muted);font-size:13px;display:flex;align-items:center;gap:6px}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+.kpi-value{font-family:var(--font-display);font-size:26px;font-weight:600;letter-spacing:-.01em;display:flex;align-items:baseline;gap:8px}
+.delta{font-size:14px;font-family:'Instrument Sans',sans-serif;font-weight:700}
+.bad{color:var(--wipe)}.warn{color:var(--minor)}.good{color:var(--kill)}
+.bullet{position:relative;height:6px;background:var(--panel-2);border-radius:3px;margin-top:2px}
+.bullet .fill{position:absolute;left:0;top:0;bottom:0;border-radius:3px}
+.bullet .mark{position:absolute;top:-4px;width:2px;height:14px;background:var(--text);border-radius:1px}
+.kpi-sub{font-size:12.5px;color:var(--muted);display:flex;justify-content:space-between}
+
+/* próximo pull */
+.sec-h{display:flex;align-items:baseline;gap:10px;margin:0 0 10px}
+.sec-h h2{font-size:16px;font-weight:700}
+.fixes{display:flex;flex-direction:column;gap:8px;margin-bottom:26px}
+.fix{display:grid;grid-template-columns:28px minmax(0,1.5fr) minmax(170px,.8fr) minmax(150px,.7fr);gap:16px;align-items:center;background:var(--panel);box-shadow:var(--shadow-card);border-radius:var(--radius);padding:12px 16px}
+.fix:hover{background:#211d25}
+.n{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:13px}
+.n.high{background:color-mix(in srgb,var(--wipe) 22%,transparent);color:#ff8f9a}
+.n.mid{background:color-mix(in srgb,var(--minor) 20%,transparent);color:var(--minor)}
+.fix-title{font-weight:700;font-size:15px;display:flex;align-items:center;gap:8px}
+.fix-tip{color:var(--muted);font-size:13px;margin-top:3px}
+.cost{display:flex;flex-direction:column;gap:5px}
+.cost-bar{height:8px;border-radius:4px;background:var(--panel-2);overflow:hidden}
+.cost-bar span{display:block;height:100%;border-radius:4px}
+.cmp{font-size:12.5px;color:var(--muted);display:flex;flex-direction:column;gap:4px}
+.times{display:flex;gap:4px;flex-wrap:wrap;margin-top:7px}
+.t-chip{font-size:12px;background:var(--panel-2);border:0;color:var(--text);border-radius:var(--radius-pill);padding:2px 8px;cursor:pointer;font-variant-numeric:tabular-nums}
+.t-chip:hover{background:#3a3340}
+.more{margin-top:2px}
+.ok-line{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--muted);padding:4px 2px}
+.ok-line .good{font-weight:600}
+
+/* abas */
+.tabs{display:inline-flex;gap:2px;background:var(--panel);box-shadow:var(--ring);border-radius:var(--radius-pill);padding:3px;margin-bottom:14px}
+.tab{background:transparent;border:0;color:var(--muted);font:inherit;font-weight:500;padding:7px 16px;border-radius:var(--radius-pill);cursor:pointer;display:inline-flex;gap:6px;align-items:center}
+.tab.active{background:var(--panel-2);color:var(--text);font-weight:600}
+.badge{font-size:11.5px;font-weight:700;border-radius:var(--radius-pill);padding:0 6px;line-height:17px}
+.badge.bad{background:color-mix(in srgb,var(--wipe) 22%,transparent)}
+.badge.warn{background:color-mix(in srgb,var(--minor) 20%,transparent)}
+.panel{background:var(--panel);box-shadow:var(--shadow-card);border-radius:var(--radius);padding:16px 18px}
+.pane{display:none}.pane.active{display:block}
+
+/* linha do tempo */
+.legend{display:flex;gap:16px;font-size:12.5px;color:var(--muted);margin-bottom:6px;align-items:center;flex-wrap:wrap}
+.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px}
+.legend .idle{width:12px;height:10px;background:color-mix(in srgb,var(--wipe) 30%,transparent)}
+svg text{fill:var(--muted);font-size:11px;font-family:'Instrument Sans',sans-serif}
+.win-detail{margin-top:12px;background:var(--panel-2);border-radius:var(--radius);padding:12px 14px}
+.win-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.win-head strong{font-size:15px}
+.lane{display:grid;grid-template-columns:90px 1fr;align-items:center;gap:8px;min-height:36px}
+.lane-track{position:relative;height:30px;border-bottom:1px solid var(--border)}
+.lane-track img,.lane-track .ico{position:absolute;top:3px;width:24px;height:24px;border-radius:5px}
+.miss{box-shadow:0 5px 0 -2px var(--minor)!important}
+
+/* cooldowns */
+.cd-row{display:grid;grid-template-columns:200px 1fr 120px;gap:12px;align-items:center;padding:6px 0}
+.cd-track{position:relative;height:22px}
+.cd-track .ref{position:absolute;top:2px;height:18px;width:10px;border-radius:3px;background:color-mix(in srgb,var(--info) 28%,transparent)}
+.cd-track .me{position:absolute;top:6px;width:10px;height:10px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--panel)}
+.cd-track .lost{position:absolute;top:9px;height:4px;border-radius:2px;background:color-mix(in srgb,var(--wipe) 55%,transparent)}
+.cd-track::before{content:"";position:absolute;left:0;right:0;top:10px;height:2px;background:var(--panel-2)}
+.cd-res{text-align:right;font-size:13px}
+.group-h{font-size:12.5px;color:var(--muted);margin:12px 0 2px;display:flex;align-items:center;gap:6px}
+
+/* abertura */
+.open-row{display:grid;grid-template-columns:90px 1fr;align-items:center;gap:10px;margin:6px 0}
+.open-icons{display:flex;gap:6px}
+.open-icons .ico{width:30px;height:30px;border-radius:6px}
+
+/* casts */
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font-size:12.5px;color:var(--muted);font-weight:500;padding:6px 8px;border-bottom:1px solid var(--border)}
+td{padding:8px;border-bottom:1px solid #2a242e}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.pair{display:flex;flex-direction:column;gap:3px;min-width:160px}
+.pair .b{height:5px;border-radius:3px}
+.tag{font-size:12px;font-weight:600;border-radius:var(--radius-pill);padding:1px 8px}
+.tag.warn{background:color-mix(in srgb,var(--minor) 18%,transparent);color:var(--minor)}
+.tag.bad{background:color-mix(in srgb,var(--wipe) 18%,transparent);color:#ff8f9a}
+.tag.mut{background:var(--panel-2);color:var(--muted)}
+
+/* guia */
+.guide{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.prio{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:4px}
+.prio li{display:grid;grid-template-columns:22px 1fr;gap:6px;align-items:center;padding:4px 6px;border-radius:var(--radius-sm)}
+.prio li.hit{background:var(--panel-2)}
+.prio .k{color:var(--muted);font-size:12px;text-align:right}
+.cond{color:var(--muted);font-size:12.5px}
+
+details.more-sec{margin-top:16px}
+details.more-sec summary{cursor:pointer;color:var(--info);font-size:13px;list-style:none}
+details.more-sec summary::-webkit-details-marker{display:none}
+
+@media (max-width:900px){.kpis{grid-template-columns:repeat(2,1fr)}.fix{grid-template-columns:28px 1fr}.fix .cost,.fix .cmp{grid-column:2}.guide{grid-template-columns:1fr}.cd-row{grid-template-columns:150px 1fr 100px}}
+.note{margin:30px 0 0;font-size:12px;color:var(--muted);border-top:1px dashed var(--border);padding-top:12px}
+</style>
+</head>
+<body>
+<div class="page">
+
+  <!-- 1. Quem e contra quem -->
+  <header class="head">
+    <div class="who">
+      <img class="ico lg" data-i="classicon_shaman" alt="">
+      <span class="name cls">Limamaria</span>
+      <span class="muted">Elemental · pull 14 · wipe 9:51</span>
+    </div>
+    <div class="ref">
+      <span class="muted small">Comparar com</span>
+      <div class="seg" role="radiogroup" aria-label="Comparar com">
+        <button class="active" role="radio" aria-checked="true">Tops</button>
+        <button role="radio" aria-checked="false">Na raide</button>
+        <button role="radio" aria-checked="false">Robô</button>
+      </div>
+      <button class="ref-pick" title="Trocar a referência (8 tops do WCL)"><span class="rank">1</span><span style="color:var(--shaman);font-weight:600">Zerokis</span><span class="muted tabular">333,7 mil</span><span class="muted">▾</span></button>
+      <button class="btn ghost" title="Abrir no Warcraft Logs: você, referência ou lado a lado">WCL ↗</button>
+      <button class="btn">Compartilhar</button>
+    </div>
+  </header>
+
+  <!-- 2. Placar: 4 números, cada um leva à sua aba -->
+  <section class="kpis" aria-label="Placar">
+    <button class="kpi" data-go="timeline">
+      <span class="kpi-label"><span class="dot" style="background:var(--wipe)"></span>Dano por segundo vivo</span>
+      <span class="kpi-value tabular">280,8 mil <span class="delta bad">−16%</span></span>
+      <div class="bullet"><span class="fill" style="width:70%;background:var(--wipe)"></span><span class="mark" style="left:84%"></span></div>
+      <span class="kpi-sub"><span>você</span><span>│ Zerokis 333,7 mil</span></span>
+    </button>
+    <button class="kpi" data-go="timeline">
+      <span class="kpi-label"><span class="dot" style="background:var(--wipe)"></span>Tempo parado</span>
+      <span class="kpi-value tabular">1:32 <span class="delta bad">17%</span></span>
+      <div class="bullet"><span class="fill" style="width:17%;background:var(--wipe)"></span><span class="mark" style="left:2%"></span></div>
+      <span class="kpi-sub"><span>do tempo vivo</span><span>│ tops 2%</span></span>
+    </button>
+    <button class="kpi" data-go="cds">
+      <span class="kpi-label"><span class="dot" style="background:var(--minor)"></span>Cooldowns</span>
+      <span class="kpi-value tabular">4/6 <span class="delta warn">em dia</span></span>
+      <div class="bullet"><span class="fill" style="width:67%;background:var(--minor)"></span><span class="mark" style="left:100%;margin-left:-2px"></span></div>
+      <span class="kpi-sub"><span>2 parados</span><span>│ tops 6/6</span></span>
+    </button>
+    <button class="kpi" data-go="guide">
+      <span class="kpi-label"><span class="dot" style="background:var(--kill)"></span>Rotação</span>
+      <span class="kpi-value tabular">93 <span class="delta muted" style="font-weight:500">/100</span></span>
+      <div class="bullet"><span class="fill" style="width:93%;background:var(--kill)"></span><span class="mark" style="left:97%"></span></div>
+      <span class="kpi-sub"><span>prioridade e procs</span><span>│ tops 97</span></span>
+    </button>
+  </section>
+
+  <!-- 3. Para o próximo pull: tudo o que dá para corrigir, numa lista só, pelo que custou -->
+  <div class="sec-h"><h2>Para o próximo pull</h2><span class="muted small">pelo dano que custou</span></div>
+  <section class="fixes">
+    <article class="fix">
+      <span class="n high">1</span>
+      <div>
+        <div class="fix-title">Tempo sem castar</div>
+        <div class="fix-tip">Andando: <span class="sp"><img class="ico" data-i="spell_shaman_spiritwalkersgrace" alt="">Spiritwalker's Grace</span> e instantâneos.</div>
+        <div class="times"><button class="t-chip">▶ 1:41</button><button class="t-chip">▶ 2:09</button><button class="t-chip">▶ 3:43</button><button class="t-chip">▶ 3:51</button><button class="t-chip muted">+6</button></div>
+      </div>
+      <div class="cost"><span class="tabular" style="font-weight:700">~25,9 mi <span class="muted small" style="font-weight:400">de dano</span></span><div class="cost-bar"><span style="width:100%;background:var(--wipe)"></span></div></div>
+      <div class="cmp"><span>você <b class="bad">83%</b> castando</span><div class="bullet"><span class="fill" style="width:83%;background:var(--wipe)"></span><span class="mark" style="left:98%"></span></div><span>│ tops 98%</span></div>
+    </article>
+    <article class="fix">
+      <span class="n high">2</span>
+      <div>
+        <div class="fix-title">Cooldown parado</div>
+        <div class="fix-tip"><span class="sp"><img class="ico" data-i="ability_thunderking_lightningwhip" alt="">Stormkeeper</span> e <span class="sp"><img class="ico" data-i="spell_shaman_ancestralswiftness" alt="">Ancestral Swiftness</span> no cooldown.</div>
+        <div class="times"><button class="t-chip">▶ 2:30</button><button class="t-chip">▶ 6:10</button></div>
+      </div>
+      <div class="cost"><span class="tabular" style="font-weight:700">~11 mi</span><div class="cost-bar"><span style="width:43%;background:var(--wipe)"></span></div></div>
+      <div class="cmp"><span>4 de 6 usos</span><div class="bullet"><span class="fill" style="width:67%;background:var(--minor)"></span><span class="mark" style="left:100%;margin-left:-2px"></span></div><span>│ tops 6 de 6</span></div>
+    </article>
+    <article class="fix">
+      <span class="n mid">3</span>
+      <div>
+        <div class="fix-title"><span class="sp"><img class="ico" data-i="spell_shaman_maelstromweapon" alt="">Maelstrom desperdiçado</span></div>
+        <div class="fix-tip">Gaste com <span class="sp"><img class="ico" data-i="spell_nature_earthshock" alt="">Earth Shock</span> a ~15 do teto.</div>
+        <div class="times"><button class="t-chip">▶ 2:27</button><button class="t-chip">▶ 4:57</button><button class="t-chip">▶ 5:02</button><button class="t-chip muted">+4</button></div>
+      </div>
+      <div class="cost"><span class="tabular" style="font-weight:700">~3,2 mi</span><div class="cost-bar"><span style="width:13%;background:var(--minor)"></span></div></div>
+      <div class="cmp"><span>231 de 3150 perdidos</span><div class="bullet"><span class="fill" style="width:93%;background:var(--minor)"></span><span class="mark" style="left:96%"></span></div><span>│ tops 96%</span></div>
+    </article>
+    <div class="ok-line">
+      <button class="btn ghost more">▾ Mais 3 <span class="muted">(Lightning Bolt em AoE, Lava Surge, abertura)</span></button>
+      <span><span class="good">✓</span> Flame Shock no alvo</span><span><span class="good">✓</span> Purging Flames</span>
+    </div>
+  </section>
+
+  <!-- 4. Detalhe em abas: só uma coisa por vez -->
+  <nav class="tabs" role="tablist" aria-label="Detalhe">
+    <button class="tab active" role="tab" data-tab="timeline">Onde perdeu dano <span class="badge bad">3</span></button>
+    <button class="tab" role="tab" data-tab="cds">Cooldowns <span class="badge warn">2</span></button>
+    <button class="tab" role="tab" data-tab="open">Abertura <span class="badge warn">1</span></button>
+    <button class="tab" role="tab" data-tab="casts">Casts</button>
+    <button class="tab" role="tab" data-tab="guide">Guia da spec</button>
+  </nav>
+
+  <!-- 4a. Onde perdeu dano -->
+  <section class="pane panel active" id="pane-timeline">
+    <div class="legend">
+      <span><i style="background:var(--accent)"></i>Você</span>
+      <span><i style="background:var(--info)"></i>Zerokis</span>
+      <span><i class="idle"></i>você parado</span>
+      <span>◆ habilidade do boss</span>
+      <span class="muted" style="margin-left:auto">clique num trecho numerado</span>
+    </div>
+    <svg id="chart" viewBox="0 0 1160 230" width="100%" role="img" aria-label="Dano a cada 5 segundos, você e a referência"></svg>
+    <div class="win-detail" id="win">
+      <div class="win-head">
+        <span class="n high">1</span><strong class="tabular">4:25 – 4:40</strong>
+        <span class="muted small tabular">você 12 mil × Zerokis 410 mil · depois de <span class="sp"><img class="ico" data-i="ability_creature_poison_02" alt="">Defect: Weakened</span></span>
+        <button class="btn ghost" style="margin-left:auto">▶ Replay</button>
+      </div>
+      <div class="lane"><span class="muted small">Você</span><div class="lane-track" id="lane-me"></div></div>
+      <div class="lane"><span class="muted small">Zerokis</span><div class="lane-track" id="lane-ref"></div></div>
+      <p class="small muted" style="margin:10px 0 0">Ele usou mais: <span class="sp"><img class="ico" data-i="spell_shaman_lavaburst" alt="">Lava Burst</span> 3× <span class="muted">(você 0)</span> · <span class="sp"><img class="ico" data-i="spell_nature_chainlightning" alt="">Chain Lightning</span> 2× <span class="muted">(você 0)</span></p>
+    </div>
+  </section>
+
+  <!-- 4b. Cooldowns -->
+  <section class="pane panel" id="pane-cds">
+    <div class="legend"><span><span class="dot" style="background:var(--accent)"></span> seu uso</span><span><i style="background:color-mix(in srgb,var(--info) 40%,transparent);height:10px;width:10px"></i>uso do Zerokis</span><span><i style="background:color-mix(in srgb,var(--wipe) 55%,transparent)"></i>pronto e parado</span><span class="muted" style="margin-left:auto">clique num uso para ver os 20 s seguintes</span></div>
+    <div id="cd-bad"></div>
+    <div class="group-h"><span class="good">✓</span> 4 em dia</div>
+    <div id="cd-ok"></div>
+  </section>
+
+  <!-- 4c. Abertura -->
+  <section class="pane panel" id="pane-open">
+    <p style="margin:0 0 10px"><span class="tag warn">Falta 1</span> Os tops abrem com <span class="sp"><img class="ico" data-i="shaman_talent_elementalblast" alt="">Elemental Blast</span>.</p>
+    <div class="open-row"><span class="muted small">Tops aqui</span><div class="open-icons" id="op-top"></div></div>
+    <div class="open-row"><span class="muted small">Você</span><div class="open-icons" id="op-me"></div></div>
+  </section>
+
+  <!-- 4d. Casts -->
+  <section class="pane panel" id="pane-casts">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+      <div class="seg"><button class="active">Só as diferenças</button><button>Todas</button></div>
+      <span class="muted small">casts por minuto, você │ Zerokis</span>
+    </div>
+    <table>
+      <thead><tr><th>Habilidade</th><th>Por minuto</th><th class="num">% do dano</th><th></th></tr></thead>
+      <tbody id="casts"></tbody>
+    </table>
+    <details class="more-sec"><summary>▸ Poções, dano evitável e setup</summary><p class="muted small">(seções que hoje ficam no fim da página: Poções, Dano tomado a mais, Setup e talentos)</p></details>
+  </section>
+
+  <!-- 4e. Guia da spec -->
+  <section class="pane panel" id="pane-guide">
+    <div class="guide">
+      <div>
+        <h3 style="font-size:14px;margin-bottom:8px">Prioridade <span class="muted small" style="font-weight:400">· alvo único</span></h3>
+        <ol class="prio" id="prio"></ol>
+      </div>
+      <div>
+        <h3 style="font-size:14px;margin-bottom:8px">O essencial</h3>
+        <ol class="prio">
+          <li><span class="k">1</span><span>Sempre castando.</span></li>
+          <li><span class="k">2</span><span>Cooldowns no cooldown.</span></li>
+          <li><span class="k">3</span><span>Procs antes de acabar.</span></li>
+        </ol>
+        <p class="small muted" style="margin-top:14px">Fontes: SimulationCraft · Wowhead ↗</p>
+      </div>
+    </div>
+  </section>
+
+  <p class="note">Mockup estático da proposta (dados do pull 14 da Limamaria, aproximados). Ícones do Wowhead; o que não carregar aparece como quadrado.</p>
+</div>
+
+<script>
+const ICON = n => `https://wow.zamimg.com/images/wow/icons/medium/${n}.jpg`;
+function fix(img){img.onerror=()=>{img.removeAttribute('src');img.style.background='#3a3340'};img.src=ICON(img.dataset.i)}
+document.querySelectorAll('img[data-i]').forEach(fix);
+const ic = (n, cls='ico', title='') => `<img class="${cls}" data-i="${n}" alt="${title}" title="${title}">`;
+
+// abas
+const panes = ['timeline','cds','open','casts','guide'];
+function go(k){
+  document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.dataset.tab===k));
+  panes.forEach(p=>document.getElementById('pane-'+p).classList.toggle('active',p===k));
+}
+document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>go(t.dataset.tab));
+document.querySelectorAll('.kpi').forEach(k=>k.onclick=()=>{go(k.dataset.go);document.querySelector('.tabs').scrollIntoView({behavior:'smooth'})});
+
+// gráfico: dano a cada 5s
+const W=1160,H=230,L=46,R=10,T=26,B=28,N=118;
+let s=7;const rnd=()=>(s=(s*9301+49297)%233280)/233280;
+const ref=[],me=[];
+for(let i=0;i<N;i++){let b=330+rnd()*90; if(i>58&&i<64)b=900+rnd()*300; if(i>29&&i<33)b=650; ref.push(b);}
+const idle=[[20,22],[25,27],[52,56],[69,71],[74,76]];
+for(let i=0;i<N;i++){let v=ref[i]*(0.75+rnd()*0.2); if(idle.some(([a,b])=>i>=a&&i<=b))v=20+rnd()*30; me.push(v)}
+const max=1300,x=i=>L+(W-L-R)*i/(N-1),y=v=>H-B-(H-B-T)*v/max;
+let g='';
+idle.forEach(([a,b])=>g+=`<rect x="${x(a)}" y="${T}" width="${x(b)-x(a)}" height="${H-B-T}" fill="#f3445522"/>`);
+[0,650,1300].forEach(v=>g+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="#322b36" stroke-dasharray="${v?'2 4':''}"/><text x="${L-8}" y="${y(v)+4}" text-anchor="end">${v?(v>=1000?(v/1000).toFixed(1).replace('.',',')+' mi':v+' mil'):'0'}</text>`);
+for(let m=0;m<=9;m++)g+=`<text x="${x(m*12)}" y="${H-8}" text-anchor="middle">${m}:00</text>`;
+const path=a=>a.map((v,i)=>`${i?'L':'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join('');
+g+=`<path d="${path(ref)}" fill="none" stroke="#8170ff" stroke-width="2" stroke-dasharray="5 4"/>`;
+g+=`<path d="${path(me)}" fill="none" stroke="#ffb13b" stroke-width="2"/>`;
+[[19,'Spectral Coils'],[51,'Defect: Weakened'],[68,'Spectral Coils']].forEach(([i,n])=>g+=`<text x="${x(i)}" y="14" text-anchor="middle" style="fill:#f2ecf0">◆</text><title>${n}</title>`);
+[[53,1],[25,2],[69,3]].forEach(([i,n])=>g+=`<g style="cursor:pointer"><circle cx="${x(i)}" cy="${T+12}" r="10" fill="${n===1?'#f34455':'#241f28'}"/><text x="${x(i)}" y="${T+16}" text-anchor="middle" style="fill:#f2ecf0;font-weight:700">${n}</text></g>`);
+document.getElementById('chart').innerHTML=g;
+
+// faixas da janela 1
+const lane=(id,list)=>document.getElementById(id).innerHTML=list.map(([p,n,miss])=>`<img class="${miss?'miss':''}" data-i="${n}" style="left:${p}%" alt="">`).join('');
+lane('lane-me',[[2,'spell_nature_lightning'],[60,'spell_nature_lightning'],[88,'spell_fire_flameshock']]);
+lane('lane-ref',[[1,'spell_shaman_lavaburst',1],[12,'spell_nature_chainlightning',1],[22,'spell_nature_chainlightning',1],[33,'spell_shaman_lavaburst',1],[45,'spell_nature_lightning'],[56,'spell_shaman_lavaburst',1],[67,'spell_nature_earthshock'],[78,'spell_nature_lightning'],[90,'spell_nature_lightning']]);
+
+// cooldowns
+const cdRow=(n,name,me,ref,lost,res)=>`<div class="cd-row"><span class="sp">${ic(n)}${name}</span><div class="cd-track">${ref.map(p=>`<span class="ref" style="left:calc(${p}% - 5px)"></span>`).join('')}${lost.map(([a,b])=>`<span class="lost" style="left:${a}%;width:${b-a}%"></span>`).join('')}${me.map(p=>`<span class="me" style="left:calc(${p}% - 5px)" title="uso"></span>`).join('')}</div><span class="cd-res tabular">${res}</span></div>`;
+document.getElementById('cd-bad').innerHTML=
+  cdRow('ability_thunderking_lightningwhip','Stormkeeper',[3,38,80],[3,30,57,84],[[30,38],[57,80]],'<b class="bad">3</b> <span class="muted">│ 4</span> · <span class="bad">−1 uso</span>')+
+  cdRow('spell_shaman_ancestralswiftness','Ancestral Swiftness',[6,52],[6,40,74],[[40,52],[74,100]],'<b class="bad">2</b> <span class="muted">│ 3</span> · <span class="bad">−1 uso</span>');
+document.getElementById('cd-ok').innerHTML=
+  cdRow('spell_fire_elementaldevastation','Ascendance',[4,62],[4,62],[],'<span class="good">2 │ 2</span>')+
+  cdRow('spell_fire_elemental_totem','Fire Elemental',[2,50],[2,51],[],'<span class="good">2 │ 2</span>');
+
+// abertura
+const opTop=['ability_thunderking_lightningwhip','shaman_talent_elementalblast','spell_fire_flameshock','spell_shaman_lavaburst','spell_nature_lightning','spell_shaman_lavaburst','spell_nature_earthshock','spell_shaman_lavaburst'];
+const mine=['spell_fire_flameshock','spell_nature_lightning','ability_thunderking_lightningwhip','spell_shaman_lavaburst','spell_nature_lightning','spell_nature_lightning','spell_shaman_lavaburst','spell_nature_earthshock'];
+document.getElementById('op-top').innerHTML=opTop.map((n,i)=>`<img class="ico${i===1?' miss':''}" data-i="${n}" alt="">`).join('');
+document.getElementById('op-me').innerHTML=mine.map(n=>`<img class="ico" data-i="${n}" alt="">`).join('');
+
+// casts (só as diferenças)
+const rows=[['spell_shaman_lavaburst','Lava Burst',9.1,12.4,'26%','<span class="tag warn">abaixo</span>'],['spell_nature_chainlightning','Chain Lightning',0.8,2.6,'4%','<span class="tag warn">abaixo</span>'],['spell_nature_lightning','Lightning Bolt',16.2,11.9,'22%','<span class="tag mut">acima</span>']];
+const mx=17;
+document.getElementById('casts').innerHTML=rows.map(([n,name,a,b,p,t])=>`<tr><td><span class="sp">${ic(n)}${name}</span></td><td><div class="pair"><span class="b" style="width:${a/mx*100}%;background:var(--accent)"></span><span class="b" style="width:${b/mx*100}%;background:var(--info)"></span><span class="small tabular">${a.toFixed(1)} <span class="muted">│ ${b.toFixed(1)}</span></span></div></td><td class="num">${p}</td><td>${t}</td></tr>`).join('');
+
+// prioridade, com a linha em que você mais errou acesa
+const prio=[['ability_thunderking_lightningwhip','Stormkeeper',''],['spell_fire_elementaldevastation','Ascendance','depois do Stormkeeper'],['spell_fire_flameshock','Flame Shock','se faltar no alvo'],['spell_shaman_lavaburst','Lava Burst','com Lava Surge',1],['spell_nature_earthshock','Earth Shock','Maelstrom ≥ 90',1],['shaman_talent_elementalblast','Elemental Blast',''],['spell_nature_lightning','Lightning Bolt','']];
+document.getElementById('prio').innerHTML=prio.map(([n,name,c,h],i)=>`<li class="${h?'hit':''}"><span class="k">${i+1}</span><span class="sp">${ic(n)}${name} ${c?`<span class="cond">· ${c}</span>`:''}${h?' <span class="tag warn">você errou aqui</span>':''}</span></li>`).join('');
+
+document.querySelectorAll('img[data-i]:not([src])').forEach(fix);
+</script>
+</body>
+</html>
