@@ -37,6 +37,8 @@ export const KEYS = {
   tierCompare: `${P}tier-compare`,
   /** Tier: guilda e reports do WCL já buscados, para o link de visualização (sem login lá) */
   tierShared: `${P}tier-shared`,
+  /** tier do escopo (raid-tiers.md): ausente = automático */
+  tier: `${P}tier-scope`,
   sim: `${P}sim:`,
   sidebarOpen: `${P}sidebar-open`,
   onboarded: `${P}onboarded`,
@@ -58,7 +60,7 @@ export const KEYS = {
 } as const;
 
 /** Prefixos que vão para o link de visualização (as escolhas de tela de quem compartilha). */
-export const SHARED_KEYS = [KEYS.healNote, KEYS.assignments, KEYS.bossMetrics, `${P}summary.`, `${P}trends.`, KEYS.parses, KEYS.replayPrefs, KEYS.burstCds, KEYS.mechanicView, KEYS.tierCompare, KEYS.tierShared];
+export const SHARED_KEYS = [KEYS.healNote, KEYS.assignments, KEYS.bossMetrics, `${P}summary.`, `${P}trends.`, KEYS.parses, KEYS.replayPrefs, KEYS.burstCds, KEYS.mechanicView, KEYS.tierCompare, KEYS.tierShared, KEYS.tier];
 
 const hasStorage = () => typeof localStorage !== 'undefined';
 

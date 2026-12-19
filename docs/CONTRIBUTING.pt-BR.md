@@ -18,7 +18,7 @@
 | `site/` | páginas estáticas de apresentação/SEO (`about/`, `pt-br/`), `robots.txt`, `sitemap.xml`, `site.webmanifest`, `og-image.png` e verificação do Google, incluídas só no build web (`--mode web`) |
 | `workers/wcr-proxy/` | proxy de CORS (Cloudflare Worker) para a versão web chamar a API de nuvem do Warcraft Recorder, sem guardar credenciais |
 | `scripts/` | os comandos `npm run` (refresh, boss:new, replay:check, sim:check, release e outros) |
-| `data/` | tabelas editáveis: defensivos por classe, consumíveis, interrupts, utilidade dos players como CC (`utility.json`), os CDs de cura da [note de CDs](heal-cd-note.md) (`heal-cooldowns.json`) e as arenas dos bosses (`arenas.json`) |
+| `data/` | tabelas editáveis: defensivos por classe, consumíveis, interrupts, utilidade dos players como CC (`utility.json`), os CDs de cura da [note de CDs](heal-cd-note.md) (`heal-cooldowns.json`) e as arenas dos bosses (`arenas.json`); os tiers, as raides de cada um e os bosses na ordem do Journal (`raids.json`, [design](designs/raid-tiers.md)) |
 | `docs/screenshots/` | prints e clipes animados do README, do guia de uso e das páginas estáticas de `site/` (`pt/` e `en/`) |
 | [`docs/designs/`](designs/SITEMAP.md) | design docs das features grandes, com índice no `SITEMAP.md` |
 | [`docs/APP-MAP.pt-BR.md`](APP-MAP.pt-BR.md) | mapa das telas e de como elas se ligam |
@@ -138,6 +138,7 @@ Cada peça de um boss e de uma spec tem o seu processo: um script faz o que é n
 
 | O quê | Números | REVISAR |
 |---|---|---|
+| Raide nova no tier (bosses na ordem do Journal, pasta das regras, slug e data no Raider.IO) | `npm run raid:new` | à mão: zona do WCL e data |
 | Boss novo, de ponta a ponta (coleta, rascunho da regra, medição, arena, conferência) | `npm run boss:new` | skill `boss-new` |
 | Regras do boss (o que é erro, quem leva a culpa) | `wipe-cli spells` / `wipe-cli radius` | skill `boss-rules` |
 | Replay do boss (habilidades no mapa, arena) | `npm run replay:check` | skill `replay-build` |
@@ -145,6 +146,8 @@ Cada peça de um boss e de uma spec tem o seu processo: um script faz o que é n
 | Simulação do boss (o robô do SimulationCraft) | `npm run sim:check` | skill `sim-calibrate` |
 
 Um boss novo começa pelo `npm run boss:new -- <encounter_id> [--log <log>] [--tops N] [--wcl <código>] [--difficulty Mythic] [--only <etapa>] [--fresh] [--no-build]` (`--log` e `--wcl` aceitam vários, repetidos ou separados por vírgula; [design](designs/boss-new.md); opções no topo de `scripts/boss-new.mjs`), que roda as linhas de boss abaixo em ordem; um patch ou uma raide nova passa também pelo `refresh`.
+
+Uma raide nova entra antes, pelo `npm run raid:new -- <journalInstance> --tier <id> [--branch wowxptr]` ([design](designs/raid-tiers.md)): lê a raide no Encounter Journal do wago.tools (`--branch wowxptr` para o PTR), põe no tier em `data/raids.json` com os bosses na ordem do Journal, cria `encounters/<raide>/` e confere o slug e a data no Raider.IO. Tier novo leva `--expansion` e `--season` (e `--release` quando tiver data); `--wcl-zone` entra quando o Warcraft Logs abrir a zona. Um tier pode ter várias raides: a primeira é a principal (o ícone do tier e a colocação do cabeçalho do Tier). No PTR, o `boss:new` também aceita `--branch wowxptr`, e a regra vai para a pasta da raide do registro.
 
 <details>
 <summary><b>Atualizar tudo depois de patch, raide nova ou nerf</b></summary>

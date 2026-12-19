@@ -4,6 +4,7 @@ import { inWeb, type HistoryEntry } from '../lib/api';
 import { loadNights, nightsKey, useCached, useKept, useSticky } from '../lib/pageCache';
 import { reanalyzeTargets } from '../lib/reanalyzeTargets';
 import { buildTrends, byGroup, trendBosses, type NightInput } from '../lib/trends';
+import { scopeNights, tierLabel, useTier } from '../lib/tierScope';
 import { bossKey } from '../lib/night';
 import { useViewedNights } from '../lib/mechanicView';
 import { withErrorBoundary } from './ErrorBoundary';
@@ -34,7 +35,10 @@ function TrendsViewInner({ history = [], onReanalyzeAll, busy = false, canReanal
   // relê quando o histórico muda ou no Atualizar
   const [reload, setReload] = useState(0);
   const loaded = useCached<NightInput[]>(nightsKey(history), loadNights, reload);
-  const nights = useViewedNights(loaded.data);
+  const viewed = useViewedNights(loaded.data);
+  // só o tier do escopo (docs/designs/raid-tiers.md), sem os pulls de PTR depois do lançamento
+  const tier = useTier(history);
+  const nights = useKept('trends:tier', [viewed, tier], () => (viewed ? scopeNights(viewed, tier) : null));
   const error = loaded.error;
   const [boss, setBoss] = useSticky<string | null>('trends:boss', null);
   const [confirming, setConfirming] = useState(false);
@@ -84,6 +88,7 @@ function TrendsViewInner({ history = [], onReanalyzeAll, busy = false, canReanal
     <div className="night trends">
       <header className="night-head">
         <h2>{t.title}</h2>
+        <span className="night-head-scope">{tierLabel(tier)}</span>
         <span className="muted small">{t.subtitle}</span>
         <span className="topbar-spacer" />
         {canReanalyzeAll && onReanalyzeAll && (!noneReadable || reanalyze.skipped > 0) && (
@@ -123,7 +128,7 @@ function TrendsViewInner({ history = [], onReanalyzeAll, busy = false, canReanal
 
       {error && <div className="error">{t.error(error)}</div>}
       {!nights && !error && <p className="muted">{t.reading}</p>}
-      {nights && bosses.length === 0 && <p className="muted">{t.empty}</p>}
+      {nights && bosses.length === 0 && <p className="muted">{viewed && viewed.length > 0 ? t.emptyTier(tierLabel(tier)) : t.empty}</p>}
 
       {rows.length > 0 && (
         <div className="trends-bosses" role="tablist" aria-label={t.boss}>

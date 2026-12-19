@@ -302,7 +302,7 @@ export async function allowLogFolder(): Promise<boolean> {
 /** Dev no navegador: `?demoLogs=1` mostra uma pasta de exemplo (só visual). */
 const demoLogs = (): LogsScan | null => {
   if (!import.meta.env.DEV || !new URLSearchParams(window.location.search).has('demoLogs')) return null;
-  const ids: Record<string, number> = { 'The Twin Fangs': 3421, 'The Coiled Altar': 3429, 'Nymrissa Wavecaller': 3379, Sszorak: 3420, 'Entombed Sentinels': 3445, 'Vashnik the Malignant': 3455 };
+  const ids: Record<string, number> = { 'The Twin Fangs': 3421, 'The Coiled Altar': 3429, 'Nymrissa Wavecaller': 3379, Sszorak: 3420, 'Entombed Sentinels': 3445, 'Vashnik the Malignant': 3455, Azhemoth: 3540 };
   const enc = (name: string, pulls: number, kills: number, d = 'Mythic', id = 16): EncounterPeek => ({ encounterId: ids[name] ?? 0, name, difficultyId: id, difficultyName: d, pulls, kills });
   const h = 3_600_000;
   const now = Date.now();
@@ -314,7 +314,7 @@ const demoLogs = (): LogsScan | null => {
       { path: 'demo-28', name: 'WoWCombatLog-092826_204129.txt', size: 818e6, modifiedMs: now - 5 * 60_000, folder: null, peek: { firstMs: now - 2.5 * h, lastMs: now - 0.1 * h, encounters: [enc('The Twin Fangs', 12, 1), enc('The Coiled Altar', 11, 0)] } },
       { path: 'demo-27', name: 'WoWCombatLog-092726_145511.txt', size: 7.7e6, modifiedMs: now - 30 * h, folder: null, peek: { firstMs: null, lastMs: null, encounters: [] } },
       { path: 'demo-26', name: 'WoWCombatLog-092626_130731.txt', size: 221e6, modifiedMs: now - 52 * h, folder: null, peek: null },
-      { path: 'demo-24', name: 'Archive-WoWCombatLog-092426_204015.txt', size: 1364e6, modifiedMs: now - 4 * 24 * h, folder: 'warcraftlogsarchive', peek: { firstMs: now - 4 * 24 * h, lastMs: now - 4 * 24 * h + 3 * h, encounters: [enc('The Twin Fangs', 28, 0)] } },
+      { path: 'demo-24', name: 'Archive-WoWCombatLog-092426_204015.txt', size: 1364e6, modifiedMs: now - 4 * 24 * h, folder: 'warcraftlogsarchive', peek: { firstMs: now - 4 * 24 * h, lastMs: now - 4 * 24 * h + 3 * h, encounters: [enc('The Twin Fangs', 28, 0), enc('Azhemoth', 6, 0, 'Heroic', 15)] } },
       { path: 'demo-22', name: 'Archive-WoWCombatLog-092226_180441.txt', size: 1338e6, modifiedMs: now - 6 * 24 * h, folder: 'warcraftlogsarchive', peek: { firstMs: now - 6 * 24 * h, lastMs: now - 6 * 24 * h + 4 * h, encounters: [enc('Nymrissa Wavecaller', 1, 1, 'Heroic', 15), enc('Sszorak', 1, 1, 'Heroic', 15), enc('The Coiled Altar', 1, 1, 'Heroic', 15), enc('Entombed Sentinels', 5, 1), enc('Vashnik the Malignant', 1, 1)] } },
     ],
   };
@@ -479,9 +479,11 @@ export interface HistoryEntry {
 const demoHistory = (): HistoryEntry[] =>
   import.meta.env.DEV && new URLSearchParams(window.location.search).has('demoHistory')
     ? [
-        { id: 'a', savedAt: Date.now(), title: '24/09 · The Twin Fangs Mythic', raidStartMs: 1790294668000, logPath: 'demo-24', pulls: 27, kills: 0, bestHp: 5.8, deathCutoff: 4, pinned: true, size: 3_100_000, logExists: true },
-        { id: 'b', savedAt: Date.now() - 3 * 864e5, title: '21/09 · The Twin Fangs Mythic +5', raidStartMs: 1790035631000, logPath: 'demo-21', pulls: 31, kills: 6, bestHp: 14.5, deathCutoff: 4, pinned: false, size: 3_900_000, logExists: true },
-        { id: 'c', savedAt: Date.now() - 8 * 864e5, title: '17/09 · Sszorak Mythic +2', raidStartMs: 1789690000000, logPath: 'demo-17', pulls: 19, kills: 2, bestHp: 0, deathCutoff: 0, pinned: false, size: 2_400_000, logExists: false },
+        // noite de PTR da Temporada 3 (docs/designs/raid-tiers.md): selo PTR e divisória do tier
+        { id: 'p', encounterId: 3540, savedAt: Date.now(), title: '18/12 · Azhemoth Heroic', raidStartMs: 1797634800000, logPath: 'demo-ptr', pulls: 12, kills: 1, bestHp: 0, deathCutoff: 0, pinned: false, size: 1_800_000, logExists: true },
+        { id: 'a', encounterId: 3421, savedAt: Date.now(), title: '24/09 · The Twin Fangs Mythic', raidStartMs: 1790294668000, logPath: 'demo-24', pulls: 27, kills: 0, bestHp: 5.8, deathCutoff: 4, pinned: true, size: 3_100_000, logExists: true },
+        { id: 'b', encounterId: 3421, savedAt: Date.now() - 3 * 864e5, title: '21/09 · The Twin Fangs Mythic +5', raidStartMs: 1790035631000, logPath: 'demo-21', pulls: 31, kills: 6, bestHp: 14.5, deathCutoff: 4, pinned: false, size: 3_900_000, logExists: true },
+        { id: 'c', encounterId: 3420, savedAt: Date.now() - 8 * 864e5, title: '17/09 · Sszorak Mythic +2', raidStartMs: 1789690000000, logPath: 'demo-17', pulls: 19, kills: 2, bestHp: 0, deathCutoff: 0, pinned: false, size: 2_400_000, logExists: false },
       ]
     : [];
 

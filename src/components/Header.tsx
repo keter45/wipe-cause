@@ -10,6 +10,9 @@ import { viewerMsg } from '../lib/viewer.i18n';
 import { reportCode } from '../lib/wcl';
 import { findNightReport } from '../lib/guildNights';
 import { logTitle, mainEncounterId } from '../lib/format';
+import { isPtr } from '../lib/raids';
+import { tierScopeMsg } from '../lib/tierScope';
+import { TierStatusBadge } from './TierPicker';
 import { BossName } from './Names';
 import { matchVideos } from '../lib/wcr';
 import { Popover } from './Popover';
@@ -210,6 +213,7 @@ function ModeSwitch() {
 
 function LogGroup({ report, busy, onReanalyze, canReanalyze, history, onOpenEntry, onBrowse }: Props) {
   const t = useMessages(headerMsg);
+  const tierText = useMessages(tierScopeMsg);
   const [open, setOpen] = useState(false);
   if (!report) return null;
 
@@ -225,6 +229,8 @@ function LogGroup({ report, busy, onReanalyze, canReanalyze, history, onOpenEntr
         .filter(Boolean)
         .join(' · ');
   // o chip corta o texto: o tooltip mostra tudo, com o caminho do log
+  // noite do PTR: algum pull de raide antes do lançamento da raide dele (docs/designs/raid-tiers.md)
+  const ptrNight = report.pulls.some((p) => isPtr(p.encounterId, p.startMs));
   const full = [`${logTitle(report.pulls)} · ${meta}`, report.file, ...(report.localLogs ?? [])].join('\n');
   const chipBody = (
     <>
@@ -234,6 +240,11 @@ function LogGroup({ report, busy, onReanalyze, canReanalyze, history, onOpenEntr
         </span>
         <span className="log-meta">{meta}</span>
       </div>
+      {ptrNight && (
+        <span title={tierText.ptrNight}>
+          <TierStatusBadge status="ptr" />
+        </span>
+      )}
       {!report.advancedLogging && (
         <span className="warn-pill" title={t.advancedOffTitle}>
           <CircleAlert size={14} strokeWidth={2} aria-hidden /> {t.advancedOff}

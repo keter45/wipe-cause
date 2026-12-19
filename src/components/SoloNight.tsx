@@ -6,6 +6,7 @@ import { soloBosses, soloEvolution, soloNight, type SoloBoss } from '../lib/solo
 import { setSoloCharacter, useSoloCharacter } from '../lib/mode';
 import type { HistoryEntry } from '../lib/api';
 import { useViewedNights } from '../lib/mechanicView';
+import { scopeNights, tierLabel, useTier } from '../lib/tierScope';
 import { loadNights, nightsKey, useCached, useKept, useSticky } from '../lib/pageCache';
 import { scoreTier } from '../lib/score';
 import { specLabel } from '../lib/specs';
@@ -152,8 +153,10 @@ function SoloTrendsInner({ history = [] }: { history?: HistoryEntry[] }) {
   // a mesma leitura guardada da Evolução da guilda (src/lib/pageCache.ts): relê só quando o histórico muda
   const loaded = useCached(nightsKey(history), loadNights);
   const viewed = useViewedNights(loaded.data);
-  const nights = useKept('solo:nights', [viewed], () =>
-    viewed ? viewed.map((x): { id: string; title: string; raidStartMs: number; pulls: Pull[] } => ({ ...x, raidStartMs: x.raidStartMs ?? 0 })) : null,
+  // só o tier do escopo (docs/designs/raid-tiers.md), como na Evolução da guilda
+  const tier = useTier(history);
+  const nights = useKept('solo:nights', [viewed, tier], () =>
+    viewed ? scopeNights(viewed, tier).map((x): { id: string; title: string; raidStartMs: number; pulls: Pull[] } => ({ ...x, raidStartMs: x.raidStartMs ?? 0 })) : null,
   );
   const error = loaded.error;
   const [boss, setBoss] = useSticky<string | null>('solo:boss', null);
@@ -166,6 +169,7 @@ function SoloTrendsInner({ history = [] }: { history?: HistoryEntry[] }) {
     <div className="night trends solo-night">
       <header className="night-head">
         <h2>{t.evolution}</h2>
+        <span className="night-head-scope">{tierLabel(tier)}</span>
         <span className="muted small">{t.savedNights}</span>
         <span className="topbar-spacer" />
         {nights && <CharacterSelect pulls={allPulls} />}

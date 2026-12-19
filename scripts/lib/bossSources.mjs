@@ -131,12 +131,14 @@ function streamCsvSync(text, onRow) {
  * O arquivo vai para `cacheDir/<tabela>.csv` (baixado de novo com `fresh`) e é lido em fluxo; `filter(row)`
  * decide por linha o que fica, então tabelas de dezenas de MB nunca ficam inteiras na memória.
  */
-export async function loadDb2(table, { cacheDir = DB2_DIR, fresh = false, filter = null } = {}) {
+export async function loadDb2(table, { cacheDir = DB2_DIR, fresh = false, filter = null, branch = null } = {}) {
   if (!/^\w+$/.test(table)) throw new Error(`tabela inválida: ${table}`);
+  if (branch != null && !/^\w+$/.test(branch)) throw new Error(`branch inválida: ${branch}`);
   fs.mkdirSync(cacheDir, { recursive: true });
-  const file = path.join(cacheDir, `${table}.csv`);
+  // `branch`: outra versão do jogo no wago.tools (wowxptr = PTR, docs/designs/raid-tiers.md); cache à parte
+  const file = path.join(cacheDir, branch ? `${table}.${branch}.csv` : `${table}.csv`);
   if (fresh || !fs.existsSync(file) || fs.statSync(file).size === 0) {
-    const res = await fetch(`https://wago.tools/db2/${table}/csv`, { headers: { 'User-Agent': UA } });
+    const res = await fetch(`https://wago.tools/db2/${table}/csv${branch ? `?branch=${branch}` : ''}`, { headers: { 'User-Agent': UA } });
     if (!res.ok || !res.body) throw new Error(`wago.tools/${table}: HTTP ${res.status}`);
     const tmp = `${file}.part`;
     await pipeline(Readable.fromWeb(res.body), fs.createWriteStream(tmp));
@@ -159,10 +161,10 @@ const num = (s) => (s === '' || s == null ? 0 : Number(s));
 
 /**
  * Journal de um encontro pelo `DungeonEncounterID` + dados de cada spell citado.
- * `opts`: `{ cacheDir, fresh, extraSpellIds: [..] }`. Devolve `null` se o encontro não existe no Journal.
+ * `opts`: `{ cacheDir, fresh, branch, extraSpellIds: [..] }` (`branch`: `wowxptr` para o PTR). Devolve `null` se o encontro não existe no Journal.
  */
 export async function journal(encounterId, opts = {}) {
-  const o = { cacheDir: opts.cacheDir, fresh: opts.fresh };
+  const o = { cacheDir: opts.cacheDir, fresh: opts.fresh, branch: opts.branch ?? null };
   const enc = (await loadDb2('JournalEncounter', { ...o, filter: (r) => Number(r.DungeonEncounterID) === Number(encounterId) }))[0];
   if (!enc) return null;
   const journalId = Number(enc.ID);

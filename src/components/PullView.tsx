@@ -10,6 +10,9 @@ import { useViewerPrefs } from '../lib/viewerPrefs';
 import type { Pull } from '../types';
 import { classColor, clockOf, mmss, pct, shortName } from '../lib/format';
 import { analyzePull, lowestBossHpAtEnd } from '../lib/verdict';
+import { isPtr } from '../lib/raids';
+import { tierScopeMsg } from '../lib/tierScope';
+import { TierStatusBadge } from './TierPicker';
 import { DeathList } from './DeathList';
 import { Hint } from './ui/Hint';
 import { Clamp } from './ui/Clamp';
@@ -99,6 +102,7 @@ export function PullView(props: Props) {
 
 function PullViewInner({ pull, wclCode, povs, nightPulls, onRulesChanged, live = false, initialTab, onBackToHome }: Props) {
   const t = useMessages(pullMsg);
+  const tierText = useMessages(tierScopeMsg);
   useMarks(pull);
   const replayData = useMemo(() => decodeReplay(pull), [pull]);
   const mode = useMode();
@@ -176,6 +180,8 @@ function PullViewInner({ pull, wclCode, povs, nightPulls, onRulesChanged, live =
   }, [pull.id]);
   const mechFailures = pull.mechanics.filter((m) => m.failures > 0).length;
   const verdict = analyzePull(pull);
+  // pull do PTR: as regras do boss são de rascunho (docs/designs/raid-tiers.md)
+  const ptr = isPtr(pull.encounterId, pull.startMs);
   const bossHp = bossHpOf(pull);
   const call = wipeCallText(pull);
   // com call de wipe, o gatilho do título é o que levou a ela
@@ -334,6 +340,11 @@ function PullViewInner({ pull, wclCode, povs, nightPulls, onRulesChanged, live =
       )}
       {(!solo || showVerdict) && (
       <section className={`verdict ${pull.success ? 'kill' : 'wipe'}`}>
+        {ptr && (
+          <p className="verdict-ptr small">
+            <TierStatusBadge status="ptr" /> {tierText.ptrRules}
+          </p>
+        )}
         <h3>{t.weighedMost}</h3>
         <p className="verdict-headline">
           {callTrigger ? (

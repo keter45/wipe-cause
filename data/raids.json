@@ -1,0 +1,93 @@
+{
+  "_comment": "Tiers (temporadas) e as raides de cada um, do mais novo para o mais antigo; dentro do tier, a raide principal primeiro (docs/designs/raid-tiers.md). encounters: os bosses na ordem do Encounter Journal (OrderIndex); bosses: o nome de cada um (Journal, em inglês). release: lançamento nos EUA (AAAA-MM-DD); null = sem data, o tier fica em PTR. Uma raide só tem release quando saiu depois do tier. wclZone: zona do Warcraft Logs com os reports da raide (null = o WCL ainda não abriu). id da raide = pasta das regras (encounters/<id>/). Escrito pelo npm run raid:new.",
+  "tiers": [
+    {
+      "id": "midnight-3",
+      "expansion": "Midnight",
+      "season": 3,
+      "release": "2027-02-23",
+      "rioExpansion": 11,
+      "raids": [
+        {
+          "id": "worldcore",
+          "name": "The Worldcore",
+          "journalInstance": 1327,
+          "wclZone": null,
+          "rioSlug": "the-worldcore",
+          "encounters": [3540, 3541, 3542, 3543, 3545, 3544, 3546, 3547],
+          "bosses": {
+            "3540": "Azhemoth",
+            "3541": "Keth'rezar, Oblivion's Grasp",
+            "3542": "Forgewatcher Eccutus",
+            "3543": "Vixilath",
+            "3544": "The Oracle",
+            "3545": "Gemellus Prime",
+            "3546": "Echo of Archaedas",
+            "3547": "Xal'atath"
+          }
+        },
+        {
+          "id": "gearhold",
+          "name": "The Gearhold",
+          "journalInstance": 1328,
+          "wclZone": null,
+          "rioSlug": "the-gearhold",
+          "encounters": [3549],
+          "bosses": {
+            "3549": "Noctinaxx"
+          }
+        }
+      ]
+    },
+    {
+      "id": "midnight-2",
+      "expansion": "Midnight",
+      "season": 2,
+      "release": "2026-08-18",
+      "rioExpansion": 11,
+      "raids": [
+        {
+          "id": "venomous-abyss",
+          "name": "The Venomous Abyss",
+          "journalInstance": 1320,
+          "wclZone": 53,
+          "rioSlug": "the-venomous-abyss",
+          "encounters": [3470, 3445, 3497, 3455, 3420, 3421, 3429, 3492],
+          "bosses": {
+            "3420": "Sszorak",
+            "3421": "The Twin Fangs",
+            "3429": "The Coiled Altar",
+            "3445": "Entombed Sentinels",
+            "3455": "Vashnik the Malignant",
+            "3470": "Nek'zali the Soulcoiler",
+            "3492": "Ula'tek",
+            "3497": "The Lost Explorers"
+          }
+        },
+        {
+          "id": "tidebound-grotto",
+          "name": "The Tidebound Grotto",
+          "journalInstance": 1317,
+          "wclZone": 53,
+          "rioSlug": "the-tidebound-grotto",
+          "encounters": [3379],
+          "bosses": {
+            "3379": "Nymrissa Wavecaller"
+          }
+        },
+        {
+          "id": "unbinding-of-kithix",
+          "name": "The Unbinding of Kith'ix",
+          "journalInstance": 1324,
+          "wclZone": 53,
+          "rioSlug": "the-unbinding-of-kithix",
+          "release": "2026-10-13",
+          "encounters": [3513],
+          "bosses": {
+            "3513": "Kith'ix"
+          }
+        }
+      ]
+    }
+  ]
+}

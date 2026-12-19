@@ -12,6 +12,10 @@ import type { BossProg, CompareGroup, RioRanks, TierAward, TierFacts, TierTitle,
 /** O que a tela Tier já calculou: os cartões só desenham. */
 export interface TierShareData {
   raidName: string;
+  /** "Midnight · Temporada 2" (docs/designs/raid-tiers.md) */
+  tierName?: string;
+  /** tier com várias raides: de qual raide é a colocação */
+  ranksOf?: string | null;
   guild: { name: string; realm: string; region: string } | null;
   progress: string;
   lastKill: string | null;
@@ -71,7 +75,7 @@ export function TierShareCard({ d, kind, detail = 'summary' }: { d: TierShareDat
     case 'opening':
       body = (
         <>
-          <TierHero raidName={d.raidName} guild={d.guild} progress={d.progress} lastKill={d.lastKill} ranks={d.ranks} ranksState={d.ranks ? 'ready' : 'none'} />
+          <TierHero raidName={d.raidName} tierName={d.tierName} ranksOf={d.ranksOf} guild={d.guild} progress={d.progress} lastKill={d.lastKill} ranks={d.ranks} ranksState={d.ranks ? 'ready' : 'none'} />
           <TierTime times={d.times} raidStartMs={d.raidStartMs} names={d.names} missing={d.missing} calendar={full} />
           <TierTimeline progs={d.progs} versus={d.versus} times={d.times} raidStartMs={d.raidStartMs} groupLabel={t.groupMedian[d.group]} />
         </>
