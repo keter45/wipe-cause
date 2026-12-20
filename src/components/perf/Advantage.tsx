@@ -1,10 +1,10 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import type { Sample } from '../../lib/performance';
 import { mmss, num } from '../../lib/format';
 import { advantageWindows, castDiff, relevantSpells, takenMoreThan, timelineOf, type AdvantageWindow } from '../../lib/solo';
 import { useSeek } from '../../lib/wcr';
 import { PlayAt } from '../VideoPanel';
-import { SpellIcon, SpellName } from '../SpellIcon';
+import { SpellName } from '../SpellIcon';
 import { ExternalLink } from 'lucide-react';
 import { openExternal } from '../../lib/api';
 import { wclCompareUrl, wclRangeUrl, type WclFightRef, type WclView } from '../../lib/wclApi';
@@ -19,6 +19,10 @@ import { OutputChart } from '../SoloCharts';
 import { messagesOf, useMessages } from '../../i18n';
 import { soloPullMsg } from '../SoloPullView.i18n';
 import { Hint } from '../ui/Hint';
+import { CastTimeline } from './CastTimeline';
+
+/** 3:07.4: o instante com décimo, para a linha do tempo dos casts */
+const mmssTenth = (ms: number) => `${mmss(ms)}.${Math.floor((Math.max(0, ms) % 1000) / 100)}`;
 
 // Comparação com uma referência (top do Warcraft Logs, alguém da raid ou você em outro pull): o
 // dano ao longo do pull, os trechos em que a referência abriu vantagem e o dano tomado a mais.
@@ -35,23 +39,53 @@ function At({ t, seek }: { t: number; seek: ((t: number) => void) | null }) {
 
 // ---- vantagem da referência
 
-/** `casts`: mostrar os casts dos trechos (só faz sentido com a mesma spec). */
-export function Advantage({ me, ref_, refLabel, unit, casts, wcl }: { me: Sample; ref_: Sample; refLabel: string; unit: string; casts: boolean; wcl?: AdvantageWcl }) {
+/**
+ * `casts`: mostrar os casts dos trechos (só faz sentido com a mesma spec). `pick`: um trecho por vez,
+ * escolhido no gráfico (a página Desempenho); `idle` e `marks` vão para o gráfico.
+ */
+export function Advantage({
+  me,
+  ref_,
+  refLabel,
+  unit,
+  casts,
+  wcl,
+  pick = false,
+  idle,
+  marks,
+}: {
+  me: Sample;
+  ref_: Sample;
+  refLabel: string;
+  unit: string;
+  casts: boolean;
+  wcl?: AdvantageWcl;
+  pick?: boolean;
+  idle?: [number, number][];
+  marks?: { t: number; label: string }[];
+}) {
   const [mine, ref] = [timelineOf(me.player), timelineOf(ref_.player)];
   const windows = useMemo(() => advantageWindows(me, ref_), [me, ref_]);
   const relevant = useMemo(() => relevantSpells(me.player, ref_.player), [me, ref_]);
+  const [sel, setSel] = useState(0);
+  const idles = { mine: me.player.rotation?.idle, ref: ref_.player.rotation?.idle };
   const t = messagesOf(soloPullMsg);
   if (!mine.length) return <p className="muted small">{t.oldAnalysis}</p>;
   if (!ref.length) return <p className="muted small">{t.refNoTimeline}</p>;
+  const cur = Math.min(sel, Math.max(0, windows.length - 1));
   return (
     <>
-      <OutputChart mine={mine} ref={ref} windows={windows} unit={unit} refLabel={refLabel} />
+      <OutputChart mine={mine} ref={ref} windows={windows} unit={unit} refLabel={refLabel} idle={idle} marks={marks} selected={pick ? cur : null} onSelect={pick ? setSel : undefined} />
       {windows.length === 0 ? (
         <p className="muted small">{t.neverAhead}</p>
+      ) : pick ? (
+        <div className="solo-windows">
+          <WindowCard key={windows[cur].startMs} n={cur + 1} w={windows[cur]} unit={unit} relevant={relevant} casts={casts} wcl={wcl} idle={idles} />
+        </div>
       ) : (
         <div className="solo-windows">
           {windows.map((w, i) => (
-            <WindowCard key={w.startMs} n={i + 1} w={w} unit={unit} relevant={relevant} casts={casts} wcl={wcl} />
+            <WindowCard key={w.startMs} n={i + 1} w={w} unit={unit} relevant={relevant} casts={casts} wcl={wcl} idle={idles} />
           ))}
         </div>
       )}
@@ -59,14 +93,31 @@ export function Advantage({ me, ref_, refLabel, unit, casts, wcl }: { me: Sample
   );
 }
 
-const LANE_MS = 15_000;
-const ICON_GAP_PCT = 4.5;
 
-function WindowCard({ n, w, unit, relevant, casts, wcl }: { n: number; w: AdvantageWindow; unit: string; relevant: Set<string>; casts: boolean; wcl?: AdvantageWcl }) {
+function WindowCard({
+  n,
+  w,
+  unit,
+  relevant,
+  casts,
+  wcl,
+  idle,
+}: {
+  n: number;
+  w: AdvantageWindow;
+  unit: string;
+  relevant: Set<string>;
+  casts: boolean;
+  wcl?: AdvantageWcl;
+  /** tempo parado de cada um no pull (ms do pull) */
+  idle: { mine?: [number, number][]; ref?: [number, number][] };
+}) {
   const seek = useSeek();
   const t = useMessages(soloPullMsg);
   const diff = casts ? castDiff(w, relevant) : [];
   const sec = (w.endMs - w.startMs) / 1000;
+  const [focus, setFocus] = useState<string | null>(null);
+  const rel = (xs?: [number, number][]) => xs?.map(([a, b]) => [a - w.startMs, b - w.startMs] as [number, number]);
   return (
     <div className="solo-window">
       <div className="solo-window-head">
@@ -82,47 +133,34 @@ function WindowCard({ n, w, unit, relevant, casts, wcl }: { n: number; w: Advant
       {diff.length > 0 && (
         <p className="small">
           {t.refUsedMore}{' '}
-          {diff.map((d, i) => (
-            <span key={d.name} className="solo-diff">
-              {i > 0 && ', '}
-              <SpellName spellId={d.spellId} name={d.name} size={16} />{' '}
-              <span className="muted">{t.timesVsYou(d.ref, d.mine)}</span>
-            </span>
+          {diff.map((d) => (
+            <button
+              key={d.name}
+              type="button"
+              className={`solo-diff ${focus === d.name ? 'active' : ''}`}
+              aria-pressed={focus === d.name}
+              onClick={() => setFocus(focus === d.name ? null : d.name)}
+            >
+              <SpellName spellId={d.spellId} name={d.name} size={16} /> <span className="muted">{t.timesVsYou(d.ref, d.mine)}</span>
+            </button>
           ))}
         </p>
       )}
       {casts && (
         <>
-          <Lane label={t.you} casts={w.myCasts} />
-          <Lane label={t.reference} casts={w.refCasts} />
+          <CastTimeline
+            from={0}
+            to={w.endMs - w.startMs}
+            lanes={[
+              { label: t.you, casts: w.myCasts, idle: rel(idle.mine), deadAt: w.deadAt != null ? w.deadAt - w.startMs : null, empty: t.noCasts },
+              { label: t.reference, casts: w.refCasts, idle: rel(idle.ref), empty: t.noCasts },
+            ]}
+            fmt={(x) => mmssTenth(w.startMs + x)}
+            tick={(x) => mmss(w.startMs + x)}
+            focus={focus}
+            onFocus={setFocus}
+          />
         </>
-      )}
-    </div>
-  );
-}
-
-function Lane({ label, casts }: { label: string; casts: AdvantageWindow['myCasts'] }) {
-  const rows: number[] = [];
-  const placed = casts.map((c) => {
-    const pos = (c.t / LANE_MS) * 100;
-    let row = rows.findIndex((last) => pos - last >= ICON_GAP_PCT);
-    if (row < 0) row = rows.push(pos) - 1;
-    else rows[row] = pos;
-    return { c, pos, row };
-  });
-  return (
-    <div className="burst-lane">
-      <span className="muted small burst-who">{label}</span>
-      {casts.length ? (
-        <ol className="burst-track" style={{ height: Math.max(1, rows.length) * 26 + 4 }} aria-label={`${label}: ${casts.map((c) => c.name).join(', ')}`}>
-          {placed.map(({ c, pos, row }, i) => (
-            <li key={i} style={{ left: `${pos}%`, top: row * 26 + 2 }} title={`${c.name} · +${(c.t / 1000).toFixed(1)}s`}>
-              <SpellIcon spellId={c.spellId} size={22} />
-            </li>
-          ))}
-        </ol>
-      ) : (
-        <span className="small warn">{messagesOf(soloPullMsg).noCasts}</span>
       )}
     </div>
   );

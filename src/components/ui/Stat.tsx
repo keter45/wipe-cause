@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Hint } from './Hint';
+import { CompareBar, type CompareBarProps } from './CompareBar';
 
 export type Tone = 'good' | 'warn' | 'bad' | 'neutral';
 
@@ -18,10 +19,12 @@ interface StatProps {
   hint?: ReactNode;
   title?: string;
   onClick?: () => void;
+  /** barra com o valor e a marca da referência, embaixo do número (a cor vem do `tone`) */
+  bar?: Omit<CompareBarProps, 'tone' | 'className'>;
 }
 
 /** Número em destaque: o mesmo cartão em todas as telas (noite, boss, você, comparação, morte). */
-export function Stat({ label, value, delta, sub, extra, tone = 'neutral', hint, title, onClick }: StatProps) {
+export function Stat({ label, value, delta, sub, extra, tone = 'neutral', hint, title, onClick, bar }: StatProps) {
   const body = (
     <>
       <span className="kpi-label">
@@ -33,6 +36,7 @@ export function Stat({ label, value, delta, sub, extra, tone = 'neutral', hint, 
         {value}
         {delta && <span className="kpi-delta">{delta}</span>}
       </strong>
+      {bar && <CompareBar {...bar} tone={tone} className="kpi-bar" />}
       {sub && <span className="muted small tabular">{sub}</span>}
       {extra && <span className="muted small tabular">{extra}</span>}
     </>

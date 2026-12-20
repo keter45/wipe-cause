@@ -10,7 +10,9 @@
 import type { Pull, PlayerStats, RotationFinding } from '../types';
 import { PERSONAL_BLAME } from './blame';
 import { bossKey } from './night';
-import { castsOf, isHealer, outputPerSec, type Sample } from './performance';
+import { CD_LATE_MS, COOLDOWN_MIN_GAP_MS, castsOf, combatPotions, compareCooldowns, compareRotation, isHealer, outputPerSec, pairUses, type CooldownInfo, type Sample } from './performance';
+import type { BenchView } from './bench';
+import type { DecisionFinding } from './decisions';
 import { damageSource, wholeSecs } from './format';
 import { meIn } from './mode';
 import { messagesOf, tr } from '../i18n';
@@ -40,6 +42,16 @@ export interface Loss {
   subject?: string;
   times: number[];
   spellId: number | null;
+  /** você e a referência no mesmo número, para a barra (fração 0–1, contagem, por minuto ou segundos) */
+  vs?: LossVs;
+}
+
+export interface LossVs {
+  you: number;
+  ref: number;
+  kind: 'rate' | 'count' | 'perMin' | 'secs';
+  /** `ref` é o máximo possível (usos do cooldown), não a referência */
+  of?: boolean;
 }
 
 /** Peso fixo (s) quando não dá para estimar o dano: mecânica pela severidade, cooldown por uso perdido. */
@@ -81,7 +93,7 @@ export function myMechanicFailures(s: Sample) {
 }
 
 /** O que corrigir primeiro: os erros do pull ordenados pelo que custaram. */
-export function losses(s: Sample): Loss[] {
+export function losses(s: Sample, bench: BenchView | null = null): Loss[] {
   const t = messagesOf(soloMsg);
   const p = s.player;
   const ops = outputPerSec(s);
@@ -114,7 +126,7 @@ export function losses(s: Sample): Loss[] {
   const r = p.rotation;
   for (const f of r?.findings ?? []) {
     const l = findingLoss(f, s, ops, perCast);
-    if (l) out.push(l);
+    if (l) out.push(withVs(l, f, s, bench));
   }
 
   for (const { mechanic: m, player: mp, times } of myMechanicFailures(s)) {
@@ -161,6 +173,163 @@ function findingLoss(f: RotationFinding, s: Sample, ops: number, perCast: number
   }
   if (kind === 'resource_waste') return { ...base, kind: 'resource', lost: null, weightSec: (1 - f.rate) * 60 };
   return { ...base, kind: 'rotation', lost: null, weightSec: FINDING_SEC[f.importance] * Math.min(3, f.count) * (1 - f.rate + 0.2) };
+}
+
+/** A barra do erro: o aproveitamento contra o dos tops do boss, ou os usos dos cooldowns contra os possíveis. */
+function withVs(l: Loss, f: RotationFinding, s: Sample, bench: BenchView | null): Loss {
+  if (l.kind === 'cooldown') {
+    const cds = s.player.rotation?.cooldowns ?? [];
+    const possible = cds.reduce((n, c) => n + c.possible, 0);
+    return possible > 0 ? { ...l, vs: { you: cds.reduce((n, c) => n + Math.min(c.casts, c.possible), 0), ref: possible, kind: 'count', of: true } } : l;
+  }
+  const tops = bench?.checks[f.id];
+  return tops != null ? { ...l, vs: { you: f.rate, ref: tops, kind: 'rate' } } : l;
+}
+
+/**
+ * O que a referência (um log, ou os tops do boss pelo `bench`) mostra e a rotação não cobra: cooldown
+ * com menos usos ou fora de hora, habilidade castada bem menos, decisão (proc, cooldown), mistura em
+ * alvo único e AoE, aura mantida, poção de combate. Cada item vira um erro da lista "Para o próximo
+ * pull", com peso fixo em segundos (não há como estimar o dano).
+ */
+export function referenceLosses(
+  me: Sample,
+  ref: Sample | null,
+  cds: Map<number, CooldownInfo>,
+  decisions: DecisionFinding[],
+  bench: BenchView | null,
+  who: string,
+): Loss[] {
+  const t = messagesOf(soloMsg);
+  const out: Loss[] = [];
+  const base = { detail: '', lost: null };
+  if (ref) {
+    for (const r of compareCooldowns(me, ref, cds).rows) {
+      if (!r.core) continue; // utilidade de ocasião (Heroic Leap, Time Warp): sem alerta
+      const short = r.gapMs != null && r.gapMs < COOLDOWN_MIN_GAP_MS;
+      const fewer = r.ref.length - r.mine.length;
+      if (fewer >= (short ? 2 : 1)) {
+        const missed = pairUses(r.mine, r.ref).filter(([a]) => a == null).map(([, b]) => b!);
+        out.push({
+          ...base,
+          key: `ref-cd:${r.name}`,
+          kind: 'cooldown',
+          title: t.fewerUses(r.name, fewer),
+          tip: t.fewerUsesTip(who, r.ref.length),
+          weightSec: fewer * COOLDOWN_USE_SEC,
+          times: missed,
+          spellId: r.spellId,
+          vs: { you: r.mine.length, ref: r.ref.length, kind: 'count' },
+        });
+      } else if (!short && r.firstDelta != null && Math.abs(r.firstDelta) > CD_LATE_MS)
+        out.push({
+          ...base,
+          key: `ref-cd-first:${r.name}`,
+          kind: 'cooldown',
+          title: t.firstUse(r.name, Math.round(Math.abs(r.firstDelta) / 1000), r.firstDelta > 0),
+          tip: t.firstUseTip(who),
+          weightSec: FINDING_SEC.low,
+          times: r.mine.slice(0, 1),
+          spellId: r.spellId,
+          vs: { you: r.mine[0] / 1000, ref: r.ref[0] / 1000, kind: 'secs' },
+        });
+    }
+    for (const r of compareRotation(me, ref, cds)) {
+      if (r.flag !== 'missing' && r.flag !== 'low') continue;
+      out.push({
+        ...base,
+        key: `ref-cpm:${r.name}`,
+        kind: 'rotation',
+        title: r.flag === 'missing' ? t.notUsed(r.name) : t.lowCpm(r.name),
+        tip: t.cpmTip(who),
+        weightSec: r.flag === 'missing' ? FINDING_SEC.medium : FINDING_SEC.low,
+        times: [],
+        spellId: r.spellId,
+        vs: { you: r.mineCpm, ref: r.refCpm, kind: 'perMin' },
+      });
+    }
+    if (combatPotions(ref).length > 0 && combatPotions(me).length === 0)
+      out.push({ ...base, key: 'ref-potion', kind: 'rotation', title: t.noCombatPotion, tip: t.potionTip(who), weightSec: FINDING_SEC.low, times: [], spellId: null });
+  }
+  for (const d of decisions) {
+    const spellId = 'buff' in d ? d.buff : d.spellId;
+    const common = { ...base, key: `dec:${d.kind}:${spellId}`, weightSec: FINDING_SEC.medium, times: d.times, spellId };
+    if (d.kind === 'proc_lost')
+      out.push({ ...common, kind: 'proc', title: t.procLost(d.name), tip: t.spendWith(d.consumers.map((c) => c.name).join(', ')), vs: { you: 1 - d.you, ref: 1 - d.tops, kind: 'rate' } });
+    else if (d.kind === 'proc_wait')
+      out.push({ ...common, kind: 'proc', title: t.procWait(d.name), tip: t.procWaitTip(d.instead.name, d.consumers.map((c) => c.name).join(', ')), vs: { you: d.you, ref: d.tops, kind: 'count' } });
+    else if (d.kind === 'cd_held')
+      out.push({ ...common, kind: 'cooldown', title: t.cdHeld(d.name), tip: t.cdHeldTip, vs: { you: d.you / 1000, ref: d.tops / 1000, kind: 'secs' } });
+    else out.push({ ...common, kind: 'cooldown', title: t.cdAlign(d.name, d.partnerName), tip: t.cdAlignTip(d.partnerName), vs: { you: d.you, ref: d.tops, kind: 'rate' } });
+  }
+  for (const c of bench?.context ?? []) {
+    if (c.kind === 'mix')
+      out.push({
+        ...base,
+        key: `ctx:${c.ctx}:${c.spellId}`,
+        kind: 'rotation',
+        title: t.ctxMix(c.name, c.ctx === 'aoe', c.tops > c.you),
+        tip: t.ctxMixTip,
+        weightSec: FINDING_SEC.low,
+        times: [],
+        spellId: c.spellId,
+        vs: { you: c.you, ref: c.tops, kind: 'rate' },
+      });
+    else
+      out.push({ ...base, key: `ctx:uptime:${c.id}`, kind: 'dot', title: t.ctxUptime(c.name), tip: t.ctxUptimeTip, weightSec: FINDING_SEC.low, times: [], spellId: c.id, vs: { you: c.you, ref: c.tops, kind: 'rate' } });
+  }
+  if (bench && bench.context == null)
+    for (const m of bench.mix.slice(0, 4))
+      out.push({
+        ...base,
+        key: `mix:${m.spellId}`,
+        kind: 'rotation',
+        title: t.ctxMix(m.name, null, m.tops > m.you),
+        tip: t.ctxMixTip,
+        weightSec: FINDING_SEC.low,
+        times: [],
+        spellId: m.spellId,
+        vs: { you: m.you, ref: m.tops, kind: 'rate' },
+      });
+  for (const c of bench?.cooldowns ?? [])
+    out.push({
+      ...base,
+      key: `bench-cd:${c.spellId}`,
+      kind: 'cooldown',
+      title: c.kind === 'held' ? t.cdHeld(c.name) : t.cdPull(c.name),
+      tip: c.kind === 'held' ? t.cdHeldTip : t.cdPullTip,
+      weightSec: FINDING_SEC.low,
+      times: c.you != null ? [c.you] : [],
+      spellId: c.spellId,
+    });
+  return out;
+}
+
+/**
+ * Junta os erros do próprio pull com os que vêm da referência, sem repetir: o item da referência
+ * sai quando a rotação já cobra a mesma habilidade no mesmo tipo de erro (o da rotação tem o custo
+ * medido), ou quando é um cooldown que a checagem de cooldowns da rotação já mostra parado
+ * (`coveredCds`). Entre os da referência, a mesma habilidade e o mesmo tipo entram uma vez.
+ */
+export function mergeLosses(own: Loss[], fromRef: Loss[], coveredCds: Iterable<number> = []): Loss[] {
+  const seen = new Set(own.filter((l) => l.spellId != null).map((l) => `${l.kind}:${l.spellId}`));
+  const cds = new Set(own.some((l) => l.kind === 'cooldown') ? coveredCds : []);
+  const out = [...own];
+  for (const l of fromRef) {
+    const k = l.spellId != null ? `${l.kind}:${l.spellId}` : l.key;
+    if (seen.has(k) || (l.kind === 'cooldown' && l.spellId != null && cds.has(l.spellId))) continue;
+    seen.add(k);
+    out.push(l);
+  }
+  return out.sort((a, b) => b.weightSec - a.weightSec);
+}
+
+/** Os cooldowns que a checagem da rotação já mostra com usos a menos (para `mergeLosses`). */
+export const missedCooldowns = (s: Sample) => (s.player.rotation?.cooldowns ?? []).filter((c) => c.casts < c.possible).map((c) => c.spellId);
+
+/** Os primeiros `n` erros à vista e o resto atrás do "Mais N". */
+export function casesToFix(ls: Loss[], n = 3): { top: Loss[]; rest: Loss[] } {
+  return { top: ls.slice(0, n), rest: ls.slice(n) };
 }
 
 // ---------------------------------------------------------------- onde a referência abriu vantagem

@@ -1,32 +1,31 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Pull } from '../../types';
 import { mmss, num, shortName } from '../../lib/format';
-import { candidates, defaultReference, detectCooldowns, isHealer, outputPerSec, perfInsights, totalCpm, type Sample, outputUnit } from '../../lib/performance';
+import { candidates, defaultReference, detectCooldowns, isHealer, outputPerSec, type Sample, outputUnit } from '../../lib/performance';
 import { ShareMenu } from '../share/ShareMenu';
 import { ErrorBoundary } from '../ErrorBoundary';
 import { specLabel } from '../../lib/specs';
-import { SpellIcon } from '../SpellIcon';
-import { Colored, useMentionsSpell } from '../Names';
-import { PerfLinks, WclTopsButton, perfLinks, useWclFight } from '../WclTops';
-import { RotationPanel } from '../RotationPanel';
-import { CooldownCompare } from './CooldownCompare';
+import { WclMenu, RefPicker, type RefOption } from './PerfHeader';
+import { WclTopsActions, WclTopsCta, perfLinks, useWclFight, useWclTops } from '../WclTops';
 import { loadTop, type CompCandidate, type TopRanking, type TopSample } from '../../lib/wclApi';
-
-import { Stat, Bursts, Rotation, Potions, SetupView } from './sections';
 import { PerfShareCard } from '../share/PerfCard';
-import { Advantage, TakenMore } from './Advantage';
-import { compareWithTops, decisionRefFor } from '../../lib/bench';
+import { compareWithTops } from '../../lib/bench';
 import { compareWithLog, povOf } from '../../lib/decisions';
-import { DecisionList } from '../DecisionList';
-import { soloPullMsg } from '../SoloPullView.i18n';
-import { TrendingDown } from 'lucide-react';
-import { messagesOf, useMessages } from '../../i18n';
+import { decisionRefFor } from '../../lib/bench';
+import { losses, mergeLosses, missedCooldowns, referenceLosses } from '../../lib/solo';
+import { messagesOf, tr, useMessages } from '../../i18n';
 import { perfViewMsg } from './perf.i18n';
+import { perfPageMsg } from './page.i18n';
+import { wclTopsMsg } from '../WclTops.i18n';
 import { Hint } from '../ui/Hint';
 import { PlayerPicker } from './PlayerPicker';
 import { BotComparison } from './BotComparison';
 import { botMsg } from './bot.i18n';
 import { KEYS, ls } from '../../lib/storage';
+import { useSeek } from '../../lib/wcr';
+import { PerfScore } from './PerfScore';
+import { FixList } from './FixList';
+import { PerfTabs, firstTab, type PerfTab } from './PerfTabs';
 
 const rememberedPlayer = () => ls.get(KEYS.perfPlayer);
 const rememberPlayer = (name: string) => ls.set(KEYS.perfPlayer, name);
@@ -42,13 +41,27 @@ function refLabel(me: Sample, s: Sample): string {
   return `${who} · ${where}`;
 }
 
-
 /**
- * O desempenho de um player comparado com uma referência: um top do Warcraft Logs ou alguém da mesma
- * spec na noite. No modo guilda vem com a rotação (e a referência dos tops do boss); no modo solo a
- * rotação já está na aba Você, e o player é o escolhido lá (`solo`).
+ * O desempenho de um player em três níveis (docs/designs/performance-redesign.md): o placar contra
+ * a referência, "Para o próximo pull" (uma lista só, pelo custo) e o detalhe em abas. A referência é um
+ * top do Warcraft Logs, alguém da mesma spec na noite ou o robô. No modo solo o player é o escolhido
+ * em Você (`solo`); `initialTab` abre uma aba (vinda do placar da página Você).
  */
-export function PerformanceView({ pull, nightPulls, wclCode, defaultGuid, solo = false }: { pull: Pull; nightPulls: Pull[]; wclCode?: string; defaultGuid?: string; solo?: boolean }) {
+export function PerformanceView({
+  pull,
+  nightPulls,
+  wclCode,
+  defaultGuid,
+  solo = false,
+  initialTab,
+}: {
+  pull: Pull;
+  nightPulls: Pull[];
+  wclCode?: string;
+  defaultGuid?: string;
+  solo?: boolean;
+  initialTab?: { tab: PerfTab; n: number };
+}) {
   const players = useMemo(
     () =>
       [...pull.players]
@@ -58,6 +71,12 @@ export function PerformanceView({ pull, nightPulls, wclCode, defaultGuid, solo =
   );
   const t = useMessages(perfViewMsg);
   const [guid, setGuid] = useState<string | null>(null);
+  // a aba e o modo da referência ficam ao trocar de jogador (comparar os jogadores de uma spec)
+  const [tab, setTab] = useState<PerfTab | null>(initialTab?.tab ?? null);
+  useEffect(() => {
+    if (initialTab) setTab(initialTab.tab);
+  }, [initialTab?.n]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [mode, setMode] = useState<Mode>('tops');
   const player =
     players.find((p) => p.guid === guid) ?? players.find((p) => p.guid === defaultGuid) ?? players.find((p) => p.name === rememberedPlayer()) ?? players.find((p) => p.role === 'dps') ?? players[0];
 
@@ -76,18 +95,23 @@ export function PerformanceView({ pull, nightPulls, wclCode, defaultGuid, solo =
           }}
         />
       )}
-      {solo ? null : player.rotation ? (
-        <ErrorBoundary label={t.errorRotation(shortName(player.name))} resetKey={player.guid}>
-          <RotationPanel rotation={player.rotation} bench={compareWithTops(pull, player)} boss={pull.encounterName} />
-        </ErrorBoundary>
-      ) : (
+      {!player.rotation && (
         <p className="rot-wip small">
           <span className="chip">{t.wipChip}</span> {t.wipText(specLabel(player.specId))}
         </p>
       )}
       {/* erro na comparação de um jogador não some com o seletor: dá para escolher outro */}
       <ErrorBoundary label={t.errorComparison(shortName(player.name))} resetKey={player.guid}>
-        <Comparison key={`${player.guid}:${pull.encounterId}:${pull.difficultyId}`} me={{ pull, player }} nightPulls={nightPulls} wclCode={wclCode} />
+        <Comparison
+          key={`${player.guid}:${pull.encounterId}:${pull.difficultyId}`}
+          me={{ pull, player }}
+          nightPulls={nightPulls}
+          wclCode={wclCode}
+          tab={tab}
+          onTab={setTab}
+          mode={mode}
+          onMode={setMode}
+        />
       </ErrorBoundary>
     </div>
   );
@@ -97,22 +121,40 @@ const topKey = (t: Pick<TopRanking, 'code' | 'fightId'>) => `top:${t.code}:${t.f
 
 type Mode = 'tops' | 'raid' | 'bot';
 
-function Comparison({ me, nightPulls, wclCode }: { me: Sample; nightPulls: Pull[]; wclCode?: string }) {
-  const mentions = useMentionsSpell();
+function Comparison({
+  me,
+  nightPulls,
+  wclCode,
+  tab,
+  onTab,
+  mode: modeChoice,
+  onMode,
+}: {
+  me: Sample;
+  nightPulls: Pull[];
+  wclCode?: string;
+  tab: PerfTab | null;
+  onTab: (t: PerfTab) => void;
+  mode: Mode;
+  onMode: (m: Mode) => void;
+}) {
+  const seek = useSeek();
   const list = useMemo(() => candidates(me, nightPulls), [me, nightPulls]);
-  const [modeChoice, setMode] = useState<Mode>('tops');
   // healer: só logs de outras guildas com composição parecida; ninguém da nossa raid vira referência
-  const mode: Mode = isHealer(me.player) ? 'tops' : modeChoice;
+  const healer = isHealer(me.player);
+  const mode: Mode = healer ? 'tops' : modeChoice;
   const [raidKey, setRaidKey] = useState<string | null>(null);
   const [topSel, setTopSel] = useState<string | null>(null);
   const [tops, setTops] = useState<TopRanking[] | null>(null);
   const [loaded, setLoaded] = useState<Map<string, TopSample>>(new Map());
   const [topError, setTopError] = useState<string | null>(null);
+  const wclTops = useWclTops(me, setTops);
   const wantTop = mode === 'tops' ? tops?.find((t) => topKey(t) === topSel) ?? tops?.[0] ?? null : null;
   const topSample = wantTop ? loaded.get(topKey(wantTop)) ?? null : null;
   const raidRef = list.find((s) => sampleKey(s) === raidKey) ?? defaultReference(me, list);
-  const ref: Sample | null = mode === 'tops' ? topSample : raidRef;
+  const ref: Sample | null = mode === 'tops' ? topSample : mode === 'raid' ? raidRef : null;
   const cds = useMemo(() => detectCooldowns([me, ...list, ...loaded.values()]), [me, list, loaded]);
+  const bench = useMemo(() => compareWithTops(me.pull, me.player), [me]);
 
   // top escolhido e ainda não baixado: busca o fight dele
   useEffect(() => {
@@ -128,163 +170,109 @@ function Comparison({ me, nightPulls, wclCode }: { me: Sample; nightPulls: Pull[
   }, [wantTop, loaded, me, tops]);
 
   // o fight de cada um no Warcraft Logs: o seu e o da referência (top, ou alguém da raid no report da noite)
-  const healer = isHealer(me.player);
   const wclType = healer ? 'healing' : 'damage-done';
   const mineWcl = useWclFight(me.pull, me.player.name, wclCode);
   const raidWcl = useWclFight(raidRef?.pull ?? me.pull, raidRef?.player.name ?? '', mode === 'raid' ? wclCode : undefined);
-  const refWcl = mode === 'tops' ? (topSample?.source ?? null) : raidWcl;
+  const refWcl = mode === 'tops' ? (topSample?.source ?? null) : mode === 'raid' ? raidWcl : null;
   const top = mode === 'tops' ? (topSample?.source ?? null) : null;
   const links = perfLinks(mineWcl, refWcl, wclType, top && { name: top.name, server: top.server, region: top.region });
   const unit = outputUnit(me.player);
   const m = messagesOf(perfViewMsg);
-  const picker = (
-    <>
-      <div className="segmented" role="radiogroup" aria-label={m.compareWith}>
-        <button
-          role="radio"
-          aria-checked={mode === 'tops'}
-          className={mode === 'tops' ? 'active' : ''}
-          onClick={() => setMode('tops')}
-          title={healer ? m.healerCompTitle : m.topsTitle}
-        >
-          {healer ? m.healerComp : m.tops}
-        </button>
-        {!healer && (
-          <button role="radio" aria-checked={mode === 'raid'} className={mode === 'raid' ? 'active' : ''} onClick={() => setMode('raid')}>
-            {m.raid}
-          </button>
-        )}
-        {!healer && (
-          <button role="radio" aria-checked={mode === 'bot'} className={mode === 'bot' ? 'active' : ''} onClick={() => setMode('bot')} title={messagesOf(botMsg).modeTitle}>
-            {messagesOf(botMsg).mode}
-          </button>
-        )}
-      </div>
-      {mode === 'bot' ? null : mode === 'tops' ? (
-        <>
-          <WclTopsButton me={me} onTops={setTops} />
-          {tops && tops.length > 0 && (
-            <div className="chips top-chips" role="radiogroup" aria-label={m.topPlayer}>
-              {tops.map((t, i) => {
-                const k = topKey(t);
-                const active = wantTop != null && topKey(wantTop) === k;
-                return (
-                  <button key={k} role="radio" aria-checked={active} className={active ? 'active' : ''} onClick={() => setTopSel(k)}>
-                    <span className="top-rank">{i + 1}</span> {t.name}
-                    <span className="muted">
-                      {' '}
-                      {num(t.amount)} {unit}
-                      {t.itemLevel ? ` · ilvl ${t.itemLevel.toFixed(0)}` : ''} · {mmss(t.durationMs)}
-                    </span>
-                    {'similarity' in t && (
-                      <span className="chip comp-chip" title={(t as CompCandidate).healers.join(', ')}>
-                        {m.compChip(Math.round((t as CompCandidate).similarity * 100))}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </>
-      ) : (
-        <label className="perf-field">
-          <span className="muted small">{m.sameSpecLabel}</span>
-          <select className="select" value={raidRef ? sampleKey(raidRef) : ''} onChange={(e) => setRaidKey(e.target.value)}>
-            {!raidRef && <option value="">—</option>}
-            {list.map((s) => (
-              <option key={sampleKey(s)} value={sampleKey(s)}>
-                {refLabel(me, s)} — {num(outputPerSec(s))} {m.aliveSuffix(unit)}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      <PerfLinks links={links} />
-    </>
+  const p = useMessages(perfPageMsg);
+  const bm = messagesOf(botMsg);
+
+  // nomes da referência: curto nas barras, longo no cartão de compartilhar
+  const refShort = mode === 'tops' ? (topSample?.source.name ?? wantTop?.name ?? 'tops') : mode === 'raid' && raidRef ? (raidRef.player.guid === me.player.guid ? m.pullN(raidRef.pull.pullNumber, raidRef.pull.success) : shortName(raidRef.player.name)) : 'tops';
+  const refName = mode === 'tops' && topSample ? m.topName(topSample.source.name, num(topSample.source.amount), unit) : ref ? refLabel(me, ref) : refShort;
+
+  // a lista única: os erros do pull e o que a referência mostra, sem repetir
+  const mine = useMemo(() => povOf(me.pull, me.player), [me]);
+  const theirs = useMemo(
+    () => (mode === 'tops' && topSample ? povOf(topSample.pull, topSample.player, me.player.rotation, topSample.buffs) : ref ? povOf(ref.pull, ref.player) : null),
+    [mode, topSample, ref, me.player.rotation],
   );
+  const decisions = useMemo(() => (mine && theirs ? compareWithLog(mine, theirs, decisionRefFor(me.player)) : []), [mine, theirs, me.player]);
+  const fixes = useMemo(
+    () => mergeLosses(losses(me, bench), referenceLosses(me, ref, cds, [...decisions, ...(bench?.decisions ?? [])], bench, refShort), missedCooldowns(me)),
+    [me, bench, ref, cds, decisions, refShort],
+  );
+  const fine = (me.player.rotation?.findings ?? []).filter((f) => f.count === 0 && f.id !== 'cooldowns').map((f) => tr(f.title));
+  const missed = useMemo(() => new Set([...fixes.flatMap((l) => (l.spellId != null ? [l.spellId] : [])), ...missedCooldowns(me)]), [fixes, me]);
+  const openerMissing = (bench?.opener ? bench.opener.missing?.length : me.player.rotation?.opener?.missing.length) ?? 0;
+  const curTab = tab ?? firstTab(fixes[0]?.kind ?? null, openerMissing > 0);
 
-  if (mode === 'bot')
-    return (
-      <>
-        {picker}
-        <BotComparison me={me} nightPulls={nightPulls} />
-      </>
-    );
-
-  if (!ref)
-    return (
-      <>
-        {picker}
-        {mode === 'tops' ? (
-          wantTop && <p className={`small ${topError ? 'bad' : 'muted'}`}>{topError ?? m.downloadingTop(wantTop.name)}</p>
-        ) : (
-          <p className="muted pad">{m.nobodyElse(specLabel(me.player.specId))}</p>
-        )}
-      </>
-    );
-
-  const [mo, ro] = [outputPerSec(me), outputPerSec(ref)];
-  const diff = ro > 0 ? ((mo - ro) / ro) * 100 : 0;
-  const insights = perfInsights(me, ref, cds);
-  // decisões contra este log (procs e cooldowns): o top do WCL não tem leitura de rotação, usa a sua
-  const mine = povOf(me.pull, me.player);
-  const theirs = mode === 'tops' && topSample ? povOf(topSample.pull, topSample.player, me.player.rotation, topSample.buffs) : povOf(ref.pull, ref.player);
-  const decisions = mine && theirs ? compareWithLog(mine, theirs, decisionRefFor(me.player)) : [];
-  const refName = mode === 'tops' && topSample ? m.topName(topSample.source.name, num(topSample.source.amount), unit) : refLabel(me, ref);
+  // as opções da pílula da referência
+  const options: RefOption[] =
+    mode === 'tops'
+      ? (tops ?? []).map((t, i) => ({
+          key: topKey(t),
+          rank: i + 1,
+          name: t.name,
+          cls: me.player.class,
+          amount: `${num(t.amount)} ${unit}`,
+          meta: [t.itemLevel ? `ilvl ${t.itemLevel.toFixed(0)}` : null, mmss(t.durationMs)].filter(Boolean).join(' · '),
+          chip: 'similarity' in t ? m.compChip(Math.round((t as CompCandidate).similarity * 100)) : undefined,
+        }))
+      : list.map((s) => ({ key: sampleKey(s), name: s.player.name, cls: s.player.class, amount: `${num(outputPerSec(s))} ${unit}`, meta: refLabel(me, s), tag: s.pull.id === me.pull.id ? undefined : m.pullN(s.pull.pullNumber, s.pull.success) }));
+  const selKey = mode === 'tops' ? (wantTop ? topKey(wantTop) : null) : raidRef ? sampleKey(raidRef) : null;
+  const tm = messagesOf(wclTopsMsg);
+  const emptyRef = mode === 'tops' && wclTops.busy ? p.searching : p.noRef;
+  const refNote = mode === 'tops' ? (wclTops.state === 'appOnly' ? tm.appOnly : undefined) : m.nobodyElse(specLabel(me.player.specId));
 
   return (
     <>
-      {picker}
-      <div className="perf-bar">
-        <p className="muted small perf-note">
-          {mode === 'tops' ? m.noteTops : m.noteRaid} <Hint>{m.noteRest}</Hint>
-        </p>
-        <ShareMenu
-          posts={(detail) => [{ title: `${shortName(me.player.name)} - ${me.pull.encounterName} ${me.pull.difficultyName} - pull ${me.pull.pullNumber}`, card: <PerfShareCard me={me} ref_={ref} refName={refName} cds={cds} links={links} detail={detail} /> }]}
-        />
+      <div className="perf-head">
+        <span className="muted small">{p.compareWith}</span>
+        {healer ? (
+          <span className="chip" title={m.healerCompTitle}>
+            {p.healerComp}
+          </span>
+        ) : (
+          <div className="segmented" role="radiogroup" aria-label={p.compareWith}>
+            <button role="radio" aria-checked={mode === 'tops'} className={mode === 'tops' ? 'active' : ''} onClick={() => onMode('tops')} title={m.topsTitle}>
+              {p.tops}
+            </button>
+            <button role="radio" aria-checked={mode === 'raid'} className={mode === 'raid' ? 'active' : ''} onClick={() => onMode('raid')}>
+              {p.raid}
+            </button>
+            <button role="radio" aria-checked={mode === 'bot'} className={mode === 'bot' ? 'active' : ''} onClick={() => onMode('bot')} title={bm.modeTitle}>
+              {bm.mode}
+            </button>
+          </div>
+        )}
+        {mode !== 'bot' && (
+          <RefPicker
+            options={options}
+            value={selKey}
+            onPick={(k) => (mode === 'tops' ? setTopSel(k) : setRaidKey(k))}
+            empty={emptyRef}
+            note={refNote}
+            footer={mode === 'tops' && wclTops.state === 'ready' ? <WclTopsActions tops={wclTops} /> : undefined}
+          />
+        )}
+        <Hint>{m.noteRest}</Hint>
+        <span className="perf-head-end">
+          <WclMenu links={links} />
+          {ref && (
+            <ShareMenu
+              posts={(detail) => [{ title: `${shortName(me.player.name)} - ${me.pull.encounterName} ${me.pull.difficultyName} - pull ${me.pull.pullNumber}`, card: <PerfShareCard me={me} ref_={ref} refName={refName} cds={cds} links={links} detail={detail} /> }]}
+            />
+          )}
+        </span>
       </div>
-
-      <div className="kpis">
-        <Stat label={m.perSecondAlive(healer)} mine={num(mo)} ref={num(ro)} tone={healer || ro <= 0 ? '' : diff <= -15 ? 'bad' : diff < -3 ? 'warn' : 'good'} extra={ro > 0 ? `${diff >= 0 ? '+' : ''}${diff.toFixed(0)}%` : undefined} />
-        <Stat label={m.timeAlive} mine={mmss(me.player.aliveMs ?? 0)} ref={mmss(ref.player.aliveMs ?? 0)} />
-        <Stat label={m.cpm} mine={totalCpm(me).toFixed(1)} ref={totalCpm(ref).toFixed(1)} />
-        <Stat label={m.itemLevel} mine={me.player.setup?.itemLevel.toFixed(1) ?? '—'} ref={ref.player.setup?.itemLevel.toFixed(1) ?? '—'} />
-      </div>
-
-      {insights.length > 0 && (
-        <section className="perf-section">
-          <h4>{m.keyPoints}</h4>
-          <ul className="perf-insights">
-            {insights.map((i, k) => (
-              <li key={k} className={`tone-${i.tone}`}>
-                {i.spellId != null && !mentions(i.text) && <SpellIcon spellId={i.spellId} size={16} />}
-                <Colored text={i.text} />
-              </li>
-            ))}
-          </ul>
-        </section>
+      {mode === 'tops' && wclTops.state === 'unconfigured' && <WclTopsCta onOpen={wclTops.openSettings} />}
+      {mode === 'tops' && (wclTops.info || wclTops.msg || (wantTop && !topSample)) && (
+        <p className={`small ${wclTops.msg || topError ? 'bad' : 'muted'}`}>{wclTops.msg ?? topError ?? (wantTop && !topSample ? m.downloadingTop(wantTop.name) : wclTops.info)}</p>
       )}
 
-      <section className="perf-section">
-        <h4>
-          <TrendingDown size={16} strokeWidth={1.5} className="inline-icon" aria-hidden /> {messagesOf(soloPullMsg).advantage} <Hint>{messagesOf(soloPullMsg).alignedHint}</Hint>
-        </h4>
-        <Advantage me={me} ref_={ref} refLabel={refName} unit={unit} casts wcl={{ mine: mineWcl, ref: refWcl, type: wclType }} />
-      </section>
-      {decisions.length > 0 && (
-        <section className="perf-section">
-          <h4>{m.decisions} <Hint>{m.decisionsHint}</Hint></h4>
-          <DecisionList list={decisions} who={mode === 'tops' && topSample ? topSample.source.name : shortName(ref.player.name)} />
-        </section>
+      <PerfScore me={me} ref={ref} refName={refShort} bench={bench} healer={healer} onOpen={onTab} />
+      <FixList losses={fixes} healer={healer} who={refShort} fine={fine} seek={seek} />
+
+      {mode === 'bot' ? (
+        <BotComparison me={me} nightPulls={nightPulls} />
+      ) : (
+        <PerfTabs me={me} ref={ref} refName={refShort} cds={cds} bench={bench} unit={unit} wcl={{ mine: mineWcl, ref: refWcl, type: wclType }} tab={curTab} onTab={onTab} missed={missed} />
       )}
-      <Bursts me={me} ref_={ref} cds={cds} />
-      <CooldownCompare me={me} ref_={ref} cds={cds} />
-      <Rotation me={me} ref_={ref} cds={cds} />
-      <Potions me={me} ref_={ref} />
-      <TakenMore me={me} ref_={ref} />
-      <SetupView me={me.player} ref_={ref.player} />
     </>
   );
 }
-

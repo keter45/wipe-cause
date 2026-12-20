@@ -78,6 +78,8 @@ interface Props {
   frame?: [number, number];
   /** Clipe automático: câmera fixa na origem da falha, sem expandir para a raid ou a arena. */
   bounds?: ReplayBounds;
+  /** os painéis de baixo (casts dos bosses, fantasmas, golpes) recolhidos atrás deste rótulo */
+  panelsLabel?: string;
 }
 
 /** Câmera do usuário por cima do enquadramento automático: deslocamento (jardas) e zoom. */
@@ -512,7 +514,7 @@ function WorldMarkerIcon({ marker, x, y, r, title }: { marker: number; x: number
 }
 
 /** Replay das posições em volta de um momento (morte, acerto, falha, encontro). */
-export function ReplayView({ data, replay: r, classes, moment, autoplay = true, hp, dies, hits, playback, onSelect, full = false, isDead, badge, overlay, belowMap, aboveDock, extraFilters = [], holders, unitHp, auraStacks, vacated, vanished, zones = [], cc = [], gateways = [], range, initial, frame, bounds }: Props) {
+export function ReplayView({ data, replay: r, classes, moment, autoplay = true, hp, dies, hits, playback, onSelect, full = false, isDead, badge, overlay, belowMap, aboveDock, extraFilters = [], holders, unitHp, auraStacks, vacated, vanished, zones = [], cc = [], gateways = [], range, initial, frame, bounds, panelsLabel }: Props) {
   const clipCtx = useContext(ClipPullContext);
   const t = useMessages(replayMsg);
   // tempo: o de fora (replay completo) ou o próprio
@@ -1908,7 +1910,7 @@ export function ReplayView({ data, replay: r, classes, moment, autoplay = true, 
       </div>
       {belowMap}
       </div>
-      <div className="replay-panels">
+      <PanelsWrap label={panelsLabel}>
         {casters.length > 0 && !full && (
           <div className="replay-casts">
             <span className="muted small">{t.castsTitle}</span>
@@ -1988,7 +1990,18 @@ export function ReplayView({ data, replay: r, classes, moment, autoplay = true, 
             )}
           </div>
         )}
-      </div>
+      </PanelsWrap>
     </div>
+  );
+}
+
+/** Os painéis de baixo do replay: abertos, ou recolhidos num "mais" (o detalhe da morte). */
+function PanelsWrap({ label, children }: { label?: string; children: ReactNode }) {
+  if (!label) return <div className="replay-panels">{children}</div>;
+  return (
+    <details className="replay-more">
+      <summary className="small">{label}</summary>
+      <div className="replay-panels">{children}</div>
+    </details>
   );
 }

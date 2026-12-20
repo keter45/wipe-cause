@@ -154,13 +154,14 @@ Funciona com qualquer provedor no formato de chat da OpenAI, com presets para op
 
 A aba **Desempenho** de cada pull compara um player com os **top players da mesma spec no Warcraft Logs**, com item level parecido (e tempo de kill parecido, se o pull foi kill). Na progressão não há tempo de kill: o fight do top é recortado no mesmo tempo que o player ficou vivo, então um wipe de 2:30 é comparado com os 2:30 iniciais do kill.
 
-- **No topo**: dano (ou cura) por segundo vivo, tempo vivo, casts por minuto e item level, e depois as **Diferenças principais**. No modo guilda você escolhe o jogador, e o app lembra a escolha.
-- **Janelas de burst**: marque os cooldowns que quer comparar; cada uso mostra os casts de 3s antes a 20s depois numa linha do tempo, lado a lado com o mesmo uso do top.
-- **Cooldowns**: quando cada um foi usado, quantas vezes (e quantas cabiam no tempo) e se o 1º uso veio atrasado ou adiantado.
-- **Onde a referência abriu vantagem**: o seu dano a cada 5s contra o da referência, com os 3 trechos de maior diferença e os casts de cada um lado a lado.
-- **Casts por habilidade**: casts por minuto e % do dano de cada habilidade, e a leitura da [rotação base da spec](#-rotação).
-- **Dano tomado a mais**: as habilidades do boss que pegaram bem mais em você que na referência, por minuto vivo.
-- **Setup**: poção de combate, distribuição de status, talentos diferentes e itens lado a lado, com encantamentos e gemas que faltam.
+- **No topo**: no modo guilda, o jogador (o app lembra a escolha). Numa linha, **Comparar com** (Tops, Na raide ou Robô), a referência (clique para trocar), o menu do Warcraft Logs e **Compartilhar**. Embaixo, quatro números com barra contra a referência: dano (ou HPS efetivo) por segundo vivo, tempo parado, cooldowns em dia e nota da rotação. Clicar num número abre a aba que o explica.
+- **Para o próximo pull**: uma lista só, do que mais custou para o que menos, juntando os seus erros e o que a referência fez diferente (cooldown com menos usos ou atrasado, habilidade castada bem menos, poção, procs). Cada linha tem o momento (▶ no vídeo), o custo em barra e você × referência. Três à vista, o resto em **Mais N**; o que você fez certo aparece com ✓.
+- **Abas** (a página abre na do erro que mais custou):
+  - **Onde perdeu dano**: o seu dano a cada 5s contra o da referência, com o tempo em que você ficou parado, os golpes do boss depois dos quais você parou (◆) e os trechos de maior diferença: clique num número para ver os casts do trecho lado a lado, numa régua de segundos, com o tempo em que cada um ficou parado (hachurado) e quantos casts cada um fez. Clique numa habilidade para ver só os casts dela nas duas linhas. Para healer, **Cura**.
+  - **Cooldowns**: uma linha por cooldown, com os usos da referência por trás, os seus em ponto e o tempo em que ficou pronto e parado em vermelho. Os que estão em dia ficam agrupados embaixo. Clique num uso para ver os casts dos 20s seguintes ao lado do mesmo uso da referência.
+  - **Abertura**: a abertura dos tops, com **falta** embaixo do que não entrou na sua.
+  - **Casts**: casts por minuto de cada habilidade em barras, começando só nas diferenças (**Todas** mostra o resto). Recolhidos embaixo: poções, dano tomado a mais e setup (status, talentos, itens, encantamentos e gemas).
+  - **Guia da spec**: pontos principais e prioridade, com **você errou aqui** nas linhas em que você errou.
 - **Compartilhar**: o relatório do jogador vira um cartão (veja [Compartilhar](#-compartilhar)) — para quem não tem o app.
 
 Para usar os tops, entre com o Warcraft Logs em **Configurações → Warcraft Logs** (a aba mostra um botão **Conectar** que abre lá). O client próprio da API ([warcraftlogs.com/api/clients](https://www.warcraftlogs.com/api/clients/)) é uma opção avançada da mesma tela e fica no Gerenciador de Credenciais do Windows. As consultas enviam só boss, spec e códigos de report; as respostas ficam em cache. Para comparar com alguém da própria raid, escolha **Na própria raid** em **Comparar com**, na mesma aba. Se o link do report da noite estiver cadastrado, o pull também ganha links para o seu fight no Warcraft Logs e no WoWAnalyzer; com um top como referência, a aba também leva aos perfis dele no Raider.IO e no Warcraft Logs e aos dois logs lado a lado.
@@ -169,12 +170,8 @@ Para usar os tops, entre com o Warcraft Logs em **Configurações → Warcraft L
 
 No topo, **Guilda / Solo** troca o foco do app. No modo guilda, a pergunta é por que a raid wipou. No solo, é como **você** pode melhorar. "Você" é quem gravou o log; na análise do Warcraft Logs, ou para ver outro personagem, escolha na própria tela.
 
-- **Pull → aba Você**: no topo, quatro cartões coloridos (verde bom, amarelo atenção, vermelho ruim, cinza só contexto): output, rotação, sobrevivência e erros de mecânica. Depois, **Para o próximo pull**: os seus erros ordenados pelo que custaram, cada um com o momento (▶ no vídeo) e o que fazer. Embaixo, abas:
-  - **Mecânicas:** as suas mortes e erros de mecânica, cada um com um **replay** dos segundos antes (o seu caminho, os golpes que você tomou, o que estava no chão), e os defensivos que os tops da spec usam nas mecânicas deste boss.
-  - **Rotação** (ou **Cura**, para healer): a leitura da [rotação base da spec](#-rotação), com os tops do mesmo boss em cada item; para healer, a [cura comparada](#-healers).
-  - **Cooldowns:** o uso dos cooldowns e, para healer, em qual mecânica do boss a referência usa cada cooldown grande.
-  - **Guia da spec:** pontos principais, prioridade e fontes.
-- **Pull → aba Comparação detalhada**: você contra uma referência (um top da spec no Warcraft Logs, alguém da raid ou você em outro pull), com tudo da aba [Desempenho](#-desempenho). Para healer, a busca no Warcraft Logs traz kills de outras guildas com pelo menos 70% da nossa composição de healers.
+- **Pull → aba Você**: no topo, quatro cartões coloridos (verde bom, amarelo atenção, vermelho ruim, cinza só contexto): output, rotação, sobrevivência e erros de mecânica. Depois, **Para o próximo pull**, a mesma lista do [Desempenho](#-desempenho), e **Sobrevivência e mecânicas**: as suas mortes e erros de mecânica, cada um com um **replay** dos segundos antes (o seu caminho, os golpes que você tomou, o que estava no chão), e os defensivos que os tops da spec usam nas mecânicas deste boss. O cartão da rotação abre a Comparação detalhada.
+- **Pull → aba Comparação detalhada**: a tela do [Desempenho](#-desempenho) com você: a [rotação base da spec](#-rotação), os cooldowns, a abertura, os casts e o guia, contra uma referência (um top da spec no Warcraft Logs, alguém da raid ou você em outro pull). Para healer, a primeira aba é a [cura comparada](#-healers), e a busca no Warcraft Logs traz kills de outras guildas com pelo menos 70% da nossa composição de healers; em Cooldowns, em qual mecânica do boss a referência usa cada cooldown grande.
 - **Resumo da noite e do boss**: os seus pulls boss a boss, o melhor de cada um e os erros que se repetem.
 - **Evolução**: um boss ao longo das noites salvas: o seu melhor output, a rotação, as mortes e os erros de mecânica por pull.
 

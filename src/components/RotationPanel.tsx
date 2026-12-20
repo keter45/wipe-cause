@@ -30,12 +30,15 @@ export function RotationPanel({
   bench,
   boss,
   part = 'all',
+  missed,
 }: {
   rotation: RotationResult;
   bench?: BenchView | null;
   boss?: string;
-  /** só uma parte: erros e leituras, uso dos cooldowns ou o guia da spec (pontos, prioridade, fontes) */
-  part?: 'all' | 'findings' | 'cooldowns' | 'guide';
+  /** só uma parte: erros e leituras, abertura, uso dos cooldowns ou o guia da spec (pontos, prioridade, fontes) */
+  part?: 'all' | 'findings' | 'opener' | 'cooldowns' | 'guide';
+  /** habilidades com erro no pull: as linhas delas na prioridade ficam marcadas */
+  missed?: Set<number>;
 }) {
   const seek = useSeek();
   const t = useMessages(rotationMsg);
@@ -111,6 +114,11 @@ export function RotationPanel({
         </p>
       )}
 
+    </>
+  );
+  const missing = new Set(((bench?.opener ? bench.opener.missing : r.opener?.missing) ?? []).map((m) => m.spellId));
+  const opener = (
+    <>
       {bench?.opener ? (
         <>
           <h4>{t.opener} <Hint>{t.bossOpenerNote(Math.round(bench.opener.support * 100), bench.opener.n, bench.opener.tree)}</Hint></h4>
@@ -126,7 +134,7 @@ export function RotationPanel({
           <div className="rot-seq">
             <span className="muted small">{t.topsHere}</span>
             {bench.opener.seq.map((s, i) => (
-              <SpellIcon key={i} spellId={s.spellId} size={22} />
+              <OpenerIcon key={i} spellId={s.spellId} missing={missing.has(s.spellId)} label={t.missingShort} />
             ))}
           </div>
           {r.opener && (
@@ -147,7 +155,7 @@ export function RotationPanel({
           <div className="rot-seq">
             <span className="muted small">{t.expected}</span>
             {r.opener.expected.map((s, i) => (
-              <SpellIcon key={i} spellId={s.spellId} size={22} />
+              <OpenerIcon key={i} spellId={s.spellId} missing={missing.has(s.spellId)} label={t.missingShort} />
             ))}
           </div>
           <div className="rot-seq">
@@ -312,8 +320,9 @@ export function RotationPanel({
             </h4>
             <ol className="rot-prio small">
               {prio.map((p, i) => (
-                <li key={i}>
+                <li key={i} className={missed?.has(p.spellId) ? 'rot-prio-hit' : ''}>
                   <SpellName spellId={p.spellId} name={p.name} size={16} />
+                  {missed?.has(p.spellId) && <span className="chip warn-chip">{t.youMissedHere}</span>}
                   {p.note && (
                     <span className="muted">
                       {' '}
@@ -345,9 +354,11 @@ export function RotationPanel({
       <section className="rotation">
         {head}
         {findings}
+        {opener}
         {insights}
       </section>
     );
+  if (part === 'opener') return <section className="rotation">{opener}</section>;
   if (part === 'cooldowns') return <section className="rotation">{cooldowns}</section>;
   if (part === 'guide') return <section className="rotation">{guide}</section>;
   return (
@@ -356,11 +367,22 @@ export function RotationPanel({
       <div className="rotation-cols">
         <div>
           {findings}
+          {opener}
           {cooldowns}
           {insights}
         </div>
         <aside>{guide}</aside>
       </div>
     </section>
+  );
+}
+
+/** Ícone da abertura dos tops; o que faltou na sua ganha um selo embaixo (não um contorno). */
+function OpenerIcon({ spellId, missing, label }: { spellId: number; missing: boolean; label: string }) {
+  return (
+    <span className={`rot-seq-icon ${missing ? 'missing' : ''}`}>
+      <SpellIcon spellId={spellId} size={22} />
+      {missing && <span className="rot-seq-miss">{label}</span>}
+    </span>
   );
 }

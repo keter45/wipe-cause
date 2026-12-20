@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { MechanicResult, RotationFinding, RotationResult } from '../types';
-import { advantageWindows, castDiff, losses, soloEvolution, soloNight, takenMoreThan } from './solo';
+import { advantageWindows, casesToFix, castDiff, losses, mergeLosses, referenceLosses, soloEvolution, soloNight, takenMoreThan, type Loss } from './solo';
+import { detectCooldowns } from './performance';
 import { meIn } from './mode';
 import { graphTimeline } from './wclApi';
 import { death, player, pull } from './test-fixtures';
@@ -117,5 +118,63 @@ describe('modo solo', () => {
   it('gráfico do Warcraft Logs vira dano por janela de 5s (série Total, por segundo)', () => {
     const json = { data: { series: [{ name: 'Player', data: [9, 9] }, { name: 'Total', pointStart: 1000, pointInterval: 2500, data: [100, 100, 200, 400] }] } };
     expect(graphTimeline(json, 1000, 10_000)).toEqual([500, 1500]);
+  });
+});
+
+describe('para o próximo pull: a lista única', () => {
+  const loss = (over: Partial<Loss>): Loss => ({ key: 'k', kind: 'rotation', title: 'T', detail: '', tip: '', lost: null, weightSec: 1, times: [], spellId: null, ...over });
+
+  it('a referência vira erro: cooldown a menos com os usos que faltaram, e a barra você × referência', () => {
+    const cast = (spellId: number, name: string, times: number[]) => ({ spellId, name, times });
+    const a = player('A', { class: 'Mage', aliveMs: 300_000, casts: [cast(12472, 'Icy Veins', [10_000])] });
+    const b = player('B', { class: 'Mage', aliveMs: 300_000, casts: [cast(12472, 'Icy Veins', [10_000, 130_000, 250_000])] });
+    const p = pull(0, 0, 300_000, { players: [a, b] });
+    const me = { pull: p, player: a };
+    const ref = { pull: p, player: b };
+    const cds = detectCooldowns([me, ref]);
+    const out = referenceLosses(me, ref, cds, [], null, 'Zerokis');
+    const veins = out.find((l) => l.key === 'ref-cd:Icy Veins')!;
+    expect(veins.kind).toBe('cooldown');
+    expect(veins.times).toEqual([130_000, 250_000]);
+    expect(veins.vs).toEqual({ you: 1, ref: 3, kind: 'count' });
+    expect(veins.weightSec).toBe(24);
+  });
+
+  it('decisões e contexto dos tops viram erros com a barra', () => {
+    const p = pull(0, 0, 60_000, { players: [player('A')] });
+    const me = { pull: p, player: p.players[0] };
+    const out = referenceLosses(
+      me,
+      null,
+      new Map(),
+      [{ kind: 'proc_lost', buff: 48108, name: 'Hot Streak', consumers: [{ spellId: 11366, name: 'Pyroblast' }], you: 0.8, tops: 0.97, n: 20, times: [5_000] }],
+      null,
+      'tops',
+    );
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ kind: 'proc', spellId: 48108, times: [5_000] });
+    expect(out[0].vs!.kind).toBe('rate');
+  });
+
+  it('não repete: a mesma habilidade e o mesmo tipo da rotação ficam; cooldown já cobrado sai', () => {
+    const own = [loss({ key: 'rot:hot', kind: 'proc', spellId: 1, weightSec: 10 }), loss({ key: 'rot:cds', kind: 'cooldown', weightSec: 24 })];
+    const fromRef = [
+      loss({ key: 'dec:proc', kind: 'proc', spellId: 1, weightSec: 5 }),
+      loss({ key: 'ref-cd:SK', kind: 'cooldown', spellId: 7, weightSec: 12 }),
+      loss({ key: 'ref-cd:AS', kind: 'cooldown', spellId: 8, weightSec: 12 }),
+      loss({ key: 'ref-cpm:LB', kind: 'rotation', spellId: 9, weightSec: 2 }),
+      loss({ key: 'ctx:LB', kind: 'rotation', spellId: 9, weightSec: 2 }),
+    ];
+    const out = mergeLosses(own, fromRef, [7]);
+    expect(out.map((l) => l.key)).toEqual(['rot:cds', 'ref-cd:AS', 'rot:hot', 'ref-cpm:LB']);
+  });
+
+  it('três à vista e o resto atrás do "Mais N"', () => {
+    const ls = Array.from({ length: 7 }, (_, i) => loss({ key: String(i) }));
+    expect(casesToFix([]).top).toEqual([]);
+    expect(casesToFix(ls.slice(0, 3)).rest).toEqual([]);
+    const { top, rest } = casesToFix(ls);
+    expect(top.map((l) => l.key)).toEqual(['0', '1', '2']);
+    expect(rest).toHaveLength(4);
   });
 });

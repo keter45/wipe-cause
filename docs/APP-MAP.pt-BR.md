@@ -201,7 +201,7 @@ Fonte: [PullView](../src/components/PullView.tsx).
 
 A lista mantém a ordem temporal e distingue mortes consideradas, decisivas e ignoradas. Uma morte ignorada pode continuar visível para contexto mesmo sem entrar nas contas.
 
-Ao expandir uma morte, aparecem a classificação, golpe final, vida antes de morrer, dano e cura recentes, debuffs, recursos disponíveis/não usados e o recap dos últimos 15 segundos. Os filtros do recap separam dano, cura e defensivos/debuffs. Posição, distâncias e vizinhos dependem da captura do log; há fallback de mapa estático quando não existe replay adequado.
+Ao expandir uma morte, o essencial vem junto no topo, em três blocos: **Como caiu** (tipo da morte, a vida dos últimos 10 s em linha, os golpes que pesaram numa faixa embaixo, em vermelho os da causa, e os 3 maiores golpes), **Dano × cura (10s)** (duas barras na mesma escala) e **Na hora** (a mecânica que pesou, com a % do dano, e defensivo, healthstone e poção com ✓/✗ e texto). Embaixo ficam os debuffs, o "marcar como erro" e o replay; os casts do boss, os fantasmas e os golpes do replay e a lista completa dos últimos 15 segundos (com os filtros de dano, cura e defensivos/debuffs) ficam recolhidos, para quem quiser ver mais. Posição, distâncias e vizinhos dependem da captura do log; há fallback de mapa estático quando não existe replay adequado.
 
 **Conexões:** o replay curto posiciona a morte no espaço; `PlayAt` abre o vídeo associado no momento relevante; a ação de marcar erro permite registrar uma interpretação manual que o log não prova. Essa marca depois entra no veredito, na nota e no dossiê.
 
@@ -262,7 +262,11 @@ Fontes: [PlayersTable](../src/components/PlayersTable.tsx), [score](../src/lib/s
 
 ### 3.12 Desempenho e comparação detalhada
 
-No foco Guilda, `PerformanceView` começa com um seletor de personagem por papel. Mostra a rotação quando disponível e permite escolher uma referência. No foco Solo, recebe o personagem selecionado em Você; a rotação já está na visão individual.
+No foco Guilda, `PerformanceView` começa com um seletor de personagem por papel. No foco Solo, recebe o personagem selecionado em Você. Desde a remodelagem do Desempenho ([design](designs/performance-redesign.md)), a tela tem três níveis:
+
+1. **Cabeçalho e placar.** Uma linha com *Comparar com* (Tops, Na raide ou Robô), a referência numa pílula que abre a lista, o menu do Warcraft Logs e Compartilhar. Embaixo, quatro números com barra: dano (ou HPS efetivo, para healer) por segundo vivo, tempo parado, cooldowns em dia e nota da rotação. Cada número abre a aba que o explica; sem leitura da rotação, só o dano aparece.
+2. **Para o próximo pull.** Uma lista só, pelo custo estimado (`mergeLosses` em `solo.ts`): os erros do pull, o que a referência mostra (usos de cooldown a menos, primeiro uso atrasado, habilidade castada bem menos, poção, decisões de proc e cooldown, contexto dos tops) sem repetir o mesmo item. Três à vista, o resto em "Mais N", e o que está certo numa linha de ✓. Cada linha tem a barra do custo e, quando há, a barra você × referência.
+3. **Abas do detalhe**, com contador onde há o que corrigir: **Onde perdeu dano** (gráfico com o tempo parado, os golpes do boss depois dos quais você parou e um trecho escolhido por vez; para healer, **Cura**), **Cooldowns** (`CooldownTimeline`: a referência em faixa, seus usos em ponto e o tempo pronto e parado em vermelho; clicar num uso abre os 20 s seguintes ao lado da referência), **Abertura** (o que faltou ganha o selo "falta"), **Casts** (barras por minuto, começando só nas diferenças; poções, dano tomado e setup recolhidos) e **Guia da spec** (a prioridade marca "você errou aqui"). Os casts de um trecho e da janela do burst ficam em `CastTimeline`: régua com os segundos, uma linha por pessoa com o tempo parado hachurado e a morte, quantos casts cada um fez e o instante nas duas linhas com o mouse; clicar numa habilidade apaga as outras. A página abre na aba do erro de maior custo; a aba e o modo da referência ficam ao trocar de jogador.
 
 | Referência | Disponibilidade e finalidade |
 | --- | --- |
@@ -271,11 +275,11 @@ No foco Guilda, `PerformanceView` começa com um seletor de personagem por papel
 | Robô / SimulationCraft | Para DPS e tanks elegíveis; simula setup e modelo da luta |
 | Composição parecida, para healer | Restringe a comparação detalhada a logs externos com composição próxima; não oferece um colega da raid como referência |
 
-Os painéis de comparação incluem produção por segundo vivo, tempo vivo, casts por minuto, ilvl, janelas de vantagem, decisões, bursts, cooldowns, casts, poções, dano tomado e setup. A presença de cada bloco depende dos dados e da referência carregada.
+Com o Robô, o placar e a lista ficam e `BotComparison` ocupa o lugar das abas. A presença de cada bloco depende dos dados e da referência carregada; sem referência, Cooldowns mostra os usos possíveis da rotação.
 
 `RotationPanel` combina resultado calculado pelo núcleo com referências distribuídas dos tops: erros, abertura, usos possíveis de cooldown, prioridades e guia da spec. A referência distribuída pode funcionar sem uma consulta nova ao WCL; o comparador interativo de tops depende da integração.
 
-Fontes: [PerformanceView](../src/components/perf/PerformanceView.tsx), [RotationPanel](../src/components/RotationPanel.tsx), [WclTops](../src/components/WclTops.tsx), [performance](../src/lib/performance.ts), [bench](../src/lib/bench.ts), [decisions](../src/lib/decisions.ts).
+Fontes: [PerformanceView](../src/components/perf/PerformanceView.tsx), [PerfScore](../src/components/perf/PerfScore.tsx), [FixList](../src/components/perf/FixList.tsx), [PerfTabs](../src/components/perf/PerfTabs.tsx), [CooldownTimeline](../src/components/perf/CooldownTimeline.tsx), [RotationPanel](../src/components/RotationPanel.tsx), [WclTops](../src/components/WclTops.tsx), [performance](../src/lib/performance.ts), [bench](../src/lib/bench.ts), [decisions](../src/lib/decisions.ts).
 
 ### 3.13 Robô / SimulationCraft
 
@@ -341,7 +345,7 @@ Fontes: [VideoPanel](../src/components/VideoPanel.tsx), [wcr](../src/lib/wcr.ts)
 
 O app tenta identificar quem gravou o log ou usa o personagem escolhido. Se não encontrar alguém, pede a escolha explicitamente. Reports WCL não oferecem a identidade de quem gravou o arquivo; a seleção fica lembrada por nome.
 
-`SoloPullView` reúne produção, rotação, sobrevivência, erros pessoais e uma lista **Para o próximo pull**, ordenada pelo custo estimado das perdas. As subseções cobrem mecânicas, rotação, cooldowns e guia quando disponível. Mortes e falhas individuais podem abrir replay e vídeo.
+`SoloPullView` é o resumo do pull: o placar (produção, rotação, sobrevivência, erros de mecânica), a mesma lista **Para o próximo pull** do Desempenho (`FixList`) e **Sobrevivência e mecânicas**. Rotação, cooldowns e guia ficam em Comparação detalhada: o número da rotação no placar abre essa aba. Mortes e falhas individuais podem abrir replay e vídeo.
 
 A referência resumida procura uma amostra compatível da mesma spec na noite ou um pull melhor do próprio personagem. Escolher tops e outras referências fica em Comparação detalhada. O personagem selecionado conecta o pull aos resumos Solo e à Evolução Solo.
 
@@ -351,7 +355,7 @@ Fontes: [SoloPullView](../src/components/SoloPullView.tsx), [solo](../src/lib/so
 
 A mesma tela muda a leitura para cura: HPS efetivo, contexto de dano recebido pela raid, composição, participação na cura, overheal e uso de habilidades. As referências distribuídas de `src/data/heal-refs/` vêm de logs externos; `HealerPanel` explica a seleção e mostra faixas, em vez de tratar HPS bruto como nota isolada.
 
-A subseção **Cura** apresenta contexto, ajustes e origem da cura. **Cooldowns** alinha usos a ocorrências de mecânicas, diferenciando uma habilidade não usada de uma mecânica que sequer ocorreu naquele pull. Isso permite relacionar o conselho ao momento da luta, não apenas a um número de usos.
+Em Comparação detalhada, a aba **Cura** apresenta contexto, ajustes e origem da cura. **Cooldowns** alinha usos a ocorrências de mecânicas, diferenciando uma habilidade não usada de uma mecânica que sequer ocorreu naquele pull. Isso permite relacionar o conselho ao momento da luta, não apenas a um número de usos.
 
 Fontes: [HealerPanel](../src/components/HealerPanel.tsx), [healer](../src/lib/healer.ts), [cdAnchors](../src/lib/cdAnchors.ts). Ver também [análise de healers](healer-analysis.md).
 

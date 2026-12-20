@@ -325,18 +325,23 @@ export function UnusedItems({ player }: { player: Pick<MetricPlayer, 'items' | '
   const pots = player.potDeaths ?? 0;
   const defensives = player.defensiveDeaths ?? 0;
   return (
+    // duas casas fixas (pot, defensivo): mesmo vazia, a casa fica, para os números alinharem em coluna
     <span className="metric-items">
-      {pots > 0 && (
+      {pots > 0 ? (
         <span className="metric-item" role="img" title={t.unusedPot(detail(pot))} aria-label={t.unusedPot(detail(pot))}>
           <FlaskConical size={14} strokeWidth={1.75} aria-hidden />
           <span className="tabular">{pots}×</span>
         </span>
+      ) : (
+        <span aria-hidden />
       )}
-      {defensives > 0 && (
+      {defensives > 0 ? (
         <span className="metric-item" role="img" title={t.unusedDefensives(detail(defensive))} aria-label={t.unusedDefensives(detail(defensive))}>
           <Shield size={14} strokeWidth={1.75} aria-hidden />
           <span className="tabular">{defensives}×</span>
         </span>
+      ) : (
+        <span aria-hidden />
       )}
     </span>
   );
@@ -389,7 +394,7 @@ export function MetricPeople<P extends Pick<MetricPlayer, 'guid' | 'name' | 'cla
       <span className="tile-label">{title}</span>
       <ul className="plain">
         {shown.map((p) => (
-          <li key={p.guid} title={spell?.(p)}>
+          <li key={p.guid} title={spell?.(p)} className={p.items && p.items.length > 0 ? 'with-items' : undefined}>
             <PlayerName name={p.name} guid={p.guid} cls={p.class} />
             <strong className={`tabular ${tone}`}>{value(p)}</strong>
             <span className="muted small tabular" aria-hidden={spell ? true : undefined}>{note(p)}</span>
