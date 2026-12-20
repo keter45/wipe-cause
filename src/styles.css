@@ -10312,13 +10312,28 @@ button.out-band-n:hover {
   gap: 8px;
 }
 
-/* mortes sem pot/defensivo: um ícone de pot e um de defensivo abaixo do player */
+/* mortes sem pot/defensivo: tudo numa linha (nome · pot · defensivo · mortes · pulls), em colunas
+   alinhadas; as casas de pot e defensivo ficam mesmo vazias */
+.metric-people li.with-items {
+  grid-template-columns: minmax(0, 1fr) 84px 32px 36px;
+  align-items: center;
+  padding: 2px 0;
+}
+.metric-people li.with-items .metric-items {
+  order: 1;
+}
+.metric-people li.with-items > strong {
+  order: 2;
+  text-align: right;
+}
+.metric-people li.with-items > .small {
+  order: 3;
+}
 .metric-people .metric-items {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 12px;
-  padding-left: 4px;
+  display: grid;
+  grid-template-columns: 42px 42px;
+  gap: 0;
+  color: var(--muted);
 }
 .metric-people .metric-item {
   display: inline-flex;
