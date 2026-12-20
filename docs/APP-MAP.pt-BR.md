@@ -201,7 +201,7 @@ Fonte: [PullView](../src/components/PullView.tsx).
 
 A lista mantém a ordem temporal e distingue mortes consideradas, decisivas e ignoradas. Uma morte ignorada pode continuar visível para contexto mesmo sem entrar nas contas.
 
-Ao expandir uma morte, aparecem a classificação, golpe final, vida antes de morrer, dano e cura recentes, debuffs, recursos disponíveis/não usados e o recap dos últimos 15 segundos. Os filtros do recap separam dano, cura e defensivos/debuffs. Posição, distâncias e vizinhos dependem da captura do log; há fallback de mapa estático quando não existe replay adequado.
+Ao expandir uma morte, o essencial vem junto no topo, em três blocos: **Como caiu** (tipo da morte, a vida dos últimos 10 s em linha, os golpes que pesaram numa faixa embaixo, em vermelho os da causa, e os 3 maiores golpes), **Dano × cura (10s)** (duas barras na mesma escala) e **Na hora** (a mecânica que pesou, com a % do dano, e defensivo, healthstone e poção com ✓/✗ e texto). Embaixo ficam os debuffs, o "marcar como erro" e o replay; os casts do boss, os fantasmas e os golpes do replay e a lista completa dos últimos 15 segundos (com os filtros de dano, cura e defensivos/debuffs) ficam recolhidos, para quem quiser ver mais. Posição, distâncias e vizinhos dependem da captura do log; há fallback de mapa estático quando não existe replay adequado.
 
 **Conexões:** o replay curto posiciona a morte no espaço; `PlayAt` abre o vídeo associado no momento relevante; a ação de marcar erro permite registrar uma interpretação manual que o log não prova. Essa marca depois entra no veredito, na nota e no dossiê.
 
