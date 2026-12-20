@@ -196,7 +196,8 @@ alvo"). No app:
 
 ## 4. Como apresentar
 
-Mesma linguagem da aba Desempenho dos DPS, com estas regras a mais:
+Mesma linguagem da aba Desempenho dos DPS (placar, "Para o próximo pull" e abas; para healer, a aba
+"Onde perdeu dano" vira **Cura**, onde fica a ficha do healer), com estas regras a mais:
 
 1. **Cabeçalho da referência**: com quantos logs comparamos, composição de healers deles × a nossa,
    e um aviso quando a composição não bate.
@@ -243,7 +244,8 @@ Mesma estratégia que deu certo nos DPS: protótipo curto, medir, só então gen
    (tempo com o buff ou média de alvos). Feitos: `priest-discipline`, `druid-restoration` e
    `paladin-holy` (protótipo; as 7 specs depois, ver item 6), conferidos com `node scripts/rotation.mjs check <spec>` nas referências.
 4. **No app** (`src/lib/healer.ts`, `HealerPanel`): a escolha da referência e as dicas desta página,
-   na tela do player.
+   na tela Desempenho do player: na aba Cura (`part="healing"`, no lugar de "Onde perdeu dano" dos DPS)
+   e na aba Cooldowns (`part="cooldowns"`); o placar mostra o HPS efetivo, sem barra contra a referência.
 5. **Calibração** (`src/lib/healer.calibration.test.ts`): cada log de referência contra os outros do
    mesmo boss. Na primeira rodada quase todos ganhavam dica; o que mudou:
    - momento e uso de cooldown só com 5 ou mais logs (com 3–4, "a maioria usa aqui" era estilo de
