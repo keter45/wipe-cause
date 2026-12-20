@@ -10,6 +10,8 @@ import { useViewerPrefs } from '../lib/viewerPrefs';
 import type { Pull } from '../types';
 import { classColor, clockOf, mmss, pct, shortName } from '../lib/format';
 import { analyzePull, lowestBossHpAtEnd } from '../lib/verdict';
+import { bossHeader } from '../lib/bossHeader';
+import { reachedPhase } from '../lib/phases';
 import { isPtr } from '../lib/raids';
 import { tierScopeMsg } from '../lib/tierScope';
 import { TierStatusBadge } from './TierPicker';
@@ -85,9 +87,6 @@ interface Props {
   /** modo visitante: voltar ao resumo do início exatamente no try atual */
   onBackToHome?: () => void;
 }
-
-/** HP de um boss: no corte ("ignorar após N mortes"), se houver. */
-const bossHpOf = (pull: Pull) => (b: Pull['bosses'][number]) => (pull.cutoffT != null ? b.hpPctAtCutoff ?? b.hpPct : b.hpPct);
 
 /** guid -> classe (cores dos mini mapas). */
 const classesOf = (p: Pull) => new Map(p.players.map((x) => [x.guid, x.class] as const));
@@ -185,7 +184,16 @@ function PullViewInner({ pull, wclCode, povs, nightPulls, onRulesChanged, live =
   const verdict = analyzePull(pull);
   // pull do PTR: as regras do boss são de rascunho (docs/designs/raid-tiers.md)
   const ptr = isPtr(pull.encounterId, pull.startMs);
-  const bossHp = bossHpOf(pull);
+  const head = bossHeader(pull);
+  // número grande: num boss de várias fases, o progresso da fase (como na lista de pulls e no Warcraft
+  // Logs, a vida somada dos bosses dela) e todos os bosses embaixo; sem fases, a vida do principal
+  const progress = lowestBossHpAtEnd(pull);
+  const phase = pull.success ? null : reachedPhase({ ...pull, cutoffT: null });
+  const big =
+    phase && progress != null
+      ? { label: phase.short, title: phase.name, hp: progress as number | null, isProgress: true }
+      : head.main && { label: head.main.name, title: head.main.name, hp: head.main.hp, isProgress: false };
+  const small = phase && progress != null ? [...(head.main ? [head.main] : []), ...head.others] : head.others;
   const call = wipeCallText(pull);
   // com call de wipe, o gatilho do título é o que levou a ela
   const callTrigger = call ? pull.wipeCall?.trigger : undefined;
@@ -291,15 +299,41 @@ function PullViewInner({ pull, wclCode, povs, nightPulls, onRulesChanged, live =
           <div className={`pull-outcome-big ${pull.success ? 'kill' : 'wipe'}`}>{pull.success ? 'Kill' : 'Wipe'}</div>
           <div className="muted small">
             {t.deathsN(deathCount)}
-            {!pull.success && lowestBossHpAtEnd(pull) != null && <> · {t.bossAt(pct(lowestBossHpAtEnd(pull)))}</>}
+            {/* "boss em X%" só quando o número grande embaixo não é ele */}
+            {!pull.success && progress != null && !big?.isProgress && (big?.hp == null || Math.abs(progress - big.hp) >= 0.05) && <> · {t.bossAt(pct(progress))}</>}
           </div>
-          <div className="boss-hp-pills">
-            {pull.bosses.map((b) => (
-              <span key={b.guid} className="boss-hp-pill" title={`${b.name}: ${pct(bossHp(b))}`}>
-                {b.name} <b className="tabular">{pct(bossHp(b))}</b>
+          {big && (
+            <div className="boss-main" role="img" aria-label={t.bossHpAria(big.title, pct(big.hp))}>
+              <span className={big.isProgress ? 'boss-main-name phase' : 'boss-main-name'} title={big.title}>
+                {big.label}
               </span>
-            ))}
-          </div>
+              <b className="boss-main-pct tabular">{pct(big.hp)}</b>
+              <span className="boss-main-bar" aria-hidden>
+                <span style={{ width: `${Math.max(0, Math.min(100, big.hp ?? 0))}%` }} />
+              </span>
+            </div>
+          )}
+          {small.length > 0 && (
+            <div className="boss-others small muted">
+              {small.map((b, i) => (
+                <span key={b.name}>
+                  {i > 0 && ' · '}
+                  {b.name} <b className="tabular">{pct(b.hp)}</b>
+                </span>
+              ))}
+            </div>
+          )}
+          {head.adds.length > 0 && (
+            <div className="boss-adds muted" title={t.addsTitle}>
+              {head.adds.map((a, i) => (
+                <span key={a.name}>
+                  {i > 0 && ' · '}
+                  {a.name}
+                  {a.count > 1 && ` ×${a.count}`} <span className="tabular">{pct(a.hp)}</span>
+                </span>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 

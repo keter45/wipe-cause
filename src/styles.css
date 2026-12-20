@@ -572,26 +572,64 @@ code,
 .pull-outcome-big.wipe {
   color: var(--wipe);
 }
-.boss-hp-pills {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 6px;
+/* vida dos alvos: o boss principal em destaque, os outros bosses menores e os adds bem pequenos */
+.boss-main {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: end;
+  align-items: baseline;
+  column-gap: 10px;
+  row-gap: 6px;
   margin-top: 8px;
 }
-.boss-hp-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 28px;
-  padding: 0 12px;
-  border-radius: var(--radius-pill);
-  background: var(--panel);
-  font-size: 12px;
+.boss-main-name {
+  justify-self: end;
+  font-size: 13px;
 }
-.boss-hp-pill b {
+/* a fase (P3): o mesmo selo de fase da lista de pulls */
+.boss-main-name.phase {
   font-family: var(--font-display);
+  font-size: 12px;
   font-weight: 500;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--panel-2);
+}
+.boss-main-pct {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 1;
+}
+.boss-main-bar {
+  grid-column: 1 / -1;
+  justify-self: end;
+  width: 200px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--panel-2);
+  overflow: hidden;
+}
+.boss-main-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--wipe);
+}
+.boss-others {
+  margin-top: 2px;
+}
+.boss-others b {
+  font-weight: 600;
+  color: var(--text);
+}
+.boss-adds {
+  font-size: 11px;
+  opacity: 0.8;
+}
+.boss-others > span,
+.boss-adds > span {
+  white-space: nowrap;
 }
 
 /* o que mais pesou: linhas separadas por traços, sem caixa colorida */
@@ -10257,8 +10295,11 @@ button.out-band-n:hover {
     align-items: flex-start;
     text-align: left;
   }
-  .pull-outcome .boss-hp-pills {
-    justify-content: flex-start;
+  .pull-outcome .boss-main {
+    justify-content: start;
+  }
+  .pull-outcome .boss-main-bar {
+    justify-self: start;
   }
 }
 
