@@ -1617,9 +1617,7 @@ export function ReplayView({ data, replay: r, classes, moment, autoplay = true, 
                           <title>{label}</title>
                         </path>
                         {/* nome e segundos dentro do cone, perto da borda */}
-                        <IconTag spellId={nc.spellId} x={bx + Math.cos(dir) * nc.cone.range * scale * 0.62} y={by - Math.sin(dir) * nc.cone.range * scale * 0.62} className="replay-cone-tag">
-                          {label}
-                        </IconTag>
+                        <IconTag spellId={nc.spellId} x={bx + Math.cos(dir) * nc.cone.range * scale * 0.62} y={by - Math.sin(dir) * nc.cone.range * scale * 0.62} className="replay-cone-tag" text={label} />
                       </>
                     )}
                     {!nc.cone && (

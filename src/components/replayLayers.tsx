@@ -8,17 +8,25 @@ import type { ReplayData } from '../lib/replay';
 import { countdown, unitAuraAt, type Countdown } from '../lib/replayTimers';
 import { SvgSpellIcon } from './SpellIcon';
 import type { UnitAuraView } from '../types';
+import { textWidth } from '../lib/mapLabels';
 import { replayMsg } from './ReplayView.i18n';
 
-/** Nome da habilidade escrito no mapa, com o ícone dela centrado em cima. */
-export function IconTag({ spellId, x, y, className, children }: { spellId: number; x: number; y: number; className: string; children: ReactNode }) {
+/**
+ * Nome da habilidade escrito no mapa, com o ícone dela à esquerda (em cima, a etiqueta do boss taparia).
+ * `text`: o texto inteiro, para medir, quando `children` traz cor no meio. O ícone cresce com o texto (`--tk`).
+ */
+export function IconTag({ spellId, x, y, className, text, children }: { spellId: number; x: number; y: number; className: string; text: string; children?: ReactNode }) {
+  // o texto começa logo depois do ícone; a largura estimada só centraliza o conjunto
+  const start = -(textWidth(text, 9) + 17) / 2;
   return (
-    <>
-      <SvgSpellIcon spellId={spellId} x={x - 7} y={y - 25} size={14} />
-      <text x={x} y={y} textAnchor="middle" className={`replay-timer-tag ${className}`}>
-        {children}
-      </text>
-    </>
+    <g transform={`translate(${x} ${y})`}>
+      <g style={{ transform: 'scale(var(--tk, 1))' }}>
+        <SvgSpellIcon spellId={spellId} x={start} y={-11} size={14} />
+      </g>
+      <g style={{ transform: `translate(calc(var(--tk, 1) * ${start + 17}px), 0)` }}>
+        <text className={`replay-timer-tag ${className}`}>{children ?? text}</text>
+      </g>
+    </g>
   );
 }
 
@@ -181,9 +189,8 @@ export function Pools({ pools, now, sx, sy, scale, clip, hidden, labels }: { poo
                 x={p.circles.reduce((a, c) => a + sx(c[0]), 0) / p.circles.length}
                 y={Math.min(...p.circles.map((c) => sy(c[1]) - c[2] * scale)) + 16}
                 className="replay-pool-tag"
-              >
-                {label}
-              </IconTag>
+                text={label}
+              />
             )}
           </g>
         );
@@ -338,7 +345,7 @@ export function CcLayer({ cc, now, sx, sy, scale, color, enemyAt, fx }: { cc: Cc
             </circle>
             {!c.radius && cd && <TimerArc cx={x} cy={y} r={r + 3} cd={cd} color={col} />}
             {fx && <ImpactRing cx={x} cy={y} r={r} age={now - c.t} dur={CC_FLASH_MS} color={col} grow={1.4} />}
-            <IconTag spellId={c.spellId} x={x} y={y - r - 4} className="replay-cc-tag">
+            <IconTag spellId={c.spellId} x={x} y={y - r - 4} className="replay-cc-tag" text={`${c.casterName}: ${c.name}`}>
               <tspan style={{ fill: col }}>{c.casterName}</tspan>
               {`: ${c.name}`}
             </IconTag>
