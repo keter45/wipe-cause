@@ -6,7 +6,6 @@ const s = (n: number, one: string, many: string) => (n === 1 ? one : many);
 export const sidebarMsg = defineMessages(
   {
     aria: 'Análises',
-    collapse: 'Recolher barra lateral',
     newAnalysis: 'Nova análise',
     openJson: 'Abrir relatório JSON',
     trends: 'Evolução',
@@ -42,13 +41,10 @@ export const sidebarMsg = defineMessages(
     downloading: 'Baixando atualização…',
     check: 'Procurar atualizações',
     version: 'versão',
-    expand: 'Mostrar barra lateral',
-    settingsMissing: 'Configurações (falta configurar a pasta de logs)',
     donate: 'Apoiar o Wipe Cause',
   },
   {
     aria: 'Analyses',
-    collapse: 'Collapse sidebar',
     newAnalysis: 'New analysis',
     openJson: 'Open JSON report',
     trends: 'Progress',
@@ -84,8 +80,6 @@ export const sidebarMsg = defineMessages(
     downloading: 'Downloading update…',
     check: 'Check for updates',
     version: 'version',
-    expand: 'Show sidebar',
-    settingsMissing: 'Settings (the logs folder is not set up)',
     donate: 'Support Wipe Cause',
   },
 );

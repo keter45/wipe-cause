@@ -69,7 +69,6 @@ A navegação principal é controlada por estado em [App.tsx](../src/App.tsx), s
 | `deathCutoff` | Corte usado na análise aberta |
 | `wclCode` e `videos` | Contexto adicional de Warcraft Logs e POVs associados aos pulls |
 | `settingsFocus` | Seção de Configurações que um atalho mandou abrir |
-| `sidebarOpen` | Lateral aberta ou recolhida, lembrada em localStorage |
 | `firstRun` | Primeira abertura no desktop: Configurações com os primeiros passos abertos |
 
 Sem relatório, a área de análise apresenta a entrada para escolher uma noite (com backend ou com `?demoLogs=1`; no `npm run dev` sem backend, um aviso de modo navegador). Abrir um relatório começa no resumo da noite; o último wipe de raid, ou o último pull disponível, fica preparado como seleção. Bosses são agrupados por encontro e dificuldade, evitando misturar Heroic e Mythic.
@@ -83,7 +82,6 @@ Os parâmetros `?report=<código>&fight=<id>` são uma entrada direta para repor
 | `App` | Carregar análise, coordenar seleção, histórico, páginas e eventos ao vivo | Distribui relatório e callbacks para as telas |
 | `Header` | Foco Guilda/Solo, noite aberta (pulls, quantos pulls curtos foram ignorados e as fontes), reanálise, corte e integrações da noite, entre elas o botão **Publicar para a guilda** (só **Publicar** na barra mais estreita; no ao vivo, o indicador **Na guilda · hora**) e, no link `?g=`, o selo da guilda (3.25) | Troca o contexto global e associa WCL e vídeos |
 | `Sidebar` | Nova análise em botão largo (sem backend, “Abrir relatório JSON”); embaixo, o menu de páginas com ícone, Evolução e Tier (só Guilda, também no link de visualização), separado da lista; noites fixadas/recentes, árvore de bosses e pulls, configurações, o coração que abre a tela de doação (`DonateView`: Buy me a coffee e Pix) e, no desktop, o indicador de versão que confere atualizações | Selecionar um item atualiza a área principal |
-| `SidebarRail` (em `Sidebar.tsx`) | Versão recolhida da lateral | Oferece atalhos (Tier com ícone de troféu, nas mesmas condições), até oito noites salvas e, se a análise aberta não estiver no histórico, mais uma entrada para ela |
 | `PullList` | Árvore noite → boss/dificuldade → resumo e pulls | Mostra resultado, progresso, duração e gatilho/mortes antes de abrir o pull; a barrinha de cada pull usa as cores do gráfico “Progresso por pull” ([pullColors](../src/lib/pullColors.ts)) |
 | `SetupContext` | Status das integrações e atalhos até uma seção de configurações | Salvar um formulário recarrega os indicadores compartilhados |
 | `PlayerClassesContext` | Relação entre jogadores e classes | Mantém cores e apresentação dos nomes consistentes |
@@ -139,7 +137,7 @@ Expandir uma noite não equivale a abri-la na área principal. Para uma noite fe
 
 A exclusão do histórico remove a análise salva, não é uma ação de apagar o combat log original. A interface também sinaliza quando o arquivo de origem não está disponível: o resumo salvo e a possibilidade de reler o arquivo são capacidades distintas.
 
-**Tier do escopo** ([design](designs/raid-tiers.md)): o `TierPicker` no topo da lateral (e na lateral recolhida) escolhe o tier que a Evolução, o Tier e os chips de boss da Nova análise usam; **Automático** é o tier da última noite salva fora do PTR (`useTier` em [tierScope](../src/lib/tierScope.ts)), e a escolha fica em `wipe-cause:tier-scope` (vai no link de visualização, `SHARED_KEYS`). O registro dos tiers, das raides e dos bosses é [data/raids.json](../data/raids.json), lido por [raids.ts](../src/lib/raids.ts); o status (PTR, Atual, Anterior) sai da data de lançamento. A lista de noites ganha uma linha com o nome do tier a cada troca (só com mais de um tier no histórico), e noite com pull antes do lançamento da raide leva o selo PTR (também no chip do cabeçalho e, no pull, o aviso de regras de PTR).
+**Tier do escopo** ([design](designs/raid-tiers.md)): o `TierPicker` no topo da lateral escolhe o tier que a Evolução, o Tier e os chips de boss da Nova análise usam; **Automático** é o tier da última noite salva fora do PTR (`useTier` em [tierScope](../src/lib/tierScope.ts)), e a escolha fica em `wipe-cause:tier-scope` (vai no link de visualização, `SHARED_KEYS`). O registro dos tiers, das raides e dos bosses é [data/raids.json](../data/raids.json), lido por [raids.ts](../src/lib/raids.ts); o status (PTR, Atual, Anterior) sai da data de lançamento. A lista de noites ganha uma linha com o nome do tier a cada troca (só com mais de um tier no histórico), e noite com pull antes do lançamento da raide leva o selo PTR (também no chip do cabeçalho e, no pull, o aviso de regras de PTR).
 
 Fontes: [Sidebar](../src/components/Sidebar.tsx), [TierPicker](../src/components/TierPicker.tsx), [history.rs](../src-tauri/src/history.rs), [web/history](../src/web/history.ts).
 
@@ -477,7 +475,7 @@ Fontes: [SettingsView](../src/components/settings/SettingsView.tsx), [ShareForm]
 
 ### 3.23b Doação
 
-O coração no rodapé da lateral (também na lateral recolhida) abre `DonateView` (`page = 'donate'`): o Buy me a coffee e o Pix (QR code e copia e cola). Nada no app depende de doar; a tela não segue a noite aberta, como as Configurações.
+O coração no rodapé da lateral abre `DonateView` (`page = 'donate'`): o Buy me a coffee e o Pix (QR code e copia e cola). Nada no app depende de doar; a tela não segue a noite aberta, como as Configurações.
 
 Fontes: [DonateView](../src/components/DonateView.tsx), [App](../src/App.tsx).
 

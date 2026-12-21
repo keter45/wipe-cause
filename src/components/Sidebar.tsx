@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, ChevronLeft, FileX, Heart, PanelLeftOpen, Pin, PinOff, Plus, Radio, RefreshCw, Settings, Trash, TrendingUp, Trophy } from 'lucide-react';
+import { ChevronDown, FileX, Heart, Pin, PinOff, Plus, RefreshCw, Settings, Trash, TrendingUp, Trophy } from 'lucide-react';
 import type { LogReport, Pull } from '../types';
-import { canEdit, hasBackend, historyLoad, readOnly, readReportFile, sameLog, type HistoryEntry, inDesktop } from '../lib/api';
+import { hasBackend, historyLoad, readOnly, readReportFile, sameLog, type HistoryEntry, inDesktop } from '../lib/api';
 import { logTitle, mainEncounterId, pct } from '../lib/format';
-import { BossIcon, BossName } from './Names';
+import { BossName } from './Names';
 import type { UpdateState } from '../lib/updater';
 import { missingRequired, useSetup } from '../lib/setup';
 import { Fold, PullList, type PullListProps } from './PullList';
@@ -41,8 +41,6 @@ interface Props extends PullListProps {
   onTogglePin: (e: HistoryEntry) => void;
   onDelete: (e: HistoryEntry) => void;
   onDeleteUnpinned: () => void;
-  /** recolher para a coluna de ícones */
-  onCollapse: () => void;
 }
 
 /**
@@ -154,9 +152,6 @@ export function Sidebar(props: Props) {
             />
           </label>
         )}
-        <button className="icon-btn sidebar-collapse" onClick={props.onCollapse} title={t.collapse} aria-label={t.collapse}>
-          <ChevronLeft size={16} strokeWidth={1.5} aria-hidden />
-        </button>
       </div>
       {/* páginas do app em linhas de menu, separadas da lista de noites (não são abas da lista) */}
       <nav className="side-nav" aria-label={t.pagesAria}>
@@ -456,58 +451,5 @@ function VersionChip({ version, state, onCheck }: { version: string | null; stat
       {busy ? <RefreshCw size={11} strokeWidth={1.75} className="spin" aria-hidden /> : state.kind === 'available' && <span className="update-dot" aria-hidden />}
       {version ? `v${version}` : t.version}
     </button>
-  );
-}
-
-interface RailProps {
-  history: HistoryEntry[];
-  report: LogReport | null;
-  page: Props['page'];
-  onNew: () => void;
-  onTrends: () => void;
-  onTier?: () => void;
-  onHome?: () => void;
-  onSettings: () => void;
-  onDonate: () => void;
-  onOpenEntry: (e: HistoryEntry) => void;
-  onExpand: () => void;
-}
-
-/** Barra lateral recolhida: uma coluna de ícones (40px) com os atalhos e as análises recentes. */
-export function SidebarRail({ history, report, page, onNew, onTrends, onTier, onHome, onSettings, onDonate, onOpenEntry, onExpand }: RailProps) {
-  const t = useMessages(sidebarMsg);
-  const { status } = useSetup();
-  const isOpen = (e: HistoryEntry) => report != null && sameLog(e.logPath, report.file);
-  const entries = [...history.filter((e) => e.pinned), ...history.filter((e) => !e.pinned)].slice(0, 8);
-  const item = (label: string, active: boolean, onClick: () => void, icon: ReactNode, extra?: string) => (
-    <button className={`rail-item ${active ? 'active' : ''} ${extra ?? ''}`} onClick={onClick} title={label} aria-label={label} aria-current={active ? 'page' : undefined}>
-      {icon}
-    </button>
-  );
-  return (
-    <nav className="sidebar-rail" aria-label={t.aria}>
-      {item(t.expand, false, onExpand, <PanelLeftOpen size={16} strokeWidth={1.5} aria-hidden />)}
-      {onHome && item(t.home, page === 'home', onHome, <Radio size={16} strokeWidth={1.5} aria-hidden />)}
-      {canEdit && item(t.newAnalysis, page === 'browse', onNew, <Plus size={16} strokeWidth={2} aria-hidden />, 'new')}
-      <TierPicker history={history} compact />
-      {item(t.trends, page === 'trends', onTrends, <TrendingUp size={16} strokeWidth={1.5} aria-hidden />)}
-      {onTier && item(t.tier, page === 'tier', onTier, <Trophy size={16} strokeWidth={1.5} aria-hidden />)}
-      <span className="rail-sep" aria-hidden />
-      <div className="rail-entries">
-        {/* análise aberta que ainda não está no histórico (ex.: relatório JSON) */}
-        {report && !history.some(isOpen) && item(logTitle(report.pulls), page === 'analysis', onExpand, <BossIcon encounterId={mainEncounterId(report.pulls)} size={20} />)}
-        {entries.map((e) => (
-          <span key={e.id}>{item(e.title, isOpen(e) && page === 'analysis', () => onOpenEntry(e), <BossIcon encounterId={e.encounterId ?? null} size={20} />)}</span>
-        ))}
-      </div>
-      {!readOnly && item(
-        missingRequired(status) ? t.settingsMissing : t.settings,
-        page === 'settings',
-        onSettings,
-        <Settings size={16} strokeWidth={1.5} aria-hidden />,
-        missingRequired(status) ? 'alert' : undefined,
-      )}
-      {item(t.donate, page === 'donate', onDonate, <Heart size={16} strokeWidth={1.75} aria-hidden />, 'donate')}
-    </nav>
   );
 }

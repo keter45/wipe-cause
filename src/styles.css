@@ -2165,10 +2165,6 @@ ul.plain {
   box-shadow: var(--shadow-pop);
   outline: none;
 }
-.tier-picker.compact .tier-picker-list {
-  top: 0;
-  left: calc(100% + 8px);
-}
 .tier-option {
   display: flex;
   align-items: center;
@@ -6584,59 +6580,6 @@ svg.wcl-mark {
   display: none;
 }
 
-/* barra lateral recolhida: coluna de ícones */
-.sidebar-rail {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  width: 40px;
-  flex-shrink: 0;
-  padding: 8px 0;
-  border-right: 1px solid var(--border);
-  background: var(--sidebar);
-}
-.rail-entries {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  flex: 1;
-  min-height: 0;
-  overflow: hidden;
-}
-.rail-item {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border: none;
-  border-radius: var(--radius-sm);
-  background: none;
-  color: var(--muted);
-  cursor: pointer;
-  transition-property: background-color, color;
-  transition-duration: 120ms;
-}
-.rail-item:hover,
-.rail-item.active {
-  background: var(--panel-2);
-  color: var(--text);
-}
-
-.rail-item.new {
-  color: var(--accent);
-}
-.rail-item.alert {
-  color: var(--warn);
-}
-.rail-sep {
-  width: 20px;
-  height: 1px;
-  margin: 4px 0;
-  background: var(--border);
-}
-
 /* passo a passo (Configurações) */
 .first-steps {
   display: flex;
@@ -10045,15 +9988,12 @@ button.out-band-n:hover {
 }
 
 /* ---------------------------------------------------------------- barra lateral: noites em árvore */
-/* topo: Nova análise em botão largo, recolher à direita; embaixo, as páginas (Evolução, Tier) em linhas de menu */
+/* topo: Nova análise em botão largo, embaixo, as páginas (Evolução, Tier) em linhas de menu */
 .sidebar-top {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 12px 8px 8px 12px;
-}
-.sidebar-top .sidebar-collapse {
-  margin-left: auto;
+  padding: 12px 12px 8px;
 }
 .side-pill {
   display: inline-flex;
@@ -11209,7 +11149,6 @@ button.vh-stat:hover {
 /* link de visualização no celular (o link vai pelo Discord): só o início, em uma coluna */
 @media (max-width: 760px) {
   .app.is-viewer .sidebar,
-  .app.is-viewer .sidebar-rail,
   .app.is-viewer .topbar .mode-switch,
   .app.is-viewer .topbar .log-group,
   .app.is-viewer .topbar .stepper,
@@ -13195,14 +13134,12 @@ table.spells td:last-child {
 }
 
 /* ---------------------------------------------------------------- doação */
-/* coração no rodapé da barra lateral e na coluna recolhida: rosa ao passar o mouse e na tela aberta */
+/* coração no rodapé da barra lateral: rosa ao passar o mouse e na tela aberta */
 .donate-btn {
   flex-shrink: 0;
 }
 .donate-btn:hover,
-.donate-btn.active,
-.rail-item.donate:hover,
-.rail-item.donate.active {
+.donate-btn.active {
   color: #ff6b9a;
 }
 .donate-btn.active {

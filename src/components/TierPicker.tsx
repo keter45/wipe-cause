@@ -1,5 +1,5 @@
-// Seletor do tier do escopo (docs/designs/raid-tiers.md): na lateral, acima de Evolução e Tier; na lateral
-// recolhida, só o ícone. Abre a lista: Automático e os tiers, do mais novo para o mais antigo, cada um
+// Seletor do tier do escopo (docs/designs/raid-tiers.md): na lateral, acima de Evolução e Tier.
+// Abre a lista: Automático e os tiers, do mais novo para o mais antigo, cada um
 // com as raides, o selo de estado e as noites salvas.
 
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
@@ -30,11 +30,9 @@ export function TierStatusBadge({ status }: { status: TierStatus }) {
 
 interface Props {
   history: HistoryEntry[];
-  /** lateral recolhida: só o ícone */
-  compact?: boolean;
 }
 
-export function TierPicker({ history, compact = false }: Props) {
+export function TierPicker({ history }: Props) {
   const t = useMessages(tierScopeMsg);
   const pref = useTierPref();
   const tier = resolveTier(pref, history);
@@ -78,29 +76,24 @@ export function TierPicker({ history, compact = false }: Props) {
   const status = tierStatus(tier);
 
   return (
-    <div className={`tier-picker ${compact ? 'compact' : ''}`} ref={ref}>
+    <div className="tier-picker" ref={ref}>
       <button
         ref={button}
-        className={compact ? 'rail-item' : 'tier-picker-btn'}
+        className="tier-picker-btn"
         onClick={() => setOpen((o) => !o)}
         aria-haspopup="listbox"
         aria-expanded={open}
         title={t.pickerTitle(label)}
-        aria-label={compact ? t.pickerTitle(label) : undefined}
       >
-        <BossIcon encounterId={tierIconEncounter(tier)} size={compact ? 20 : 22} />
-        {!compact && (
-          <>
-            <span className="tier-picker-text">
-              <span className="tier-picker-name">{label}</span>
-              <span className="tier-picker-sub">
-                {pref === 'auto' && <span>{t.auto}</span>}
-                <TierStatusBadge status={status} />
-              </span>
-            </span>
-            <ChevronDown size={14} strokeWidth={1.5} className={`chev-down ${open ? 'open' : ''}`} aria-hidden />
-          </>
-        )}
+        <BossIcon encounterId={tierIconEncounter(tier)} size={22} />
+        <span className="tier-picker-text">
+          <span className="tier-picker-name">{label}</span>
+          <span className="tier-picker-sub">
+            {pref === 'auto' && <span>{t.auto}</span>}
+            <TierStatusBadge status={status} />
+          </span>
+        </span>
+        <ChevronDown size={14} strokeWidth={1.5} className={`chev-down ${open ? 'open' : ''}`} aria-hidden />
       </button>
       {open && (
         <div className="tier-picker-list" role="listbox" aria-label={t.picker} tabIndex={-1} onKeyDown={onKey} ref={list} aria-activedescendant={`tier-opt-${active}`}>

@@ -40,7 +40,6 @@ export const KEYS = {
   /** tier do escopo (raid-tiers.md): ausente = automático */
   tier: `${P}tier-scope`,
   sim: `${P}sim:`,
-  sidebarOpen: `${P}sidebar-open`,
   onboarded: `${P}onboarded`,
   perfPlayer: `${P}perf-player`,
   dungeonsOpen: `${P}dungeons-open`,

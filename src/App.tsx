@@ -33,7 +33,7 @@ import { SpellHoverLayer } from './components/SpellHover';
 import { SoloBossView, SoloNightView, SoloTrendsView } from './components/SoloNight';
 import { useMode } from './lib/mode';
 import { Header } from './components/Header';
-import { Sidebar, SidebarRail } from './components/Sidebar';
+import { Sidebar } from './components/Sidebar';
 import { liveStatus, logFolderSupported, sharePrefsSet, type LiveStatus, type WcrScan, type WcrVideo } from './lib/api';
 import { collectSharedPrefs } from './lib/sharedPrefs';
 import { matchVideos } from './lib/wcr';
@@ -72,7 +72,6 @@ const needsApp = () => messagesOf(appMsg).needsApp;
 /** O endereço pede uma noite que não existe mais aqui (apagada, ou de outro navegador). */
 const nightGone = (): Status => ({ kind: 'error', message: messagesOf(viewerMsg).nightGone });
 
-const savedSidebarOpen = () => ls.getBool(KEYS.sidebarOpen, true);
 const onboarded = () => ls.getBool(KEYS.onboarded, false);
 const markOnboarded = () => ls.setBool(KEYS.onboarded, true);
 
@@ -127,7 +126,6 @@ export default function App() {
     setPage('settings');
     if (section) setSettingsFocus((f) => ({ section, n: (f?.n ?? 0) + 1 }));
   };
-  const [sidebarOpen, setSidebarOpen] = useState(savedSidebarOpen);
   // corte da análise na tela; a preferência (para logs novos) fica salva à parte
   const [deathCutoff, setDeathCutoff] = useState(savedDeathCutoff);
   const cutoffTimer = useRef<number | undefined>(undefined);
@@ -365,12 +363,6 @@ export default function App() {
       })
       .catch(() => {});
   }, []);
-
-  function toggleSidebar() {
-    const next = !sidebarOpen;
-    setSidebarOpen(next);
-    ls.setBool(KEYS.sidebarOpen, next);
-  }
 
   // Dev no navegador: ?report=/samples/report.json carrega um relatório gerado pelo wipe-cli;
   // &videos=/samples/wcr-scan.json casa vídeos do Warcraft Recorder (arquivos servidos pelo vite).
@@ -779,52 +771,35 @@ export default function App() {
       )}
 
       <div className="layout">
-        {sidebarOpen ? (
-          <Sidebar
-            onCollapse={toggleSidebar}
-            history={history}
-            report={report}
-            busy={status.kind === 'loading'}
-            onNew={() => setPage('browse')}
-            page={browsing ? 'browse' : page}
-            onTrends={() => setPage('trends')}
-            onTier={solo ? undefined : () => setPage('tier')}
-            onHome={readOnly ? () => setPage('home') : undefined}
-            onSettings={() => openSettings()}
-            onDonate={() => setPage('donate')}
-            appVersion={updater.version}
-            updateState={updateState}
-            onCheckUpdates={() => updater.checkNow(true)}
-            onOpenJson={showReport}
-            onOpenEntry={openEntry}
-            onTogglePin={togglePin}
-            onDelete={deleteEntry}
-            onDeleteUnpinned={deleteUnpinned}
-            pulls={pulls}
-            selected={selected}
-            onSelect={selectPull}
-            // fora da análise (evolução, configurações) nenhum pull ou resumo fica destacado
-            summary={page === 'analysis' ? summary : ''}
-            onSummary={(k) => {
-              setPage('analysis');
-              setSummary(k);
-            }}
-          />
-        ) : (
-          <SidebarRail
-            history={history}
-            report={report}
-            page={browsing ? 'browse' : page}
-            onNew={() => setPage('browse')}
-            onTrends={() => setPage('trends')}
-            onTier={solo ? undefined : () => setPage('tier')}
-            onHome={readOnly ? () => setPage('home') : undefined}
-            onSettings={() => openSettings()}
-            onDonate={() => setPage('donate')}
-            onOpenEntry={openEntry}
-            onExpand={toggleSidebar}
-          />
-        )}
+        <Sidebar
+          history={history}
+          report={report}
+          busy={status.kind === 'loading'}
+          onNew={() => setPage('browse')}
+          page={browsing ? 'browse' : page}
+          onTrends={() => setPage('trends')}
+          onTier={solo ? undefined : () => setPage('tier')}
+          onHome={readOnly ? () => setPage('home') : undefined}
+          onSettings={() => openSettings()}
+          onDonate={() => setPage('donate')}
+          appVersion={updater.version}
+          updateState={updateState}
+          onCheckUpdates={() => updater.checkNow(true)}
+          onOpenJson={showReport}
+          onOpenEntry={openEntry}
+          onTogglePin={togglePin}
+          onDelete={deleteEntry}
+          onDeleteUnpinned={deleteUnpinned}
+          pulls={pulls}
+          selected={selected}
+          onSelect={selectPull}
+          // fora da análise (evolução, configurações) nenhum pull ou resumo fica destacado
+          summary={page === 'analysis' ? summary : ''}
+          onSummary={(k) => {
+            setPage('analysis');
+            setSummary(k);
+          }}
+        />
         <main className="content" key={prefsVersion}>
           {page === 'home' && readOnly ? (
             report ? (
