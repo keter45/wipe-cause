@@ -95,7 +95,7 @@ Cole a note de CDs do addon (NSRT, a que o MRT mostra) na seção **CDs de cura*
 
 ### 🔴 Modo ao vivo e Discord
 
-Com **Ao vivo** ligado (no topo), o app acompanha o `WoWCombatLog` mais recente da pasta de logs. Sem o WoW aberto neste PC e com a conta do Warcraft Logs, ele segue o log ao vivo da guilda (alguém precisa estar com o *Live Logging* do uploader ligado); com a opção *Ligar o ao vivo sozinho* (Configurações → Warcraft Logs), ele liga assim que a guilda começa a raid. Quando um pull termina, ele reanalisa o log em alguns segundos e mostra uma notificação — dá para ver o motivo do wipe antes do próximo pull. O pull novo abre sozinho para quem está no resumo da noite ou no último pull; quem está lendo outra tela fica onde está e abre pelo aviso no canto.
+Com **Ao vivo** ligado (no topo), o app acompanha o `WoWCombatLog` mais recente da pasta de logs. Sem o WoW aberto neste PC e com a conta do Warcraft Logs, ele segue o log ao vivo da guilda (alguém precisa estar com o *Live Logging* do uploader ligado); com a opção *Ligar o ao vivo sozinho* (Configurações → Warcraft Logs), ele liga assim que a guilda começa a raid. Quando um pull termina, ele reanalisa o log em alguns segundos e mostra uma notificação — dá para ver o motivo do wipe antes do próximo pull. O pull novo abre sozinho para quem está no resumo da noite, no último pull ou na Nova análise; quem está lendo outra tela fica onde está e abre pelo aviso no canto.
 
 Fechar a janela deixa o app na bandeja (perto do relógio), com o ao vivo rodando; clique no ícone para voltar e use **Sair** no menu do ícone para fechar de vez.
 

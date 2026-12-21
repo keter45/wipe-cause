@@ -95,7 +95,7 @@ Paste the addon CD note (NSRT, the one MRT shows) in the **Healing CDs** section
 
 ### 🔴 Live mode and Discord
 
-With **Live** on (at the top), the app follows the most recent `WoWCombatLog` in the logs folder. Without WoW open on this PC and with a Warcraft Logs account, it follows the guild's live log (someone needs the uploader's *Live Logging* on); with *Turn live on by itself* (Settings → Warcraft Logs), it starts as soon as the guild starts the raid. When a pull ends, it re-analyzes the log in a few seconds and shows a notification — you can see why you wiped before the next pull. The new pull opens by itself if you're on the night summary or the last pull; if you're reading another screen, you stay there and open it from the notice in the corner.
+With **Live** on (at the top), the app follows the most recent `WoWCombatLog` in the logs folder. Without WoW open on this PC and with a Warcraft Logs account, it follows the guild's live log (someone needs the uploader's *Live Logging* on); with *Turn live on by itself* (Settings → Warcraft Logs), it starts as soon as the guild starts the raid. When a pull ends, it re-analyzes the log in a few seconds and shows a notification — you can see why you wiped before the next pull. The new pull opens by itself if you're on the night summary, the last pull or New analysis; if you're reading another screen, you stay there and open it from the notice in the corner.
 
 Closing the window leaves the app in the tray (near the clock) with live mode running; click the icon to bring it back and use **Quit** in the icon's menu to close it for good.
 
