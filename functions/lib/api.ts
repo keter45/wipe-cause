@@ -3,7 +3,7 @@
 // comprovando personagem na guilda. Os arquivos sobem já em gzip/zstd e saem do jeito que estão:
 // a função não abre o JSON das análises (o plano grátis dá 10 ms de CPU por requisição).
 
-import type { Blobs, Db, GuildRow, NightRow } from './stores';
+import type { Blobs, Db, GuildRow, NightRow, Replacing } from './stores';
 
 export interface Env {
   DB: Db;
@@ -38,6 +38,8 @@ const SESSION_MS = 24 * 3600_000;
 const DEFAULT_QUOTA = 1024 ** 3;
 /** Maior arquivo aceito: a análise de uma noite de 30 pulls tem uns 6 MB em gzip. */
 const MAX_BLOB = 40 * 1024 ** 2;
+/** Quanto vale a escolha de substituir a noite de outra pessoa: o tempo de subir uma noite inteira. */
+const REPLACE_MS = 2 * 3600_000;
 const WCL_USER_API = 'https://www.warcraftlogs.com/api/v2/user';
 const WCR_CLOUD_API = 'https://api.warcraftrecorder.com/api';
 
@@ -335,7 +337,7 @@ async function body<T>(req: Request): Promise<T | null> {
 }
 
 function entryOut(n: NightRow) {
-  const entry = JSON.parse(n.entry) as Record<string, unknown>;
+  const { replacing: _, ...entry } = JSON.parse(n.entry) as Record<string, unknown>;
   // a lista da tela: sem o log no PC de quem vê, e sem fixar (é só para ver)
   return { ...entry, id: n.night_id, pinned: false, logExists: false, size: n.size, publishedBy: n.publisher_name, publishedAt: n.published_at };
 }
@@ -460,6 +462,13 @@ function conflictOut(n: NightRow) {
   return { night: n.night_id, by: n.publisher_name, pulls: e.pulls ?? null, kills: e.kills ?? null, bestHp: e.bestHp ?? null, bestPhase: e.bestPhase ?? null, publishedAt: n.published_at };
 }
 
+/** Quem publicou grava na noite; outra pessoa, só depois de escolher substituir (o `begin` anota). */
+function mayWrite(n: NightRow, user: number) {
+  if (n.publisher_id === user) return true;
+  const { replacing } = JSON.parse(n.entry) as { replacing?: Replacing };
+  return replacing?.u === user && replacing.until > Date.now();
+}
+
 async function dropNight(env: Env, guild: number, row: NightRow) {
   const pulls = JSON.parse(row.pulls) as string[];
   const entry = JSON.parse(row.entry) as { packed?: boolean };
@@ -510,6 +519,8 @@ async function guildRoute(req: Request, env: Env, guild: number, rest: string[])
     if (other && b.replace !== other.night_id) return fail(409, 'conflict', { conflict: conflictOut(other) });
     const { quota, used } = await quotaLeft(env, guild, b.night);
     if (used + b.size > quota) return fail(409, 'quota', { used, quota });
+    // mesmo id (o mesmo report do WCL): os arquivos vão por cima dos da outra pessoa
+    if (other?.night_id === b.night) await env.DB.allowReplace(guild, b.night, { u: s.u, until: Date.now() + REPLACE_MS });
     return json({ ok: true, used, quota });
   }
 
@@ -520,6 +531,11 @@ async function guildRoute(req: Request, env: Env, guild: number, rest: string[])
     if (!NIGHT_ID.test(n) || !validPart(part)) return fail(400, 'part');
     const len = Number(req.headers.get('content-length'));
     if (!(len > 0) || len > MAX_BLOB) return fail(413, 'size');
+    const nights = await env.DB.nights(guild);
+    const row = nights.find((x) => x.night_id === n);
+    if (row && !mayWrite(row, s.u)) return fail(409, 'conflict', { conflict: conflictOut(row) });
+    const { quota, used } = quotaOf(env, nights, n);
+    if (used + len > quota) return fail(409, 'quota', { used, quota });
     const bytes = await req.arrayBuffer();
     if (bytes.byteLength > MAX_BLOB) return fail(413, 'size');
     await env.FILES.put(blobKey(guild, n, part), bytes);
@@ -533,10 +549,23 @@ async function guildRoute(req: Request, env: Env, guild: number, rest: string[])
     const nights = await env.DB.nights(guild);
     const { other, mine } = overlaps(nights, s.u, b);
     if (other && b.replace !== other.night_id) return fail(409, 'conflict', { conflict: conflictOut(other) });
-    if ((await env.FILES.head(blobKey(guild, b.night, 'report'))) == null) return fail(400, 'no_report');
-    if (b.packed && (await env.FILES.head(blobKey(guild, b.night, 'replays'))) == null) return fail(400, 'no_replay');
+    // o tamanho é o dos arquivos que chegaram, não o que o app diz: é ele que conta no limite da guilda
+    const sizeOf = (part: string) => env.FILES.head(blobKey(guild, b.night, part));
+    const reportSize = await sizeOf('report');
+    if (reportSize == null) return fail(400, 'no_report');
+    const packSize = b.packed ? await sizeOf('replays') : 0;
+    if (packSize == null) return fail(400, 'no_replay');
+    let size = reportSize + packSize;
+    let missing = false;
+    for (const p of b.pulls) {
+      const one = await sizeOf(`p/${p}`);
+      size += one ?? 0;
+      missing ||= one == null;
+    }
+    // o KV pode demorar a mostrar um replay recém-gravado: aí vale o maior dos dois tamanhos
+    if (missing) size = Math.max(size, Math.round(Number(b.size)) || 0);
     const { quota, used } = quotaOf(env, nights, b.night);
-    if (used + b.size > quota) return fail(409, 'quota', { used, quota });
+    if (used + size > quota) return fail(409, 'quota', { used, quota });
     const old = await env.DB.guild(guild);
     const row: GuildRow = {
       id: guild,
@@ -574,7 +603,8 @@ async function guildRoute(req: Request, env: Env, guild: number, rest: string[])
       if ((await env.FILES.head(trend)) != null) gone.push(trend);
     }
     if (gone.length) await env.FILES.delete(gone);
-    const nextEntry: Record<string, unknown> = { ...b.entry, raidDay: b.raidDay ?? null, bosses: b.bosses ?? [] };
+    const { replacing: _, ...entry } = b.entry;
+    const nextEntry: Record<string, unknown> = { ...entry, raidDay: b.raidDay ?? null, bosses: b.bosses ?? [] };
     if (hasPack) nextEntry.packed = true;
     else delete nextEntry.packed;
     await env.DB.putNight({
@@ -582,7 +612,7 @@ async function guildRoute(req: Request, env: Env, guild: number, rest: string[])
       night_id: b.night,
       entry: JSON.stringify(nextEntry),
       pulls: JSON.stringify([...b.pulls, ...kept]),
-      size: Math.round(b.size) + keptSize,
+      size: size + keptSize,
       publisher_id: s.u,
       publisher_name: s.n,
       published_at: Date.now(),

@@ -394,7 +394,7 @@ pub fn simc_saved_put(app: AppHandle, key: String, value: serde_json::Value) -> 
     if let Some(d) = p.parent() {
         std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
     }
-    std::fs::write(p, serde_json::to_vec(&value).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+    crate::store::write_atomic(&p, &serde_json::to_vec(&value).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

@@ -869,12 +869,12 @@ impl PullBuilder {
                         let spell_id = f[9].parse().unwrap_or(0);
                         r.on_missed(spell_id, f[5], rel);
                         // absorvido inteiro: missType,isOffHand,amountMissed,baseAmount,critical
-                        if f[12] == "ABSORB" {
+                        if f.get(12) == Some(&"ABSORB") {
                             r.on_tick(spell_id, f[5], num(f.get(15)), rel);
                         }
                     }
                     // golpe absorvido inteiro também é dano que entrou (note de CDs de cura)
-                    if f[12] == "ABSORB" && Self::is_enemy(f[1], hex(f[3])) {
+                    if f.get(12) == Some(&"ABSORB") && Self::is_enemy(f[1], hex(f[3])) {
                         self.add_unavoidable(f[5], f[9].parse().unwrap_or(0), num(f.get(15)), rel);
                     }
                 }

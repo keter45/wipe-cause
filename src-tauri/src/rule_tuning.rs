@@ -2,8 +2,9 @@
 //! mecânicas criadas por ele. Ficam em `rule-tuning/<encounter_id>.json` na pasta do app, como
 //! uma camada por cima da regra: quando o app atualiza as regras, os ajustes continuam valendo.
 
+use crate::store::{self, Loaded};
 use serde::Serialize;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
 use wipe_core::rules::{RuleBook, Tuning, TUNABLE_FIELDS};
 use wipe_core::i18n::pick;
@@ -29,8 +30,15 @@ fn base_book(app: &AppHandle) -> RuleBook {
 }
 
 fn load(app: &AppHandle, encounter_id: u32) -> Option<Tuning> {
-    let s = std::fs::read_to_string(tuning_file(app, encounter_id).ok()?).ok()?;
-    serde_json::from_str(&s).ok()
+    read(&tuning_file(app, encounter_id).ok()?)
+}
+
+/// Ajuste estragado volta da cópia anterior (e o arquivo é consertado, para a análise também usar).
+fn read(file: &Path) -> Option<Tuning> {
+    match store::read_json(file).ok()? {
+        Loaded::Good(t) | Loaded::Restored(t) => Some(t),
+        Loaded::Missing | Loaded::Lost => None,
+    }
 }
 
 #[derive(Serialize)]
@@ -69,22 +77,17 @@ pub fn rules_save_tuning(app: AppHandle, tuning: Tuning) -> Result<(), String> {
     let file = tuning_file(&app, tuning.encounter_id)?;
     let empty = tuning.mechanics.values().all(|m| m.is_empty()) && tuning.custom.is_empty();
     if empty {
-        let _ = std::fs::remove_file(&file);
-        return Ok(());
+        return store::remove_json(&file).map_err(|e| e.to_string());
     }
     base_book(&app).apply_tuning(&tuning)?;
     let json = serde_json::to_string_pretty(&tuning).map_err(|e| e.to_string())?;
-    std::fs::write(&file, json).map_err(|e| pick(format!("não foi possível salvar os ajustes: {e}"), format!("could not save the adjustments: {e}")))
+    store::write_json(&file, &json).map_err(|e| pick(format!("não foi possível salvar os ajustes: {e}"), format!("could not save the adjustments: {e}")))
 }
 
 #[tauri::command]
 pub fn rules_reset_tuning(app: AppHandle, encounter_id: u32) -> Result<(), String> {
     let file = tuning_file(&app, encounter_id)?;
-    match std::fs::remove_file(&file) {
-        Ok(()) => Ok(()),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(e.to_string()),
-    }
+    store::remove_json(&file).map_err(|e| e.to_string())
 }
 
 /// O padrão de cada mecânica de todos os bosses (nome, apelido do boss, gravidade), para a camada de
@@ -102,6 +105,6 @@ pub fn rules_tunings(app: AppHandle) -> Vec<Tuning> {
     entries
         .flatten()
         .filter(|e| e.path().extension().is_some_and(|x| x == "json"))
-        .filter_map(|e| serde_json::from_str(&std::fs::read_to_string(e.path()).ok()?).ok())
+        .filter_map(|e| read(&e.path()))
         .collect()
 }

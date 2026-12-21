@@ -57,6 +57,8 @@ async function publish(session: string, night = 'abc123', pulls = ['f00d-12']) {
   return ((await r.json()) as { key: string }).key;
 }
 
+const sizeOnSite = (night: string, parts: string[]) => parts.reduce((s, p) => s + env.FILES.map.get(`g/${G}/n/${night}/${p}.json.gz`)!.byteLength, 0);
+
 const invoke = (cmd: string, args: Record<string, unknown>, headers: Record<string, string>) => call('POST', '/api/invoke', { body: { cmd, args }, headers: { 'x-wipe-guild': String(G), ...headers } });
 
 describe('sessão', () => {
@@ -139,11 +141,33 @@ describe('publicar e ver', () => {
     env.GUILD_QUOTA_BYTES = '500';
     const { session } = await login('tokMember');
     await publish(session, 'n1');
-    const r = await call('POST', `/api/g/${G}/begin`, { body: { night: 'n2', size: 300 }, headers: auth(session) });
+    const used = sizeOnSite('n1', ['report', 'p/f00d-12']);
+    const r = await call('POST', `/api/g/${G}/begin`, { body: { night: 'n2', size: 490 }, headers: auth(session) });
     expect(r.status).toBe(409);
-    expect(await r.json()).toMatchObject({ error: 'quota', used: 300, quota: 500 });
+    expect(await r.json()).toMatchObject({ error: 'quota', used, quota: 500 });
     // republicar a mesma noite não conta duas vezes
-    expect((await call('POST', `/api/g/${G}/begin`, { body: { night: 'n1', size: 400 }, headers: auth(session) })).status).toBe(200);
+    expect((await call('POST', `/api/g/${G}/begin`, { body: { night: 'n1', size: 490 }, headers: auth(session) })).status).toBe(200);
+  });
+
+  it('o uso é o dos arquivos que chegaram, não o tamanho que o app diz', async () => {
+    env.GUILD_QUOTA_BYTES = '500';
+    const h = auth((await login('tokMember')).session);
+    const put = (night: string, part: string, n: number) => call('PUT', `/api/g/${G}/blob?night=${night}&part=${encodeURIComponent(part)}`, { raw: new ArrayBuffer(n), headers: h });
+    const commit = (night: string, pulls: string[], size: unknown) =>
+      call('POST', `/api/g/${G}/commit`, { body: { night, entry: {}, pulls, size, guild: { name: 'D', serverName: '', region: '' } }, headers: h });
+    await put('n1', 'report', 200);
+    await put('n1', 'p/aa-1', 100);
+    expect((await commit('n1', ['aa-1'], 1)).status).toBe(200);
+    expect(env.DB.rows[0].size).toBe(300);
+    // o que não cabe é recusado já no envio do arquivo, mesmo sem passar pelo begin
+    expect((await put('n2', 'report', 201)).status).toBe(409);
+    // e no commit, com os arquivos somados
+    expect((await put('n2', 'report', 150)).status).toBe(200);
+    expect((await put('n2', 'p/bb-1', 150)).status).toBe(200);
+    expect((await commit('n2', ['bb-1'], null)).status).toBe(409);
+    // replay que o KV ainda não mostra: conta o tamanho que o app mandou
+    expect((await commit('n2', ['cc-1'], 180)).status).toBe(200);
+    expect(env.DB.rows.find((n) => n.night_id === 'n2')?.size).toBe(180);
   });
 
   it('replay que falhou ao republicar fica com a versão anterior', async () => {
@@ -156,7 +180,7 @@ describe('publicar e ver', () => {
     expect([...env.FILES.map.keys()].filter((k) => k.includes('/p/')).sort()).toEqual([`g/${G}/n/n1/p/aa-1.json.gz`, `g/${G}/n/n1/p/aa-2.json.gz`]);
     expect(JSON.parse(env.DB.rows[0].pulls)).toEqual(['aa-1', 'aa-2']);
     // o uso da guilda conta os replays que ficaram
-    expect(env.DB.rows[0].size).toBe(10 + 2 * bytes('p/aa-1 de n1').byteLength);
+    expect(env.DB.rows[0].size).toBe(bytes('nova').byteLength + 2 * bytes('p/aa-1 de n1').byteLength);
   });
 
   it('republicar tira os replays que não vieram de novo', async () => {
@@ -195,7 +219,7 @@ describe('administrar', () => {
     const member = (await login('tokMember')).session;
     const key = await publish(member);
     const st = (await (await call('POST', `/api/g/${G}/status`, { headers: auth(member) })).json()) as { key: string; admin: boolean; used: number; nights: unknown[] };
-    expect(st).toMatchObject({ key, admin: false, used: 300 });
+    expect(st).toMatchObject({ key, admin: false, used: sizeOnSite('abc123', ['report', 'p/f00d-12']) });
     expect(st.nights).toHaveLength(1);
     expect(key).toBe(await guildKey(SECRET, G, env.DB.guilds.get(G)!.salt!));
   });
@@ -254,9 +278,44 @@ describe('a mesma noite de duas pessoas', () => {
     const gm = (await login('tokGm')).session;
     const member = (await login('tokMember')).session;
     await publishDay(gm, 'wcl1', {}, ['wcl1-1', 'wcl1-2']);
+    expect((await begin(member, 'wcl1', { replace: 'wcl1' })).status).toBe(200);
     expect((await publishDay(member, 'wcl1', { replace: 'wcl1', keep: ['wcl1-2'] }, ['wcl1-1'])).status).toBe(200);
     expect(await nights()).toEqual([['wcl1', 'Raider']]);
     expect(await env.FILES.head(`g/${G}/n/wcl1/p/wcl1-2.json.gz`)).toBeNull();
+  });
+
+  it('ninguém grava por cima da noite de outra pessoa sem escolher substituir', async () => {
+    const gm = (await login('tokGm')).session;
+    const member = (await login('tokMember')).session;
+    await publishDay(gm, 'wcl1');
+    const report = `g/${G}/n/wcl1/report.json.gz`;
+    const before = env.FILES.map.get(report);
+    const put = (session: string) => call('PUT', `/api/g/${G}/blob?night=wcl1&part=report`, { raw: bytes('por cima'), headers: auth(session) });
+
+    const r = await put(member);
+    expect(r.status).toBe(409);
+    expect(await r.json()).toMatchObject({ error: 'conflict', conflict: { night: 'wcl1', by: 'Gm' } });
+    // um begin recusado (sem a escolha) não libera nada
+    expect((await begin(member, 'wcl1')).status).toBe(409);
+    expect((await put(member)).status).toBe(409);
+    expect(env.FILES.map.get(report)).toBe(before);
+
+    // escolheu substituir: libera, e a marca não aparece para quem vê
+    expect((await begin(member, 'wcl1', { replace: 'wcl1' })).status).toBe(200);
+    expect((await (await invoke('history_list', {}, auth(gm))).json())[0]).not.toHaveProperty('replacing');
+    expect((await put(member)).status).toBe(200);
+    // a escolha vence
+    vi.useFakeTimers({ now: Date.now() + 3 * 3600_000 });
+    try {
+      expect((await put(member)).status).toBe(409);
+    } finally {
+      vi.useRealTimers();
+    }
+    // depois do commit a noite é de quem substituiu, e a marca sai
+    expect((await publishDay(member, 'wcl1', { replace: 'wcl1' })).status).toBe(200);
+    expect(await nights()).toEqual([['wcl1', 'Raider']]);
+    expect(JSON.parse(env.DB.rows[0].entry)).not.toHaveProperty('replacing');
+    expect((await put(gm)).status).toBe(409);
   });
 
   it('outro boss ou outra dificuldade no mesmo dia não é conflito', async () => {

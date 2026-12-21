@@ -210,7 +210,12 @@ fn parse_encounter(line: &[u8]) -> Option<Encounter> {
 
 fn analyze(app: &AppHandle, s: &Session, file: &Path, death_cutoff: u32, after_pull: bool) {
     set_status(app, s, |st| st.state = "analyzing".into());
-    match crate::analyze_and_save(app, &file.display().to_string(), death_cutoff, 0.0, |_, _| {}) {
+    // um defeito na análise vira aviso na tela: sem isto a thread do ao vivo morria calada, com o
+    // app ainda dizendo "analisando", e os próximos pulls não apareciam
+    let run = || crate::analyze_and_save(app, &file.display().to_string(), death_cutoff, 0.0, |_, _| {});
+    let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(run))
+        .unwrap_or_else(|_| Err(pick("A análise deste pull falhou. O ao vivo continua e tenta de novo no próximo.", "The analysis of this pull failed. Live mode keeps going and tries again on the next one.")));
+    match done {
         Ok(report) => {
             if after_pull {
                 notify(app, &report);

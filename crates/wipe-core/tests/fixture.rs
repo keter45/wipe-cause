@@ -406,3 +406,53 @@ fn boss_hp_timeline_follows_the_lowest_boss() {
     // kill: desce até o fim
     assert!(r.pulls[2].boss_hp_timeline.last().is_some_and(|&v| v < 50));
 }
+
+/// O WoW grava o log em blocos, e uma linha pode ficar pela metade (PC desligado, `/reload`): nenhuma
+/// linha cortada, em nenhum ponto, pode derrubar a análise da noite.
+#[test]
+fn lines_cut_in_the_middle_do_not_break_the_analysis() {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/twin-fangs.txt");
+    let log = std::fs::read_to_string(path).unwrap();
+    // um exemplo de cada evento do log, mais os que o log sintético não tem
+    let mut samples = std::collections::BTreeMap::new();
+    for l in log.lines() {
+        let event = l.split("  ").nth(1).and_then(|r| r.split(',').next()).unwrap_or("").to_string();
+        samples.entry(event).or_insert(l.to_string());
+    }
+    // um golpe do boss num player: é nele que o acerto absorvido conta
+    let fields = |l: &str| l.split("  ").nth(1).unwrap_or("").split(',').map(str::to_string).collect::<Vec<_>>();
+    let hit = log.lines().find(|l| matches!(fields(l).as_slice(), [e, src, _, _, _, dst, ..] if e == "SPELL_DAMAGE" && src.starts_with("Creature-") && dst.starts_with("Player-"))).unwrap().to_string();
+    let head = fields(&hit)[1..12].to_vec();
+    let when = hit.split("  ").next().unwrap();
+    for (event, rest) in [
+        ("SPELL_MISSED", "ABSORB,nil,100,100,nil"),
+        ("SPELL_PERIODIC_MISSED", "ABSORB,nil,100,100,nil"),
+        ("SPELL_DISPEL", "123,\"Debuff\",8,DEBUFF"),
+        ("SPELL_INTERRUPT", "123,\"Cast\",8"),
+        ("SPELL_AURA_APPLIED_DOSE", "DEBUFF,3"),
+        ("SPELL_ENERGIZE", "0000000000000000,0000000000000000,1,1,1,1,1,1,1,0,1,1,0,1.0,1.0,1,1.0,80,5,0,3,100"),
+        ("SPELL_ABSORBED", "Player-1-1,\"A\",0x511,0x0,123,\"Shield\",0x2,100,100,nil"),
+        ("SPELL_SUMMON", ""),
+        ("SPELL_RESURRECT", ""),
+        ("SPELL_CAST_FAILED", "\"x\""),
+    ] {
+        samples.insert(event.into(), format!("{when}  {event},{},{rest}", head.join(",")));
+    }
+    // cada exemplo cortado em cada vírgula, no meio do primeiro pull
+    let mut cut = String::new();
+    for l in samples.values().filter(|l| !l.contains("ENCOUNTER_")) {
+        for (i, _) in l.match_indices(',') {
+            for part in [&l[..i], &l[..=i]] {
+                cut.push_str(part);
+                cut.push('\n');
+            }
+        }
+    }
+    let at = log.find(&hit).unwrap();
+    let broken = format!("{}{cut}{}", &log[..at], &log[at..]);
+    for death_cutoff in [0, 4] {
+        let r = wipe_core::analyze_reader(std::io::Cursor::new(broken.as_bytes()), broken.len() as u64, &wipe_core::rules::RuleBook::embedded(), death_cutoff, |_, _| {}).unwrap();
+        assert_eq!(r.pulls.len(), 3);
+        assert_eq!(r.pulls[0].encounter_name, "The Twin Fangs");
+    }
+}

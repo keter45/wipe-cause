@@ -598,6 +598,8 @@ O corte por N mortes é aplicado a wipes; kills preservam a luta completa. Quem 
 
 ### Onde cada dado vive
 
+No desktop, histórico, configurações e ajustes de regras são gravados por [store.rs](../src-tauri/src/store.rs): o arquivo novo só toma o lugar do antigo depois de inteiro, e o índice, o `settings.json` e os ajustes guardam a versão anterior em `.bak`. Arquivo estragado volta dessa cópia (o estragado fica em `.broken`); o índice do histórico também é refeito das análises da pasta. Análise que não pôde ser salva avisa na tela (`saveError`).
+
 | Dado | Desktop | Site |
 | --- | --- | --- |
 | Análises e índice do histórico | Diretório de dados do app, `history/`, relatórios comprimidos e versões compactas para evolução | IndexedDB |

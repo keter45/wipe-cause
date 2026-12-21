@@ -209,8 +209,9 @@ export default function App() {
     if (!inDesktop) return;
     trackNight(r.pulls);
     postToDiscord(freshRaid, r.pulls);
-    // o pull novo vai sozinho para o site da guilda (docs/designs/guild-live-publish.md)
-    void publishLive(r);
+    // o pull novo vai sozinho para o site da guilda (docs/designs/guild-live-publish.md); ele sai do
+    // histórico: sem salvar, iria a versão anterior da noite
+    if (!r.saveError) void publishLive(r);
   }
 
   /** Envia os pulls novos para o Discord, conforme a configuração (wipes e/ou kills). */
@@ -406,7 +407,8 @@ export default function App() {
       const openNow = viewerState.current.report;
       if (away && openNow && !sameLog(openNow.file, r.file)) keepView = false;
       // noite completada com o Warcraft Logs: a análise só do log do PC fica redundante no histórico
-      for (const e of history.filter((h) => r.localLogs?.some((l) => sameLog(h.logPath, l)))) await historyDelete(e.id).catch(() => {});
+      // (se a nova não foi salva, a antiga é a única que existe)
+      if (!r.saveError) for (const e of history.filter((h) => r.localLogs?.some((l) => sameLog(h.logPath, l)))) await historyDelete(e.id).catch(() => {});
       if (keepView) setReport(withUnifiedGuids(r));
       else if (!away) showReport(r);
       else {
@@ -467,17 +469,21 @@ export default function App() {
     if (!canEdit) return;
     const cutoff = savedDeathCutoff();
     const failed: string[] = [];
+    const notSaved: string[] = [];
     for (const [k, path] of paths.entries()) {
       const batch = { i: k + 1, n: paths.length };
       setStatus({ kind: 'loading', progress: 0, path, batch });
       try {
-        await analyzeLog(path, cutoff, (progress) => setStatus({ kind: 'loading', progress, path, batch }));
+        const r = await analyzeLog(path, cutoff, (progress) => setStatus({ kind: 'loading', progress, path, batch }));
+        if (r.saveError) notSaved.push(sourceName(path));
         refreshHistory();
       } catch {
         failed.push(sourceName(path));
       }
     }
-    setStatus(failed.length ? { kind: 'error', message: messagesOf(appMsg).batchFailed(failed.join(', ')) } : { kind: 'idle' });
+    const t = messagesOf(appMsg);
+    const problems = [failed.length && t.batchFailed(failed.join(', ')), notSaved.length && t.batchNotSaved(notSaved.join(', '))].filter(Boolean);
+    setStatus(problems.length ? { kind: 'error', message: problems.join(' ') } : { kind: 'idle' });
   }
 
   // site: arrastar o log para a página também abre
@@ -762,6 +768,11 @@ export default function App() {
       )}
       <SpellHoverLayer />
       {status.kind === 'error' && <div className="error">Erro: {status.message}</div>}
+      {report?.saveError && (
+        <div className="error" role="alert">
+          {messagesOf(appMsg).notSaved(report.saveError)}
+        </div>
+      )}
       {readOnly && viewerDown && report && <div className="error">{messagesOf(viewerMsg).offlineStale}</div>}
       {report && report.ruleErrors?.length > 0 && (
         <div className="error">Regras de boss com erro: {report.ruleErrors.join('; ')}</div>
