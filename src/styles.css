@@ -471,6 +471,11 @@ code,
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
+.opening-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
 .error {
   padding: 10px 16px;
   background: color-mix(in srgb, var(--wipe) 15%, transparent);
@@ -1349,6 +1354,12 @@ ul.plain {
   font-size: 18px;
   font-weight: 400;
   font-variant-numeric: tabular-nums;
+}
+/* golpes levados, embaixo dos erros (só quando são mais) */
+.mech-hits {
+  display: block;
+  font-weight: 400;
+  white-space: nowrap;
 }
 .mechanic-summary {
   margin: 8px 0 2px;
@@ -5949,6 +5960,18 @@ td.warn {
 @media (max-width: 1180px) {
   .topbar .stepper-label {
     display: none;
+  }
+}
+/* rótulo inteiro só quando sobra lugar: o nome da noite vem antes */
+.topbar .narrow-only {
+  display: none;
+}
+@media (max-width: 1560px) {
+  .topbar .wide-only {
+    display: none;
+  }
+  .topbar .narrow-only {
+    display: inline;
   }
 }
 @media (max-width: 1180px) {
@@ -10815,11 +10838,16 @@ button.out-band-n:hover {
   align-items: center;
   gap: 6px;
 }
+/* o botão é o primeiro da barra: a lista abre para a direita, dentro da tela */
+.popover:has(> .vh-who-pop) {
+  left: 0;
+  right: auto;
+  width: min(300px, calc(100vw - 32px));
+  padding: 10px;
+}
 .vh-who-pop {
   display: grid;
-  gap: 4px;
-  min-width: 230px;
-  padding: 4px;
+  gap: 8px;
 }
 .vh-who-list {
   display: grid;
@@ -10854,6 +10882,14 @@ button.out-band-n:hover {
 }
 .vh-who-name {
   font-weight: 600;
+}
+.vh-who-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.vh-who-none {
+  padding: 6px 8px;
 }
 .vh-me {
   display: grid;
@@ -11138,6 +11174,18 @@ button.vh-stat:hover {
   .viewer-home {
     padding: 16px 16px 32px;
     gap: 12px;
+  }
+  /* os painéis da barra abrem embaixo dela inteira: ancorados no botão, saíam da tela */
+  .vh-toolbar {
+    position: relative;
+  }
+  .vh-toolbar .popover-anchor {
+    position: static;
+  }
+  .vh-toolbar .popover {
+    left: 0;
+    right: auto;
+    width: min(300px, 100%);
   }
   .vh-title {
     font-size: 22px;

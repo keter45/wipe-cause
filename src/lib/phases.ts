@@ -88,9 +88,13 @@ export function reachedPhase(p: Pick<Pull, 'phaseMarks'> & Partial<Pick<Pull, 'c
   const marks = (p.phaseMarks ?? []).filter((m) => p.cutoffT == null || m.t <= p.cutoffT);
   if (marks.length < 2) return null;
   const last = marks[marks.length - 1];
-  const n = /^p(\d+)$/i.exec(last.key);
-  const short = n ? `P${n[1]}` : `${last.key.charAt(0).toUpperCase()}${last.key.slice(1, 3)}.`;
-  return { short, name: last.name, index: marks.length - 1 };
+  return { short: phaseShort(last.key), name: last.name, index: marks.length - 1 };
+}
+
+/** "p2" → "P2", "int" → "Int." */
+export function phaseShort(key: string): string {
+  const n = /^p(\d+)$/i.exec(key);
+  return n ? `P${n[1]}` : `${key.charAt(0).toUpperCase()}${key.slice(1, 3)}.`;
 }
 
 /**
@@ -120,6 +124,9 @@ export function progressLabel(p: Pull): string {
   const hp = pct(lowestBossHp(p));
   return phase ? `${phase.short} ${hp}` : hp;
 }
+
+/** O melhor pull: o primeiro kill (`pulls` em ordem); sem kill, o wipe que mais avançou. */
+export const bestPull = (pulls: Pull[]): Pull | null => pulls.find((p) => p.success) ?? bestWipe(pulls);
 
 /** O wipe que mais avançou (fase, depois vida). */
 export function bestWipe(pulls: Pull[]): Pull | null {

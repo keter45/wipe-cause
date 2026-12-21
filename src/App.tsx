@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { publishLive } from './lib/guildLive';
-import { ChevronRight, Crosshair, Settings } from 'lucide-react';
+import { ChevronRight, Crosshair, LoaderCircle, Settings } from 'lucide-react';
 import type { LogReport, Pull } from './types';
 import { analyzeLog, historyDelete, historyDeleteUnpinned, historyList, historyLoad, historySetPinned, discordGetConfig, hasBackend, parseWclCode, pickLogFile, rememberFile, sameLog, sourceName, setBackendLocale, type HistoryEntry, inDesktop, inWeb, rememberDroppedFile, rememberDroppedFolder, WCL_SOURCE, canEdit, readOnly } from './lib/api';
 import { viewerMsg } from './lib/viewer.i18n';
@@ -20,7 +20,7 @@ import { useLive } from './lib/live';
 import { savedGuildId } from './lib/guildNights';
 import { useAutoLive } from './lib/autoLive';
 import { postPullImage, useNightRecap } from './lib/discordLive';
-import { LiveToast } from './components/LiveToast';
+import { LiveToast, ReadyToast } from './components/LiveToast';
 import { TrendsView } from './components/TrendsView';
 import { TierView } from './components/TierView';
 import { DonateView } from './components/DonateView';
@@ -37,6 +37,8 @@ import { Sidebar, SidebarRail } from './components/Sidebar';
 import { liveStatus, logFolderSupported, sharePrefsSet, type LiveStatus, type WcrScan, type WcrVideo } from './lib/api';
 import { collectSharedPrefs } from './lib/sharedPrefs';
 import { matchVideos } from './lib/wcr';
+import { basePage, historyStep, parseRoute, routeHash, routeUrl, type Mover, type Page, type Route } from './lib/viewRoute';
+import { followsLive, homePulls, homeTarget, latestRaid } from './lib/follow';
 import { raidOnly } from './lib/content';
 import { PlayerClassesContext, playerClasses } from './lib/players';
 import { SettingsView } from './components/settings/SettingsView';
@@ -49,12 +51,16 @@ import { loadMechanicViews, mechanicViewsChanged, useViewedPull, useViewedPulls 
 
 const NO_PULLS: Pull[] = [];
 
-/** O que ocupa a área principal: a análise aberta, a lista de logs, a evolução ou as configurações. */
-/** `home`: início do link de visualização (o try da vez e o resumo do boss). */
-type Page = 'home' | 'analysis' | 'browse' | 'trends' | 'tier' | 'settings' | 'donate';
+/** Onde ir dentro de uma noite: um pull (pelo começo dele), o resumo da noite (NIGHT) ou o de um boss. */
+interface Go {
+  page?: Page;
+  startMs?: number;
+  summary?: string;
+}
+const goOf = (r: Route): Go => ({ page: r.page, startMs: r.pull, summary: r.boss });
 
-/** Link de visualização com `#tier` (a mensagem do Resumo do tier no Discord): abre direto no Tier. */
-const viewerStartsOnTier = () => typeof window !== 'undefined' && window.location.hash === '#tier';
+/** A tela pedida pelo endereço (`#…`, src/lib/viewRoute.ts); no app instalado não há endereço. */
+const urlRoute = (): Route => parseRoute(typeof window !== 'undefined' && !inDesktop ? window.location.hash : '', readOnly);
 /** `?settings=guild`: abre direto numa seção das Configurações (vem do link da guilda trocado). */
 const settingsLink = () => (typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('settings') : null);
 
@@ -62,6 +68,9 @@ type Status = { kind: 'idle' } | { kind: 'loading'; progress: number; path: stri
 
 /** Analisar e escolher arquivos/pastas só funciona no app (o navegador é só para desenvolver a UI). */
 const needsApp = () => messagesOf(appMsg).needsApp;
+
+/** O endereço pede uma noite que não existe mais aqui (apagada, ou de outro navegador). */
+const nightGone = (): Status => ({ kind: 'error', message: messagesOf(viewerMsg).nightGone });
 
 const savedSidebarOpen = () => ls.getBool(KEYS.sidebarOpen, true);
 const onboarded = () => ls.getBool(KEYS.onboarded, false);
@@ -82,12 +91,29 @@ export default function App() {
   const [report, setReport] = useState<LogReport | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
   const [pullTabReq, setPullTabReq] = useState<{ tab: PullTab; n: number } | null>(null);
+  /** pull mostrado no Início do link de visualização; null = acompanha o último */
   const [homePullId, setHomePullId] = useState<number | null>(null);
   // NIGHT = visão geral; chave de boss = resumo do boss; null = pull selecionado
   const [summary, setSummary] = useState<string | null>(NIGHT);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   // sem relatório aberto, 'analysis' mostra a lista de logs (tela inicial)
-  const [page, setPage] = useState<Page>(() => (readOnly ? (viewerStartsOnTier() ? 'tier' : 'home') : demoTrends ? 'trends' : demoSettings || settingsLink() ? 'settings' : 'analysis'));
+  const [page, setPage] = useState<Page>(() => {
+    const linked = urlRoute().page;
+    if (readOnly) return linked;
+    if (linked !== 'browse') return linked;
+    return demoTrends ? 'trends' : demoSettings || settingsLink() ? 'settings' : 'analysis';
+  });
+  // quem mudou a tela agora (a pessoa, as setas ou o app sozinho): decide se o voltar passa por ela
+  const mover = useRef<Mover>('auto');
+  /** quantas vezes a pessoa mudou de tela: quem demora para carregar não abre por cima da escolha nova */
+  const userMoves = useRef(0);
+  /** noite pedida pelo endereço, até ela abrir (enquanto isso o endereço não é reescrito) */
+  const pendingRoute = useRef<Route | null>(urlRoute().night ? urlRoute() : null);
+  /** noite do histórico sendo aberta (o último clique vale) */
+  const openSeq = useRef(0);
+  const [opening, setOpening] = useState<string | null>(null);
+  // aviso no canto: algo ficou pronto (análise ou noite nova) enquanto a pessoa está em outra tela
+  const [ready, setReady] = useState<{ kind: 'analysis' | 'night'; title: string; open: () => void } | null>(null);
   const [settingsFocus, setSettingsFocus] = useState<{ section: SettingsSection; n: number } | null>(() =>
     // "Entrar com Warcraft Logs" nas noites da guilda: abre Configurações → Guilda
     !readOnly && settingsLink() === 'guild' ? { section: 'guild', n: 1 } : null,
@@ -111,6 +137,8 @@ export default function App() {
   const updater = useUpdater();
   // pull que acabou de ser analisado no modo ao vivo (aviso no canto)
   const [liveToast, setLiveToast] = useState<{ pull: Pull; discord: string | null } | null>(null);
+  /** a última análise do ao vivo: a tela pode estar em outra noite */
+  const lastLive = useRef<LogReport | null>(null);
   // guilda do login do Warcraft Logs: ao vivo sem log neste PC segue o report ao vivo dela
   const wclGuild = useMemo(() => {
     const guilds = setup.status?.wcl?.user?.guilds ?? [];
@@ -158,9 +186,12 @@ export default function App() {
   function onLiveReport(r: LogReport, fresh: Pull[]) {
     const sameFile = report != null && sameLog(report.file, r.file);
     const lastId = report?.pulls[report.pulls.length - 1]?.id;
-    const following = page !== 'settings' && page !== 'donate' && (!sameFile || summary === NIGHT || page === 'browse' || selected === lastId);
+    // quem está lendo outra noite (ou outra tela) fica onde está: o aviso no canto leva ao pull novo
+    const following = followsLive({ page, open: report?.file ?? null, live: r.file, lastLive: lastLive.current?.file ?? null, atEnd: summary === NIGHT || selected === lastId });
+    lastLive.current = r;
+    mover.current = 'auto';
     if (sameFile) setReport(withUnifiedGuids(r));
-    else showReport(r);
+    else if (following || !report) showReport(r);
     setStatus({ kind: 'idle' });
     refreshHistory();
     // o app é para raid: pulls de masmorra (M+) entram na lista, mas não abrem nem avisam
@@ -213,8 +244,17 @@ export default function App() {
   // o app de quem compartilhou não responde (ou link da guilda exige login no WCL)
   const [viewerDown, setViewerDown] = useState<{ message: string; code: string | null } | null>(null);
   const [viewerRetry, setViewerRetry] = useState(0);
-  const viewerState = useRef({ report, openEntry, page, summary, selected });
-  viewerState.current = { report, openEntry, page, summary, selected };
+  // já leu o histórico (e abriu a noite, se havia): antes disso a tela vazia é só carregamento
+  const [viewerReady, setViewerReady] = useState(false);
+  /** a última raide na leitura anterior: noite nova só abre sozinha para quem estava nela */
+  const newestSeen = useRef<HistoryEntry | null>(null);
+  /** A noite do endereço não existe: tira ela da barra, para não ser pedida de novo ao recarregar. */
+  function dropLinkedNight() {
+    pendingRoute.current = null;
+    window.history.replaceState(null, '', routeUrl(window.location, ''));
+  }
+  const viewerState = useRef({ report, openEntry, page, summary, selected, homePullId });
+  viewerState.current = { report, openEntry, page, summary, selected, homePullId };
   useEffect(() => {
     if (!readOnly) return;
     let alive = true;
@@ -241,21 +281,34 @@ export default function App() {
         const v = viewerState.current;
         const open = v.report;
         const lastId = open?.pulls[open.pulls.length - 1]?.id;
-        const following = v.page !== 'trends' && v.page !== 'tier' && v.page !== 'donate' && (v.summary === NIGHT || v.selected === lastId || !open);
-        const newest = [...h].sort((a, b) => b.savedAt - a.savedAt)[0];
+        const atEnd = v.page === 'home' ? v.homePullId == null : v.summary === NIGHT || v.selected === lastId;
+        const newest = latestRaid(h);
+        const before = newestSeen.current;
+        newestSeen.current = newest;
         const current = open ? h.find((x) => sameLog(x.logPath, open.file)) : undefined;
-        if (newest && (!open || (following && newest !== current && newest.savedAt > (shownSavedAt.current ?? 0)))) {
-          await v.openEntry(newest);
+        const nightIsNew = newest != null && before != null && latestRaid([before, newest]) === newest && !sameLog(newest.logPath, before.logPath);
+        const following = open != null && followsLive({ page: v.page, open: open.file, live: open.file, lastLive: null, atEnd });
+        if (newest && !open) {
+          // a noite do endereço, se veio uma; senão a última raide
+          const want = pendingRoute.current;
+          const linked = want ? h.find((x) => x.id === want.night) : undefined;
+          if (want && !linked) dropLinkedNight();
+          if (await v.openEntry(linked ?? newest, linked && want ? goOf(want) : {}, 'auto')) pendingRoute.current = null;
+          if (alive && want && !linked) setStatus(nightGone());
+        } else if (newest && open && nightIsNew && !sameLog(newest.logPath, open.file)) {
+          if (following && before != null && sameLog(open.file, before.logPath)) await v.openEntry(newest, {}, 'auto');
+          else setReady({ kind: 'night', title: newest.title, open: () => void viewerState.current.openEntry(newest) });
         } else if (open && current && shownSavedAt.current != null && current.savedAt > shownSavedAt.current) {
           const r = await historyLoad(current.id).catch(() => null);
           if (alive && r) {
             shownSavedAt.current = current.savedAt;
             const known = new Set(open.pulls.map((p) => p.startMs));
             const fresh = raidOnly(r.pulls.filter((p) => !known.has(p.startMs)));
+            mover.current = 'auto';
             setReport(withUnifiedGuids(r));
             const pull = fresh[fresh.length - 1];
             if (pull) {
-              // no início, quem acompanha o try novo é a própria página (ViewerHome)
+              // no início, quem acompanha o pull novo é a própria página (ViewerHome)
               if (following && v.page !== 'home') {
                 setSelected(pull.id);
                 setSummary(null);
@@ -265,6 +318,7 @@ export default function App() {
             }
           }
         }
+        if (alive) setViewerReady(true);
       }
       if (alive && down?.code !== 'login' && down?.code !== 'member') {
         timer = window.setTimeout(tick, lv.active ? 5_000 : 20_000);
@@ -343,14 +397,23 @@ export default function App() {
       return;
     }
     setStatus({ kind: 'loading', progress: 0, path });
+    const moves = userMoves.current;
     try {
       const r = await analyzeLog(path, cutoff, (progress) => setStatus({ kind: 'loading', progress, path }));
       rememberFile(path);
+      // a pessoa foi para outra tela enquanto analisava: a análise pronta avisa, sem tomar a tela
+      const away = userMoves.current !== moves;
+      const openNow = viewerState.current.report;
+      if (away && openNow && !sameLog(openNow.file, r.file)) keepView = false;
       // noite completada com o Warcraft Logs: a análise só do log do PC fica redundante no histórico
       for (const e of history.filter((h) => r.localLogs?.some((l) => sameLog(h.logPath, l)))) await historyDelete(e.id).catch(() => {});
       if (keepView) setReport(withUnifiedGuids(r));
-      else showReport(r);
-      setPage('analysis');
+      else if (!away) showReport(r);
+      else {
+        if (openNow) setDeathCutoff(openNow.deathCutoff); // o corte da tela é o da noite que continua aberta
+        setReady({ kind: 'analysis', title: sourceName(path), open: () => openReport(r) });
+      }
+      if (!away) setPage('analysis');
       setStatus({ kind: 'idle' });
       refreshHistory(); // o backend salvou no histórico
     } catch (e) {
@@ -364,15 +427,28 @@ export default function App() {
     return r;
   }
 
-  function showReport(r: LogReport) {
+  function showReport(r: LogReport, go: Go = {}) {
     setReport(withUnifiedGuids(r));
     setDeathCutoff(r.deathCutoff);
+    // link de fora (`?report=…&fight=N`): vale só para a primeira análise aberta
+    const fight = linkedFight.current;
+    linkedFight.current = null;
+    if (landing.current) mover.current = 'auto';
+    landing.current = false;
+    const target = go.startMs != null ? r.pulls.find((p) => p.startMs === go.startMs) : fight != null ? r.pulls.find((p) => p.logOffset === fight) : undefined;
+    setHomePullId(homeTarget(r.pulls, target?.id ?? null));
     // abre no último wipe (normalmente o que a raid quer ver)
     const raid = raidOnly(r.pulls);
     const pool = raid.length ? raid : r.pulls;
     const lastWipe = [...pool].reverse().find((p) => !p.success) ?? pool[pool.length - 1];
-    setSelected(lastWipe?.id ?? null);
-    setSummary(NIGHT); // abre no resumo da noite
+    setSelected((target ?? lastWipe)?.id ?? null);
+    setSummary(target && go.page !== 'home' ? null : (go.summary ?? NIGHT)); // sem pull pedido, abre no resumo da noite
+  }
+
+  /** Abre uma análise que já está na memória (o aviso do canto), no pull pedido se houver. */
+  function openReport(r: LogReport, startMs?: number) {
+    showReport(r, { startMs });
+    setPage('analysis');
   }
 
   /** Log novo: usa o corte salvo como preferência. */
@@ -474,20 +550,49 @@ export default function App() {
     else if (hasBackend && report) cutoffTimer.current = window.setTimeout(() => load(report.file, true, n), 600);
   }
 
-  async function openEntry(e: HistoryEntry) {
+  /**
+   * Abre uma noite do histórico, no pull ou resumo pedido. A tela só troca quando a noite carrega: se a
+   * pessoa foi para outro lugar enquanto isso (ou clicou em outra noite), a escolha nova vale. `by`:
+   * `auto` = o link de visualização abrindo sozinho (fica na página em que está); `step` = o voltar e o
+   * avançar do navegador (o endereço já é o certo). Devolve se a noite foi aberta.
+   */
+  async function openEntry(e: HistoryEntry, go: Go = {}, by: Mover = 'user'): Promise<boolean> {
+    const auto = by === 'auto';
     // link de visualização: no início (ou no Tier), trocar de noite continua lá
-    setPage((pg) => (pg === 'home' || (readOnly && pg === 'tier') ? pg : 'analysis'));
+    const to = go.page ?? (auto || page === 'home' || (readOnly && page === 'tier') ? null : 'analysis');
+    const seq = ++openSeq.current;
     if (report && sameLog(e.logPath, report.file)) {
-      setSummary(NIGHT);
-      return;
+      setOpening(null);
+      mover.current = by;
+      const target = go.startMs != null ? report.pulls.find((p) => p.startMs === go.startMs) : undefined;
+      if (to) setPage(to);
+      if (target) {
+        setSelected(target.id);
+        setHomePullId(homeTarget(report.pulls, target.id));
+      } else if (go.page === 'home') setHomePullId(null);
+      setSummary(target && to !== 'home' ? null : (go.summary ?? NIGHT));
+      return true;
     }
-    if (!hasBackend) return; // navegador: o histórico de exemplo é só visual
+    if (!hasBackend) {
+      if (to) setPage(to); // navegador: o histórico de exemplo é só visual
+      return false;
+    }
+    const moves = userMoves.current;
+    setOpening(e.title);
     try {
-      showReport(await historyLoad(e.id));
+      const r = await historyLoad(e.id);
+      if (seq !== openSeq.current || (!auto && userMoves.current !== moves)) return false;
+      mover.current = by;
+      showReport(r, { ...go, page: to ?? page });
+      if (to) setPage(to);
       shownSavedAt.current = e.savedAt;
       setStatus({ kind: 'idle' });
+      return true;
     } catch (err) {
-      setStatus({ kind: 'error', message: String(err) });
+      if (seq === openSeq.current) setStatus({ kind: 'error', message: String(err) });
+      return false;
+    } finally {
+      if (seq === openSeq.current) setOpening(null);
     }
   }
 
@@ -509,37 +614,42 @@ export default function App() {
 
   // Site: `?report=CÓDIGO&fight=ID` abre o report do Warcraft Logs direto naquele fight (links de fora, como
   // o do pull no Discord ou na página da guilda). Sem `fight`, abre no resumo da noite, como qualquer report.
+  // O endereço da tela (`#…&night=…`, recarregar a página) vem antes, se a noite está neste navegador.
   const linkedFight = useRef<number | null>(null);
+  const landing = useRef(false);
   useEffect(() => {
     if (!canEdit) return;
     const params = new URLSearchParams(window.location.search);
     const code = parseWclCode(params.get('report') ?? '');
-    if (!code) return;
-    linkedFight.current = Number(params.get('fight')) || null;
-    void analyzePath(WCL_SOURCE + code);
+    const want = pendingRoute.current;
+    void (async () => {
+      if (want) {
+        const e = (await historyList().catch(() => [])).find((x) => x.id === want.night);
+        const opened = e ? await openEntry(e, goOf(want), 'auto') : false;
+        pendingRoute.current = null;
+        if (opened) return;
+        if (!e) dropLinkedNight();
+        if (!e && !code) setStatus(nightGone());
+      }
+      if (!code) return;
+      landing.current = true;
+      linkedFight.current = Number(params.get('fight')) || null;
+      await analyzePath(WCL_SOURCE + code);
+      landing.current = false;
+      linkedFight.current = null;
+    })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  useEffect(() => {
-    const fight = linkedFight.current;
-    if (!report || fight == null) return;
-    linkedFight.current = null;
-    const p = report.pulls.find((x) => x.logOffset === fight);
-    if (p) {
-      setPage('analysis');
-      setSelected(p.id);
-      setSummary(null);
-    }
-  }, [report]);
 
   const selectPull = (id: number, tab?: PullTab) => {
-    setHomePullId(id);
+    setHomePullId(homeTarget(report?.pulls ?? NO_PULLS, id));
     setPage('analysis');
     setSelected(id);
     setSummary(null);
     if (tab) setPullTabReq((prev) => ({ tab, n: (prev?.n ?? 0) + 1 }));
   };
   const backToHome = () => {
-    if (selected != null) setHomePullId(selected);
+    if (selected != null) setHomePullId(homeTarget(report?.pulls ?? NO_PULLS, selected));
     setPage('home');
   };
   // nível, apelido e escondidas de cada mecânica (lib/mechanicView): só na tela, nada muda no histórico
@@ -550,6 +660,63 @@ export default function App() {
   const logMissing = entry != null && !entry.logExists;
 
   const browsing = page === 'browse' || (page === 'analysis' && !report);
+
+  // Cada tela tem o seu endereço (src/lib/viewRoute.ts) e o voltar do navegador passa por elas.
+  // No Início acompanhando a última raide o endereço fica limpo: aberto de novo, mostra a mais nova.
+  const onNewestNight = !readOnly || (report != null && sameLog(latestRaid(history)?.logPath ?? report.file, report.file));
+  const route: Route = useMemo(() => {
+    if (browsing) return { page: basePage(readOnly) };
+    if (!report || (page !== 'analysis' && page !== 'home')) return { page };
+    if (page === 'home') {
+      if (onNewestNight && homePullId == null) return { page };
+      const shown = homePulls(report.pulls);
+      return { page, night: entry?.id, pull: (shown.find((p) => p.id === homePullId) ?? shown[shown.length - 1])?.startMs };
+    }
+    if (summary === null) return { page, night: entry?.id, pull: report.pulls.find((p) => p.id === selected)?.startMs };
+    return { page, night: entry?.id, boss: summary === NIGHT ? undefined : summary };
+  }, [browsing, page, report, onNewestNight, homePullId, entry?.id, summary, selected]);
+  const hash = routeHash(route, readOnly);
+  const shownRoute = useRef<Route>(route);
+  useEffect(() => {
+    if (pendingRoute.current) return;
+    // no app instalado não há endereço: só conta que a pessoa mudou de tela
+    const step = historyStep(inDesktop ? shownRoute.current : urlRoute(), route, mover.current, readOnly);
+    if (mover.current === 'step' || historyStep(shownRoute.current, route, mover.current, readOnly) === 'push') userMoves.current++;
+    shownRoute.current = route;
+    if (inDesktop || step === 'none') return;
+    const url = routeUrl(window.location, hash);
+    if (step === 'push') window.history.pushState(null, '', url);
+    else window.history.replaceState(null, '', url);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hash]);
+  // depois de cada desenho: a próxima mudança é da pessoa, a não ser que alguém diga o contrário
+  useEffect(() => {
+    mover.current = 'user';
+  });
+  const onPop = useRef<() => void>(() => {});
+  onPop.current = () => {
+    const to = urlRoute();
+    const night = to.night ? history.find((e) => e.id === to.night) : to.page === 'home' ? latestRaid(history) : null;
+    if (to.night && !night) setStatus(nightGone());
+    else if (night) void openEntry(night, goOf(to), 'step');
+    else {
+      mover.current = 'step';
+      openSeq.current++; // uma noite que ainda carregava não abre por cima
+      setOpening(null);
+      setPage(to.page);
+      if (to.page === 'analysis') {
+        const p = report?.pulls.find((x) => x.startMs === to.pull);
+        if (p) setSelected(p.id);
+        setSummary(p ? null : (to.boss ?? NIGHT));
+      }
+    }
+  };
+  useEffect(() => {
+    if (inDesktop) return;
+    const pop = () => onPop.current();
+    window.addEventListener('popstate', pop);
+    return () => window.removeEventListener('popstate', pop);
+  }, []);
   const solo = useMode() === 'solo';
   const classes = useMemo(() => playerClasses(report?.pulls ?? []), [report]);
   return (
@@ -588,6 +755,7 @@ export default function App() {
           </span>
         </div>
       )}
+      {opening && (report || !readOnly) && <Opening key={opening} title={opening} />}
       <UpdateBanner state={updateState} onInstall={updater.install} onDismiss={updater.dismiss} />
       {!readOnly && guildAuto.showBanner && guildAuto.link && (
         <GuildLinkBanner link={guildAuto.link} onOpen={guildAuto.openViewOnly} onDismiss={guildAuto.dismiss} />
@@ -649,9 +817,20 @@ export default function App() {
         <main className="content" key={prefsVersion}>
           {page === 'home' && readOnly ? (
             report ? (
-              <ViewerHome pulls={pulls} live={hostLive} initialPullId={homePullId} onOpenPull={selectPull} />
+              <ViewerHome
+                pulls={pulls}
+                // "Acompanhando" só na noite do ao vivo, não numa antiga
+                live={onNewestNight ? hostLive : LIVE_OFF}
+                viewedId={homePullId}
+                onView={(id, stepping) => {
+                  if (stepping) mover.current = 'step';
+                  setHomePullId(id);
+                }}
+                onOpenPull={selectPull}
+              />
             ) : (
               <ViewerEmpty
+                loading={!viewerReady || opening != null}
                 hasHistory={history.length > 0}
                 down={viewerDown}
                 onAuthenticated={() => {
@@ -686,6 +865,7 @@ export default function App() {
           ) : browsing ? (
             readOnly ? (
               <ViewerEmpty
+                loading={!viewerReady || opening != null}
                 hasHistory={history.length > 0}
                 down={viewerDown}
                 onAuthenticated={() => {
@@ -730,6 +910,17 @@ export default function App() {
           ) : (
             <p className="muted">{messagesOf(appMsg).noPulls}</p>
           )}
+          {ready && !liveToast && (
+            <ReadyToast
+              kind={ready.kind}
+              title={ready.title}
+              onOpen={() => {
+                ready.open();
+                setReady(null);
+              }}
+              onClose={() => setReady(null)}
+            />
+          )}
           {liveToast && (
             <LiveToast
               pull={liveToast.pull}
@@ -737,6 +928,7 @@ export default function App() {
               onOpen={() => {
                 const p = report?.pulls.find((x) => x.startMs === liveToast.pull.startMs);
                 if (p) selectPull(p.id);
+                else if (lastLive.current) openReport(lastLive.current, liveToast.pull.startMs);
                 setLiveToast(null);
               }}
               onClose={() => setLiveToast(null)}
@@ -765,6 +957,23 @@ const demoTierGuild = (() => {
   return region && realm && name ? { id: 0, name, serverSlug: realm, serverName: realm[0].toUpperCase() + realm.slice(1), region: region.toUpperCase() } : null;
 })();
 const demoSettings = import.meta.env.DEV && new URLSearchParams(window.location.search).has('demoSettings');
+
+/** Noite do histórico sendo aberta: a tela de antes continua, com o aviso em cima (só se demorar). */
+function Opening({ title }: { title: string }) {
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    const id = window.setTimeout(() => setShow(true), 300);
+    return () => window.clearTimeout(id);
+  }, []);
+  if (!show) return null;
+  return (
+    <div className="progress" role="status">
+      <span className="opening-note">
+        <LoaderCircle size={14} strokeWidth={1.5} aria-hidden className="spin" /> {messagesOf(viewerMsg).openingNight(title)}
+      </span>
+    </div>
+  );
+}
 
 /** Tela inicial do app, acima da lista de logs. */
 function Intro() {
@@ -795,10 +1004,13 @@ function Intro() {
 
 /** Link de visualização sem noite aberta (ou aguardando login no Warcraft Logs para confirmar a guilda). */
 function ViewerEmpty({
+  loading,
   hasHistory,
   down,
   onAuthenticated,
 }: {
+  /** a lista de noites ou a noite ainda não chegou: carregando, não vazio */
+  loading: boolean;
   hasHistory: boolean;
   down: { message: string; code: string | null } | null;
   onAuthenticated: () => void;
@@ -833,7 +1045,15 @@ function ViewerEmpty({
     <div className="empty">
       <Crosshair size={40} strokeWidth={1.5} className="empty-mark" aria-hidden />
       <h1>Wipe Cause</h1>
-      <p className="muted small" role="status">{down?.message ?? (hasHistory ? t.pickNight : viewerGuild ? tg.noNights : t.empty)}</p>
+      <p className="muted small" role="status">
+        {loading && !down ? (
+          <span className="opening-note">
+            <LoaderCircle size={14} strokeWidth={1.5} aria-hidden className="spin" /> {t.loadingNights}
+          </span>
+        ) : (
+          (down?.message ?? (hasHistory ? t.pickNight : viewerGuild ? tg.noNights : t.empty))
+        )}
+      </p>
       {notMember && <p className="muted small">{tg.viewerNotMemberHint}</p>}
       {loginError && <p className="small bad">{loginError}</p>}
       {(needsAuth || notMember) && (

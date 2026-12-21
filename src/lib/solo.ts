@@ -7,8 +7,8 @@
 //   maior diferença, com o que cada um castou ali;
 // - mecânicas do próprio player e dano que ele tomou muito mais que a referência.
 
-import type { Pull, PlayerStats, RotationFinding } from '../types';
-import { PERSONAL_BLAME } from './blame';
+import type { Death, Pull, PlayerStats, RotationFinding, RotationResult } from '../types';
+import { extraHits, PERSONAL_BLAME, playerMistakes } from './blame';
 import { bossKey } from './night';
 import { CD_LATE_MS, COOLDOWN_MIN_GAP_MS, castsOf, combatPotions, compareCooldowns, compareRotation, isHealer, outputPerSec, pairUses, type CooldownInfo, type Sample } from './performance';
 import type { BenchView } from './bench';
@@ -81,14 +81,21 @@ export function myDeaths(s: Sample) {
   return s.pull.deaths.filter((d) => d.guid === s.player.guid && !d.ignored).map((d) => ({ death: d, remainingMs: Math.max(0, end - d.t) }));
 }
 
-/** Falhas de mecânica em que o player é o culpado (dano evitável, posicionamento, stacks...). */
+/** A primeira morte do player depois do corte ("ignorar após N mortes" ou call de wipe): não conta, mas ele não sobreviveu. */
+export const lateDeath = (s: Sample): Death | null =>
+  s.pull.deaths.filter((d) => d.guid === s.player.guid && d.ignored).sort((a, b) => a.t - b.t)[0] ?? null;
+
+/**
+ * Falhas de mecânica em que o player é o culpado (dano evitável, posicionamento, stacks...).
+ * `mistakes`: quantos erros (a mesma conta das outras telas); `hits`: os acertos, quando são mais que os erros.
+ */
 export function myMechanicFailures(s: Sample) {
   return s.pull.mechanics
     .filter((m) => PERSONAL_BLAME.has(m.kind) && m.evaluated)
     .flatMap((m) => {
       const me = m.players.find((p) => p.guid === s.player.guid && !p.credit && p.count > 0);
       // a versão compacta do histórico (Evolução) vem sem `events`: fica só o firstT do player
-      return me ? [{ mechanic: m, player: me, times: (m.events ?? []).filter((e) => e.player === s.player.name || e.player === s.player.guid).map((e) => e.t) }] : [];
+      return me ? [{ mechanic: m, player: me, mistakes: playerMistakes(m, me), hits: extraHits(m, me), times: (m.events ?? []).filter((e) => e.player === s.player.name || e.player === s.player.guid).map((e) => e.t) }] : [];
     });
 }
 
@@ -129,22 +136,47 @@ export function losses(s: Sample, bench: BenchView | null = null): Loss[] {
     if (l) out.push(withVs(l, f, s, bench));
   }
 
-  for (const { mechanic: m, player: mp, times } of myMechanicFailures(s)) {
+  for (const { mechanic: m, player: mp, mistakes: n, times } of myMechanicFailures(s)) {
     out.push({
       key: `mech:${m.key}`,
       kind: m.kind === 'avoidable_damage' ? 'avoidable' : 'mechanic',
-      title: t.mechanicErrors(m.name, mp.count),
+      title: t.mechanicErrors(m.name, n),
       subject: m.name,
       detail: tr(mp.message) || tr(m.summary),
       tip: tr(m.tip),
       lost: null,
-      weightSec: MECHANIC_SEC[m.severity] * Math.min(3, mp.count),
+      weightSec: MECHANIC_SEC[m.severity] * Math.min(3, n),
       times: times.length ? times : mp.firstT != null ? [mp.firstT] : [],
       spellId: m.spellId,
     });
   }
   return out.sort((a, b) => b.weightSec - a.weightSec);
 }
+
+/** Do que cada título de checagem fala: o título diz o erro ("Divine Purpose perdido"), e a linha do que foi bem diz o contrário. */
+const FINE: [RegExp, 'lost' | 'wasted' | 'onTarget' | 'used' | 'busy'][] = [
+  [/^(?:tempo sem (?:castar|atacar|atirar)|time not (?:casting|attacking|shooting))$/i, 'busy'],
+  [/ (?:perdid[oa]s?|lost)$/i, 'lost'],
+  [/ (?:desperdiçad[oa]s?|wasted)$/i, 'wasted'],
+  [/ (?:fora do alvo|off the target)$/i, 'onTarget'],
+  [/ (?:parad[oa]s?|sitting)$/i, 'used'],
+];
+
+/** O que está certo, dito como acerto ("Divine Purpose: nenhum perdido"); título sem padrão conhecido: "<erro>: nenhuma vez". */
+export function fineTitle(title: string): string {
+  const t = messagesOf(soloMsg).fine;
+  for (const [re, kind] of FINE) if (re.test(title)) return kind === 'busy' ? t.busy : t[kind](title.replace(re, ''));
+  return t.none(title);
+}
+
+/** As checagens da rotação sem erro, para a linha de ✓: a checagem ou a habilidade que já está na lista de erros (`ls`) fica de fora. */
+export const fineChecks = (r: RotationResult | null | undefined, ls: Loss[]): string[] => {
+  const wrong = new Set(ls.map((l) => l.key));
+  const spells = new Set(ls.map((l) => l.spellId));
+  return (r?.findings ?? [])
+    .filter((f) => f.count === 0 && f.id !== 'cooldowns' && !wrong.has(`rot:${f.id}`) && (f.spellId == null || !spells.has(f.spellId)))
+    .map((f) => fineTitle(tr(f.title)));
+};
 
 function findingLoss(f: RotationFinding, s: Sample, ops: number, perCast: number): Loss | null {
   const base = { key: `rot:${f.id}`, title: tr(f.title), detail: tr(f.detail), tip: tr(f.tip), times: f.times, spellId: f.spellId };
@@ -449,6 +481,8 @@ export interface SoloPull {
   output: number;
   score: number | null;
   died: number | null;
+  /** morte depois do corte (não conta) */
+  diedLate: number | null;
   mechFails: number;
   losses: Loss[];
 }
@@ -473,7 +507,8 @@ export function soloPull(pull: Pull, chosen: string | null): SoloPull | null {
     output: outputPerSec(s),
     score: player.rotation?.score ?? null,
     died: myDeaths(s)[0]?.death.t ?? null,
-    mechFails: myMechanicFailures(s).reduce((n, f) => n + f.player.count, 0),
+    diedLate: lateDeath(s)?.t ?? null,
+    mechFails: myMechanicFailures(s).reduce((n, f) => n + f.mistakes, 0),
     losses: ls,
   };
 }

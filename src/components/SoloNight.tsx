@@ -134,7 +134,9 @@ function SoloBossCard({ b, onSelectPull, open = false }: { b: SoloBoss; onSelect
                 </td>
                 <td className={`num ${p === b.best ? 'good' : ''}`}>{num(p.output)}</td>
                 <td className="num">{p.score != null ? <span className={`score-pill ${scoreTier(p.score)}`}>{p.score}</span> : <span className="muted">—</span>}</td>
-                <td className={p.died != null ? 'bad' : 'muted'}>{p.died != null ? mmss(p.died) : '—'}</td>
+                <td className={p.died != null ? 'bad' : 'muted'} title={p.died == null && p.diedLate != null ? t.afterCutoff : undefined}>
+                  {p.died != null ? mmss(p.died) : p.diedLate != null ? `(${mmss(p.diedLate)})` : '—'}
+                </td>
                 <td className={`num ${p.mechFails ? 'warn' : 'muted'}`}>{p.mechFails}</td>
                 <td className="small">{p.losses[0]?.title ?? <span className="muted">{t.nothingSerious}</span>}</td>
               </tr>

@@ -27,10 +27,10 @@ export interface PullListProps {
   onSummary: (key: string) => void;
 }
 
-/** Resumo da noite + uma linha por boss (o resumo dele), com os pulls embaixo. */
-/** Vida na fase como o Warcraft Logs: inteira de 10% para cima ("69%"), uma casa abaixo ("3.9%"). */
-const phasePct = (hp: number | null) => (hp == null ? '—' : hp >= 10 ? `${Math.floor(hp)}%` : pct(hp));
+/** Vida na fase como o Warcraft Logs: inteira de 10% para cima ("69%"), uma casa abaixo ("3.9%"). Corta a partir da casa que o cabeçalho mostra: 70,97 é "71.0%" lá e "71%" aqui. */
+const phasePct = (hp: number | null) => (hp == null ? '—' : hp >= 10 ? `${Math.floor(Math.round(hp * 10) / 10)}%` : pct(hp));
 
+/** Resumo da noite + uma linha por boss (o resumo dele), com os pulls embaixo. */
 export function PullList({ pulls, selected: selectedProp, onSelect: select, summary: summaryProp, onSummary: openSummary }: PullListProps) {
   const t = useMessages(pullListMsg);
   // a lista responde ao clique na hora; a tela principal (a análise inteira do pull) vem depois, em transição

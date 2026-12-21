@@ -3,11 +3,11 @@
 // não usou ou usou fora de hora).
 
 import { useMemo } from 'react';
-import { CheckCircle2, Play, ShieldOff, Skull, Swords, User } from 'lucide-react';
+import { CheckCircle2, Play, ShieldOff, Skull, Swords } from 'lucide-react';
 import type { Pull } from '../../types';
 import { metricNight, savedBossMetrics } from '../../lib/bossMetrics';
 import { classColor, mmss, num, shortName } from '../../lib/format';
-import { myDeaths, myMechanicFailures } from '../../lib/solo';
+import { lateDeath, myDeaths, myMechanicFailures } from '../../lib/solo';
 import { PlayerName } from '../Names';
 import { SpellName } from '../SpellIcon';
 import { useMessages } from '../../i18n';
@@ -137,26 +137,14 @@ export function MyTryCard({
   onPlay,
 }: {
   pull: Pull;
-  meName: string | null;
+  meName: string;
   onPick: () => void;
   onClear: () => void;
   onOpenSolo: (playerName: string) => void;
   onPlay?: (t: number, guid?: string) => void;
 }) {
   const t = useMessages(viewerHomeMsg);
-  const player = useMemo(() => (meName ? pull.players.find((p) => p.name === meName) ?? null : null), [pull, meName]);
-
-  if (!meName) {
-    return (
-      <div className="vh-me vh-me-empty">
-        <span className="muted small">{t.whoPrompt}</span>
-        <button className="btn sm" onClick={onPick}>
-          <User size={14} strokeWidth={1.75} aria-hidden />
-          {t.pickCharacter}
-        </button>
-      </div>
-    );
-  }
+  const player = useMemo(() => pull.players.find((p) => p.name === meName) ?? null, [pull, meName]);
 
   if (!player) {
     return (
@@ -178,7 +166,8 @@ export function MyTryCard({
   const firstDeath = deaths[0]?.death ?? null;
   const unusedDefs = firstDeath ? firstDeath.defensivesAvailable.filter((d) => d.kind === 'personal').length : 0;
   const mechFails = myMechanicFailures({ pull, player });
-  const totalMistakes = mechFails.reduce((n, m) => n + m.player.count, 0);
+  const totalMistakes = mechFails.reduce((n, m) => n + m.mistakes, 0);
+  const late = lateDeath({ pull, player });
   const rotScore = player.rotation?.score;
 
   return (
@@ -199,7 +188,12 @@ export function MyTryCard({
       </div>
 
       <div className="vh-me-chips">
-        {deaths.length === 0 ? (
+        {deaths.length === 0 && late ? (
+          <span className="vh-me-chip neutral tabular" title={t.diedLateHint}>
+            <Skull size={14} strokeWidth={2} aria-hidden />
+            {t.diedLate(mmss(late.t))}
+          </span>
+        ) : deaths.length === 0 ? (
           <span className="vh-me-chip ok">
             <CheckCircle2 size={14} strokeWidth={2} aria-hidden />
             {t.survived}
@@ -237,7 +231,7 @@ export function MyTryCard({
             {mechFails.slice(0, 2).map((f) => (
               <span key={f.mechanic.key} className="vh-me-mech">
                 <SpellName spellId={f.mechanic.spellId} name={f.mechanic.name} size={18} />
-                <span className="tabular muted">{f.player.count}×</span>
+                <span className="tabular muted">{f.mistakes}×</span>
                 {onPlay && f.times[0] != null && <PlayAt onPlay={() => onPlay(f.times[0], player.guid)} />}
               </span>
             ))}

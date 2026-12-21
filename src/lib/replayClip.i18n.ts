@@ -14,7 +14,7 @@ export const clipLibMsg = defineMessages(
       mistake: 'Falha gravíssima',
     },
     /** quadro de abertura do resumo */
-    recap: 'Resumo da try',
+    recap: 'Resumo do pull',
     at: (time: string) => `em ${time}`,
     toMoment: (ms: number) => secs(ms, true),
   },
@@ -23,7 +23,7 @@ export const clipLibMsg = defineMessages(
       trigger: 'Wipe cause',
       mistake: 'Wipe-level failure',
     },
-    recap: 'Try recap',
+    recap: 'Pull recap',
     at: (time: string) => `at ${time}`,
     toMoment: (ms: number) => secs(ms, false),
   },

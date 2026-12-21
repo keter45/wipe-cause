@@ -3,7 +3,7 @@ import { defineMessages } from '../i18n';
 export const noteBoxMsg = defineMessages(
   {
     newVersion: 'Nova versão',
-    newVersionHint: 'Clique antes de editar quando a note mudar entre as tries: a versão de agora continua julgando os pulls dela.',
+    newVersionHint: 'Clique antes de editar quando a note mudar entre os pulls: a versão de agora continua julgando os pulls em que valia.',
     versions: 'Versões da note',
     version: (i: number) => `Versão ${i}`,
     noNight: 'sem noite',
@@ -13,7 +13,7 @@ export const noteBoxMsg = defineMessages(
   },
   {
     newVersion: 'New version',
-    newVersionHint: 'Click before editing when the note changes between tries: the current version keeps judging its pulls.',
+    newVersionHint: 'Click before editing when the note changes between pulls: the current version keeps judging the pulls it was used in.',
     versions: 'Note versions',
     version: (i: number) => `Version ${i}`,
     noNight: 'no night',
