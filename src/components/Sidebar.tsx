@@ -13,6 +13,7 @@ const CURRENT = 'current';
 import { intlLocale, useMessages } from '../i18n';
 import { sidebarMsg } from './Sidebar.i18n';
 import { TierPicker, TierStatusBadge } from './TierPicker';
+import { nightsToLoad, type LoadedNights } from '../lib/nightTree';
 import { entryTier, isPtrEntry, tierLabel, tierScopeMsg } from '../lib/tierScope';
 import type { Tier } from '../lib/raids';
 
@@ -36,7 +37,7 @@ interface Props extends PullListProps {
   onCheckUpdates: () => void;
   /** navegador (dev): abre um relatório JSON gerado pelo wipe-cli */
   onOpenJson: (r: LogReport) => void;
-  onOpenEntry: (e: HistoryEntry) => void;
+  onOpenEntry: (e: HistoryEntry, go?: { page: 'analysis'; startMs?: number; summary?: string }) => void;
   onTogglePin: (e: HistoryEntry) => void;
   onDelete: (e: HistoryEntry) => void;
   onDeleteUnpinned: () => void;
@@ -61,7 +62,7 @@ export function Sidebar(props: Props) {
   // Cada noite abre e fecha sozinha e só mostra os pulls: não troca a tela. Uma noite salva que não está aberta
   // é lida do histórico só para a lista; escolher um pull ou um resumo nela é que abre a noite.
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
-  const [loaded, setLoaded] = useState<Map<string, Pull[] | 'loading' | 'error'>>(() => new Map());
+  const [loaded, setLoaded] = useState<LoadedNights>(() => new Map());
   const openKey = report ? (history.find(isOpen)?.id ?? CURRENT) : null;
   useEffect(() => {
     if (openKey) setExpanded((s) => (s.has(openKey) ? s : new Set(s).add(openKey)));
@@ -73,42 +74,49 @@ export function Sidebar(props: Props) {
       else next.add(key);
       return next;
     });
-    if (e && !isOpen(e) && !loaded.has(e.id) && hasBackend) {
-      setLoaded((m) => new Map(m).set(e.id, 'loading'));
-      historyLoad(e.id)
-        .then((r) => setLoaded((m) => new Map(m).set(e.id, r.pulls)))
-        .catch(() => setLoaded((m) => new Map(m).set(e.id, 'error')));
-    }
+    // fechar e abrir de novo tenta outra vez a que falhou
+    if (e && loaded.get(e.id)?.pulls === 'error')
+      setLoaded((m) => {
+        const next = new Map(m);
+        next.delete(e.id);
+        return next;
+      });
   };
-  // pull ou resumo escolhido numa noite que não está aberta: abre a noite e vai até ele quando ela carregar
-  const pendingGo = useRef<{ logPath: string; startMs?: number; summary?: string } | null>(null);
+  // Toda noite expandida que não é a aberta precisa dos pulls, não importa como ficou assim (clique, troca
+  // de noite, noite salva de novo). Os da que acabou de deixar de ser a aberta já estão aqui.
+  const lastOpen = useRef<{ id: string; savedAt: number; pulls: Pull[] } | null>(null);
   useEffect(() => {
-    const go = pendingGo.current;
-    if (!go || !report || !sameLog(report.file, go.logPath)) return;
-    pendingGo.current = null;
-    if (go.startMs != null) {
-      const p = report.pulls.find((x) => x.startMs === go.startMs);
-      if (p) props.onSelect(p.id);
-    } else if (go.summary) props.onSummary(go.summary);
+    const prev = lastOpen.current;
+    const now = report ? history.find(isOpen) : undefined;
+    lastOpen.current = now && report ? { id: now.id, savedAt: now.savedAt, pulls: report.pulls } : null;
+    let have = loaded;
+    if (prev && prev.id !== now?.id) {
+      const kept = { savedAt: prev.savedAt, pulls: prev.pulls };
+      have = new Map(loaded).set(prev.id, kept);
+      setLoaded((m) => new Map(m).set(prev.id, kept));
+    }
+    if (!hasBackend) return;
+    for (const e of nightsToLoad(history, expanded, have, isOpen)) {
+      const put = (pulls: Pull[] | 'loading' | 'error') => setLoaded((m) => new Map(m).set(e.id, { savedAt: e.savedAt, pulls }));
+      put('loading');
+      historyLoad(e.id)
+        .then((r) => put(r.pulls))
+        .catch(() => put('error'));
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [report]);
+  }, [history, expanded, loaded, report]);
   const pullsOf = (e: HistoryEntry): ReactNode => {
     if (isOpen(e)) return <PullList {...props} />;
-    const got = loaded.get(e.id);
+    const got = loaded.get(e.id)?.pulls;
     if (!Array.isArray(got)) return <p className="muted small pull-tree-note">{got === 'error' ? t.loadFailed : t.loading}</p>;
     return (
       <PullList
         pulls={got}
         selected={null}
         summary=""
-        onSelect={(id) => {
-          pendingGo.current = { logPath: e.logPath, startMs: got.find((p) => p.id === id)?.startMs };
-          props.onOpenEntry(e);
-        }}
-        onSummary={(key) => {
-          pendingGo.current = { logPath: e.logPath, summary: key };
-          props.onOpenEntry(e);
-        }}
+        // noite que não está aberta: abre já no pull ou no resumo escolhido
+        onSelect={(id) => props.onOpenEntry(e, { page: 'analysis', startMs: got.find((p) => p.id === id)?.startMs })}
+        onSummary={(key) => props.onOpenEntry(e, { page: 'analysis', summary: key })}
       />
     );
   };

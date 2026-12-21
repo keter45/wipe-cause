@@ -6,6 +6,7 @@ const mbPt = (bytes: number) => mbEn(bytes).replace('.', ',');
 export const guildMsg = defineMessages(
   {
     publish: 'Publicar para a guilda',
+    publishShort: 'Publicar',
     publishTitle: 'Publica esta noite com os replays no site, para a guilda ver pelo link sem precisar do log',
     published: 'Publicada',
     publishedOn: (date: string, who: string) => `Publicada em ${date} por ${who}`,
@@ -110,6 +111,7 @@ export const guildMsg = defineMessages(
   },
   {
     publish: 'Publish to the guild',
+    publishShort: 'Publish',
     publishTitle: 'Publishes this night with the replays on the site, so the guild sees it from the link without the log',
     published: 'Published',
     publishedOn: (date: string, who: string) => `Published on ${date} by ${who}`,

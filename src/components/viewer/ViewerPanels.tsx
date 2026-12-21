@@ -3,7 +3,7 @@
 // não usou ou usou fora de hora).
 
 import { useMemo } from 'react';
-import { CheckCircle2, Play, ShieldOff, Skull, Swords, User } from 'lucide-react';
+import { CheckCircle2, Play, ShieldOff, Skull, Swords } from 'lucide-react';
 import type { Pull } from '../../types';
 import { metricNight, savedBossMetrics } from '../../lib/bossMetrics';
 import { classColor, mmss, num, shortName } from '../../lib/format';
@@ -137,26 +137,14 @@ export function MyTryCard({
   onPlay,
 }: {
   pull: Pull;
-  meName: string | null;
+  meName: string;
   onPick: () => void;
   onClear: () => void;
   onOpenSolo: (playerName: string) => void;
   onPlay?: (t: number, guid?: string) => void;
 }) {
   const t = useMessages(viewerHomeMsg);
-  const player = useMemo(() => (meName ? pull.players.find((p) => p.name === meName) ?? null : null), [pull, meName]);
-
-  if (!meName) {
-    return (
-      <div className="vh-me vh-me-empty">
-        <span className="muted small">{t.whoPrompt}</span>
-        <button className="btn sm" onClick={onPick}>
-          <User size={14} strokeWidth={1.75} aria-hidden />
-          {t.pickCharacter}
-        </button>
-      </div>
-    );
-  }
+  const player = useMemo(() => pull.players.find((p) => p.name === meName) ?? null, [pull, meName]);
 
   if (!player) {
     return (

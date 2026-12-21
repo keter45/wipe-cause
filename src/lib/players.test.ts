@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classOf, namesRegex, playerClasses, richRegex } from './players';
+import { classOf, filterRoster, namesRegex, nightRoster, playerClasses, richRegex } from './players';
 import { player, pull } from './test-fixtures';
 
 describe('nomes coloridos', () => {
@@ -40,5 +40,21 @@ describe('nomes coloridos', () => {
     expect(spells.spells.has('Darq')).toBe(false);
     const found = [...'Darq: Divine Toll e Holy Shock, Holy Shockwave não'.matchAll(richRegex(spells)!)].map((m) => m[0]);
     expect(found).toEqual(['Darq', 'Divine Toll', 'Holy Shock']);
+  });
+});
+
+describe('quem jogou na noite', () => {
+  const night = [
+    pull(0, 0, 60_000, { players: [player('A', { name: 'Zé-Azralon-US', class: 'Mage', role: 'dps' }), player('B', { name: 'Tank-Azralon-US', class: 'Warrior', role: 'tank' })] }),
+    pull(1, 90_000, 60_000, { players: [player('B', { name: 'Tank-Azralon-US', class: 'Warrior', role: 'tank' }), player('C', { name: 'Ana-Azralon-US', class: 'Priest', role: 'healer' })] }),
+  ];
+  it('junta todos os pulls, por função', () => {
+    expect(nightRoster(night).map((p) => p.name.split('-')[0])).toEqual(['Tank', 'Ana', 'Zé']);
+  });
+  it('acha sem acento, quem começa com o texto primeiro', () => {
+    const roster = nightRoster(night);
+    expect(filterRoster(roster, 'ze').map((p) => p.name)).toEqual(['Zé-Azralon-US']);
+    expect(filterRoster(roster, 'an')[0].name).toBe('Ana-Azralon-US');
+    expect(filterRoster(roster, ' ')).toHaveLength(3);
   });
 });

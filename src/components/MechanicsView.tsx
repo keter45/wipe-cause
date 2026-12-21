@@ -194,8 +194,10 @@ function MechanicCard({ m, pull, classes, data, expanded, onToggle, onSeeAll }: 
                     <td>
                       <PlayerName name={p.name} guid={p.guid} />
                     </td>
-                    <td className="num">{m.kind === 'stack_limit' ? t.stacks(p.count) : `${playerMistakes(m, p)}×`}</td>
-                    <td className="num muted">{extraHits(m, p) != null ? t.hits(p.count) : ''}</td>
+                    <td className="num">
+                      {m.kind === 'stack_limit' ? t.stacks(p.count) : `${playerMistakes(m, p)}×`}
+                      {extraHits(m, p) != null && <span className="mech-hits muted small">{t.hits(p.count)}</span>}
+                    </td>
                     <td className="num muted">{p.amount ? num(p.amount) : ''}</td>
                     <td className="muted">
                       {p.firstT != null && (

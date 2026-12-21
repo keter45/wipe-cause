@@ -130,9 +130,10 @@ export function GuildPublishButton({ report, history, liveNight = false }: { rep
       onClose={() => !busy && setOpen(false)}
       label={t.publish}
       trigger={
-        <button className={`btn ghost ${open ? 'pressed' : ''}`} onClick={() => setOpen(!open)} aria-expanded={open} title={t.publishTitle} disabled={!entry}>
+        <button className={`btn ghost ${open ? 'pressed' : ''}`} onClick={() => setOpen(!open)} aria-expanded={open} aria-label={t.publish} title={t.publishTitle} disabled={!entry}>
           <CloudUpload {...ICON} />
-          <span className="topbar-label">{t.settingsTitle}</span>
+          <span className="topbar-label wide-only">{t.publish}</span>
+          <span className="topbar-label narrow-only">{t.publishShort}</span>
           <span className={`status-dot ${published || done ? 'on' : ''}`} aria-label={published || done ? t.published : undefined} />
         </button>
       }
