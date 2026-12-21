@@ -18,6 +18,7 @@ import { messagesOf, useMessages } from '../i18n';
 import { soloNightMsg } from './SoloNight.i18n';
 import { median } from '../lib/stats';
 import { outputUnit } from '../lib/performance';
+import { RowButton } from './ui/RowButton';
 
 const unitOf = (b: SoloBoss) => outputUnit(b.pulls[0]?.player);
 
@@ -128,9 +129,11 @@ function SoloBossCard({ b, onSelectPull, open = false }: { b: SoloBoss; onSelect
           </thead>
           <tbody>
             {b.pulls.map((p) => (
-              <tr key={p.pull.id} className="clickable" onClick={() => onSelectPull(p.pull.id)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && onSelectPull(p.pull.id)}>
+              <tr key={p.pull.id} className="clickable" onClick={() => onSelectPull(p.pull.id)}>
                 <td>
-                  {p.pull.pullNumber} <span className={`small ${p.pull.success ? 'good' : 'muted'}`}>{p.pull.success ? t.kill : t.wipe}</span>
+                  <RowButton>
+                    {p.pull.pullNumber} <span className={`small ${p.pull.success ? 'good' : 'muted'}`}>{p.pull.success ? t.kill : t.wipe}</span>
+                  </RowButton>
                 </td>
                 <td className={`num ${p === b.best ? 'good' : ''}`}>{num(p.output)}</td>
                 <td className="num">{p.score != null ? <span className={`score-pill ${scoreTier(p.score)}`}>{p.score}</span> : <span className="muted">—</span>}</td>

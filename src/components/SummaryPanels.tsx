@@ -30,6 +30,7 @@ import { DeathSeverityCard } from './DeathSeverityCard';
 import { CollapseButton, CollapsiblePanel, useCollapsed } from './CollapsiblePanel';
 import { SortTh, useSort } from './ui/SortTh';
 import { metricSectionId, type PageSection } from '../lib/pageShare';
+import { Bar } from './ui/Bar';
 
 export function endClock(s: Summary): string {
   return s.pulls.length ? clockAt(s.endMs, s.pulls[0].tzOffsetHours) : '';
@@ -475,9 +476,7 @@ export function CausesTable({ s, spellIds }: { s: Summary; spellIds: Map<string,
               <SpellName spellId={spellIds.get(c.key)} name={c.name} />
             </td>
             <td>
-              <span className="inline-bar">
-                <span style={{ width: `${(c.triggers / max) * 100}%` }} />
-              </span>
+              <Bar value={c.triggers} max={max} tone="wipe" className="inline-bar" />
               <span className="num-inline">{c.triggers}</span>
             </td>
             <td className="num">{c.deaths}</td>

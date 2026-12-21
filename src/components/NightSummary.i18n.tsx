@@ -50,7 +50,7 @@ export const nightMsg = defineMessages(
       </>
     ),
     progress: 'Progresso por pull',
-    progressHint: 'Até onde cada pull chegou: as fases passadas e quanto da vida do boss da fase já foi (mais alto = mais perto do kill). Clique numa barra para abrir o pull.',
+    progressHint: 'Até onde cada pull chegou: as fases passadas e quanto da vida do boss da fase já foi (mais alto = mais perto do kill). A cor é a da fase em que acabou. Clique numa barra para abrir o pull.',
     causes: 'Causas dos wipes',
     timeline: 'Linha do tempo',
     villains: 'Vilões',
@@ -169,7 +169,7 @@ export const nightMsg = defineMessages(
       </>
     ),
     progress: 'Progress per pull',
-    progressHint: "How far each pull got: the phases cleared and how much of that phase's boss health was taken (higher = closer to the kill). Click a bar to open the pull.",
+    progressHint: "How far each pull got: the phases cleared and how much of that phase's boss health was taken (higher = closer to the kill). The color is the phase it ended in. Click a bar to open the pull.",
     causes: 'Wipe causes',
     timeline: 'Timeline',
     villains: 'Villains',

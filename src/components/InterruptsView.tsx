@@ -6,6 +6,7 @@ import { AssignmentsPanel } from './AssignmentsPanel';
 import { useMessages } from '../i18n';
 import { interruptsMsg } from './InterruptsView.i18n';
 import { Hint } from './ui/Hint';
+import { RowButton } from './ui/RowButton';
 
 /** Casts interrompíveis (cortados ao menos uma vez no log) e quem cortou / quem não. */
 export function InterruptsView({ pull, nightPulls, live = false }: { pull: Pull; nightPulls?: Pull[]; live?: boolean }) {
@@ -88,15 +89,18 @@ export function InterruptsView({ pull, nightPulls, live = false }: { pull: Pull;
 function KickerRow({ p, open, onToggle }: { p: PlayerStats; open: boolean; onToggle: () => void }) {
   const t = useMessages(interruptsMsg);
   const wasted = p.interruptAttempts - p.interrupts;
+  const name = <span style={{ color: classColor(p.class) }}>{shortName(p.name)}</span>;
+  // sem kick nenhum não há o que abrir: a linha não promete detalhe
+  const hasLog = p.interruptLog.length > 0;
   return (
     <>
-      <tr className="player-row" onClick={onToggle}>
-        <td style={{ color: classColor(p.class) }}>{shortName(p.name)}</td>
+      <tr className={hasLog ? 'player-row' : ''} onClick={hasLog ? onToggle : undefined}>
+        <td>{hasLog ? <RowButton expanded={open}>{name}</RowButton> : name}</td>
         <td className={`num ${p.interrupts === 0 ? 'bad' : ''}`}>{p.interrupts}</td>
         <td className="num">{p.interruptAttempts}</td>
         <td className="num muted">{wasted || ''}</td>
       </tr>
-      {open && p.interruptLog.length > 0 && (
+      {open && hasLog && (
         <tr className="player-detail">
           <td colSpan={4}>
             <ul className="plain small">

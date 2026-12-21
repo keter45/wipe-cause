@@ -25,6 +25,7 @@ import { replayMsg } from './ReplayView.i18n';
 import { deathReplayExtras, decodeReplay, playerReplay } from '../lib/replay';
 import type { Death } from '../types';
 import { Clamp } from './ui/Clamp';
+import { RefsGate } from './ui/RefsGate';
 import { hasBossRules } from '../lib/rulesGuide';
 import { FixList } from './perf/FixList';
 import type { PerfTab } from './perf/PerfTabs';
@@ -37,7 +38,9 @@ export function SoloPullView({ pull, nightPulls, onOpenPerf }: { pull: Pull; nig
   return (
     <ErrorBoundary label={messagesOf(soloPullMsg).errorScope} resetKey={`${pull.id}:${me.guid}`}>
       {/* a escolha da referência vale para os pulls do mesmo boss; trocou de boss, volta ao padrão */}
-      <SoloPull key={`${me.guid}:${pull.encounterId}:${pull.difficultyId}`} me={{ pull, player: me }} nightPulls={nightPulls} onOpenPerf={onOpenPerf} />
+      <RefsGate specs={[me.specId]}>
+        <SoloPull key={`${me.guid}:${pull.encounterId}:${pull.difficultyId}`} me={{ pull, player: me }} nightPulls={nightPulls} onOpenPerf={onOpenPerf} />
+      </RefsGate>
     </ErrorBoundary>
   );
 }

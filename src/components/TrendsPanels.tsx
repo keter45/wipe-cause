@@ -10,6 +10,7 @@ import { MetricPeople, MetricTools, MetricsPanel, type MetricEdit } from './Boss
 import { bossMetricsMsg } from './BossMetrics.i18n';
 import { scoreTier } from '../lib/score';
 import { phaseCountOf, pullProgress } from '../lib/phases';
+import { pullColor } from '../lib/pullColors';
 import { SpellName } from './SpellIcon';
 import { Markdown } from './AskView';
 import { spellIndex } from '../lib/spells';
@@ -81,7 +82,7 @@ export function TrendProgress({ tr: t }: { tr: Trends }) {
             <div key={n.id} className="night-col" title={m.nightTitle(n.label, s.pulls.length, s.kills ? 'kill' : m.best(label))}>
               <span className="night-col-value">{label}</span>
               <span className="night-col-track" aria-hidden>
-                <span className={s.kills ? 'kill' : ''} style={{ transform: `scaleY(${progress})` }} />
+                <span style={{ background: s.kills ? 'var(--kill)' : s.best ? pullColor(s.best.pull) : undefined, transform: `scaleY(${progress})` }} />
               </span>
               <strong>{n.label}</strong>
               <span className="muted small">{m.pulls(s.pulls.length)}</span>

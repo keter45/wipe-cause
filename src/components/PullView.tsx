@@ -6,6 +6,7 @@ import { PullMarks } from './PullMarks';
 import { useWclParses } from '../lib/useWclParses';
 import { BossName, Colored } from './Names';
 import { Popover } from './Popover';
+import { PullProgress } from './ui/PullProgress';
 import { useViewerPrefs } from '../lib/viewerPrefs';
 import type { Pull } from '../types';
 import { classColor, clockOf, mmss, pct, shortName } from '../lib/format';
@@ -308,9 +309,7 @@ function PullViewInner({ pull, wclCode, povs, nightPulls, onRulesChanged, live =
                 {big.label}
               </span>
               <b className="boss-main-pct tabular">{pct(big.hp)}</b>
-              <span className="boss-main-bar" aria-hidden>
-                <span style={{ width: `${Math.max(0, Math.min(100, big.hp ?? 0))}%` }} />
-              </span>
+              <PullProgress pull={pull} among={nightPulls} />
             </div>
           )}
           {small.length > 0 && (

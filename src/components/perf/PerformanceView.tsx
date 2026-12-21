@@ -4,6 +4,7 @@ import { mmss, num, shortName } from '../../lib/format';
 import { candidates, defaultReference, detectCooldowns, isHealer, outputPerSec, type Sample, outputUnit } from '../../lib/performance';
 import { ShareMenu } from '../share/ShareMenu';
 import { ErrorBoundary } from '../ErrorBoundary';
+import { RefsGate } from '../ui/RefsGate';
 import { specLabel } from '../../lib/specs';
 import { WclMenu, RefPicker, type RefOption } from './PerfHeader';
 import { WclTopsActions, WclTopsCta, perfLinks, useWclFight, useWclTops } from '../WclTops';
@@ -102,16 +103,18 @@ export function PerformanceView({
       )}
       {/* erro na comparação de um jogador não some com o seletor: dá para escolher outro */}
       <ErrorBoundary label={t.errorComparison(shortName(player.name))} resetKey={player.guid}>
-        <Comparison
-          key={`${player.guid}:${pull.encounterId}:${pull.difficultyId}`}
-          me={{ pull, player }}
-          nightPulls={nightPulls}
-          wclCode={wclCode}
-          tab={tab}
-          onTab={setTab}
-          mode={mode}
-          onMode={setMode}
-        />
+        <RefsGate specs={[player.specId]}>
+          <Comparison
+            key={`${player.guid}:${pull.encounterId}:${pull.difficultyId}`}
+            me={{ pull, player }}
+            nightPulls={nightPulls}
+            wclCode={wclCode}
+            tab={tab}
+            onTab={setTab}
+            mode={mode}
+            onMode={setMode}
+          />
+        </RefsGate>
       </ErrorBoundary>
     </div>
   );

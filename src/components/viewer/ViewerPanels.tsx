@@ -13,6 +13,7 @@ import { SpellName } from '../SpellIcon';
 import { useMessages } from '../../i18n';
 import { viewerHomeMsg } from './ViewerHome.i18n';
 import { bossMetricsMsg } from '../BossMetrics.i18n';
+import { Bar } from '../ui/Bar';
 
 /** ▶ que leva o replay do card de baixo até o momento. */
 export function PlayAt({ onPlay, stop = false }: { onPlay: () => void; stop?: boolean }) {
@@ -100,9 +101,7 @@ export function TryMetrics({ pulls, pull }: { pulls: Pull[]; pull: Pull }) {
                   <ShieldOff size={20} strokeWidth={1.5} aria-hidden /> {m.name}
                 </span>
               )}
-              <span className={`vh-row-bar ${m.dmg ? 'ok' : ''}`} aria-hidden>
-                <span style={{ width: `${((m.count ?? 0) / m.worst) * 100}%` }} />
-              </span>
+              <Bar value={m.count ?? 0} max={m.worst} tone={m.dmg ? 'good' : 'major'} />
               <span className={`tabular vh-row-n ${m.count || m.dmg ? '' : 'ok-text'}`}>{m.count == null ? '—' : fmt(m, m.count)}</span>
             </div>
             {m.people.length > 0 && (
