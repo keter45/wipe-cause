@@ -363,6 +363,39 @@ function withPlayed(out: MetricNight): MetricNight {
   return { ...out, players: out.players.map(played), helpers: out.helpers.map(played) };
 }
 
+/** Acertos seguidos até isto (ms) são o mesmo erro (INCIDENT_GAP_MS do núcleo). */
+const INCIDENT_GAP_MS = 2_000;
+
+/**
+ * Quando a métrica aconteceu com a pessoa neste pull (ms do pull), em ordem: cada erro, cada morte sem
+ * defensivo, ou o começo da janela de dano. Vazio quando o log não guarda o momento.
+ */
+export function metricMoments(pull: Pull, key: string, who: { guid: string; name: string }): number[] {
+  if (key === NO_DEFENSIVE) {
+    const mass = massDeathKeys(pull.deaths);
+    return pull.deaths.filter((d) => d.guid === who.guid && !d.ignored && !mass.has(deathKey(d)) && unusedAtDeath(d).length > 0).map((d) => d.t).sort((a, b) => a - b);
+  }
+  const window = parseDamageWindow(key);
+  if (window) {
+    const start = windowStart(pull, window);
+    return start == null ? [] : [start * 1000];
+  }
+  const m = pull.mechanics.find((x) => x.key === (key.endsWith(YARDS) ? key.slice(0, -YARDS.length) : key));
+  if (!m) return [];
+  // coletivas: a hora de cada interrupt e de cada dispel fica na lista própria
+  const helped = [
+    ...(m.casts ?? []).filter((c) => c.interruptedByGuid === who.guid).map((c) => c.t),
+    ...(m.dispels ?? []).filter((d) => d.dispelledByGuid === who.guid).map((d) => d.t + (d.delayMs ?? 0)),
+  ];
+  if (helped.length) return helped.sort((a, b) => a - b);
+  const raw = (m.events ?? []).filter((e) => e.player === who.name || e.player === who.guid).map((e) => e.t).sort((a, b) => a - b);
+  // ticks do mesmo erro viram um momento só: o primeiro
+  const times = raw.filter((x, i) => i === 0 || x - raw[i - 1] > (DAMAGE_KINDS.has(m.kind) ? INCIDENT_GAP_MS : 0));
+  if (times.length) return times;
+  const first = m.players.find((p) => p.guid === who.guid)?.firstT;
+  return first != null ? [first] : [];
+}
+
 /** Uma mecânica do boss na noite (o caso comum). */
 function mechanicNight(pulls: Pull[], key: string): MetricNight | null {
   let out: MetricNight | null = null;

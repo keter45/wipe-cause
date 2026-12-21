@@ -2,10 +2,10 @@
 // barra · número): as métricas do grupo que quem compartilha escolheu e os CDs da note de cura (quem
 // não usou ou usou fora de hora).
 
-import { useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { CheckCircle2, Play, ShieldOff, Skull, Swords } from 'lucide-react';
 import type { Pull } from '../../types';
-import { metricNight, savedBossMetrics } from '../../lib/bossMetrics';
+import { metricMoments, metricNight, savedBossMetrics } from '../../lib/bossMetrics';
 import { classColor, mmss, num, shortName } from '../../lib/format';
 import { lateDeath, myDeaths, myMechanicFailures } from '../../lib/solo';
 import { PlayerName } from '../Names';
@@ -14,6 +14,7 @@ import { useMessages } from '../../i18n';
 import { viewerHomeMsg } from './ViewerHome.i18n';
 import { bossMetricsMsg } from '../BossMetrics.i18n';
 import { Bar } from '../ui/Bar';
+import { Popover } from '../Popover';
 
 /** ▶ que leva o replay do card de baixo até o momento. */
 export function PlayAt({ onPlay, stop = false }: { onPlay: () => void; stop?: boolean }) {
@@ -47,14 +48,58 @@ interface TryMetric {
   count: number | null;
   /** o pior try da noite, para a barra dizer se este foi bom ou ruim */
   worst: number;
-  people: { guid: string; name: string; class: string | null; count: number }[];
+  people: { guid: string; name: string; class: string | null; count: number; times: number[]; /** o log guardou menos horas que vezes */ partial: boolean }[];
+}
+
+/**
+ * Quem errou, com quantas vezes. Clicar leva o replay ao momento, já com a pessoa selecionada; com mais
+ * de um, abre a lista das horas. Sem o momento no log (ou sem o replay na tela), o chip só informa.
+ */
+function PersonChip({ person: p, metric, amount, onPlay }: { person: TryMetric['people'][number]; metric: string; amount: string; onPlay?: (t: number, guid?: string) => void }) {
+  const t = useMessages(viewerHomeMsg);
+  const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
+  const body = (
+    <>
+      <span style={{ color: classColor(p.class) }}>{shortName(p.name)}</span> <span className="muted">{amount}</span>
+    </>
+  );
+  if (!onPlay || !p.times.length) return <span className="who-chip">{body}</span>;
+  const many = p.times.length > 1;
+  const label = t.whenOf(shortName(p.name), metric);
+  const chip = (
+    <button className="who-chip go" title={p.partial && !many ? t.playFirst : t.playHere} aria-label={`${label} (${amount})`} {...(many && { 'aria-haspopup': 'dialog' as const, 'aria-expanded': open })} onClick={() => (many ? setOpen((o) => !o) : onPlay(p.times[0], p.guid))}>
+      {body}
+      <Play size={11} strokeWidth={2.25} className="who-chip-play" aria-hidden />
+    </button>
+  );
+  if (!many) return chip;
+  return (
+    <Popover open={open} onClose={close} label={label} trigger={chip}>
+      <div className="vh-when">
+        {p.times.map((ms) => (
+          <button
+            key={ms}
+            className="btn sm ghost tabular"
+            onClick={() => {
+              close();
+              onPlay(ms, p.guid);
+            }}
+          >
+            <Play size={11} strokeWidth={2.25} aria-hidden /> {mmss(ms)}
+          </button>
+        ))}
+      </div>
+      {p.partial && <p className="muted small vh-when-note">{t.someTimes(p.times.length, p.count)}</p>}
+    </Popover>
+  );
 }
 
 /**
  * As métricas escolhidas no resumo do boss, só do try visto: quantas vezes neste try (barra na
  * escala do pior try da noite) e quem errou nele.
  */
-export function TryMetrics({ pulls, pull }: { pulls: Pull[]; pull: Pull }) {
+export function TryMetrics({ pulls, pull, onPlay }: { pulls: Pull[]; pull: Pull; onPlay?: (t: number, guid?: string) => void }) {
   const t = useMessages(viewerHomeMsg);
   const bm = useMessages(bossMetricsMsg);
   const encounterId = pull.encounterId;
@@ -74,7 +119,10 @@ export function TryMetrics({ pulls, pull }: { pulls: Pull[]; pull: Pull }) {
           dmg: night.unit === 'dmg',
           count: here ? here.total : null,
           worst: Math.max(1, ...night.perPull.map((x) => x.failures)),
-          people: who.slice(0, 4).map((p) => ({ guid: p.guid, name: p.name, class: p.class, count: p.count })),
+          people: who.slice(0, 4).map((p) => {
+            const times = metricMoments(pull, key, p);
+            return { guid: p.guid, name: p.name, class: p.class, count: p.count, times, partial: !night.unit && times.length < p.count };
+          }),
         },
       ];
     });
@@ -107,9 +155,7 @@ export function TryMetrics({ pulls, pull }: { pulls: Pull[]; pull: Pull }) {
             {m.people.length > 0 && (
               <div className="vh-metric-people">
                 {m.people.map((p) => (
-                  <span key={p.guid} className="who-chip" style={{ color: classColor(p.class) }}>
-                    {shortName(p.name)} <span className="muted">{fmt(m, p.count)}</span>
-                  </span>
+                  <PersonChip key={p.guid} person={p} metric={m.name} amount={fmt(m, p.count)} onPlay={onPlay} />
                 ))}
               </div>
             )}

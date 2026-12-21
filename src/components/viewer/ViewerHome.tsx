@@ -31,6 +31,7 @@ import { canLoadFull } from '../../lib/fullReplay';
 import { useMessages } from '../../i18n';
 import { viewerHomeMsg } from './ViewerHome.i18n';
 import { MyTryCard, PlayAt, TryMetrics } from './ViewerPanels';
+import { DeathStory } from './DeathStory';
 import { REPLAY_LEAD_MS } from '../../lib/replay';
 import {
   resetViewerPrefs,
@@ -332,9 +333,6 @@ function ReplayCard({ pull, seek, cardRef }: { pull: Pull; seek: ReplaySeek | nu
   );
 }
 
-/** Altura (em %) de cada faixa da linha do tempo das mortes. */
-const LANE_TOP = [50, 22, 78];
-
 type StripFilter = 'all' | 'best' | 'kills';
 
 /** Uma barra por try do boss: altura = quanto avançou na luta. Clicar abre o try. */
@@ -472,21 +470,6 @@ function TryReport({
       ? { spellId: mechanicSpellId(pull, pull.trigger.key), name: pull.trigger.name, t: pull.trigger.t }
       : null;
   const first = verdict.decisiveDeaths[0] ?? null;
-  const deaths = pull.deaths.filter((d) => !d.ignored);
-  const decisive = new Set(verdict.decisiveDeaths.map((d) => `${d.guid}:${d.t}`));
-  const span = Math.max(1, pull.durationMs);
-  // mortes coladas no tempo não se cobrem: cada uma vai para a primeira faixa livre (até 3)
-  const lanes = useMemo(() => {
-    const lastAt = [-Infinity, -Infinity, -Infinity];
-    return deaths.map((d) => {
-      const x = (d.t / span) * 100;
-      let lane = lastAt.findIndex((l) => x - l >= 2.2);
-      if (lane < 0) lane = lastAt.indexOf(Math.min(...lastAt));
-      lastAt[lane] = x;
-      return lane;
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pull]);
 
   // erros que pesaram, um por habilidade: quantos jogadores e quantas vezes
   const mistakes = useMemo(() => pullMistakes(pull, verdict).map((m) => ({ ...m, at: findingMoment(m.finding, pull, verdict.decisiveDeaths) })), [pull, verdict]);
@@ -536,49 +519,7 @@ function TryReport({
         </div>
       )}
 
-      {sections.deaths && deaths.length > 0 && (
-        <div className="vh-deaths">
-          <div className="vh-section-head">
-            <span className="muted small">{t.deaths(deaths.length)}</span>
-            <button className="vh-link small" onClick={() => onOpen('deaths')}>
-              {t.seeDeaths} →
-            </button>
-          </div>
-          <div className="vh-timeline" role="list" aria-label={t.deathsAria}>
-            {pull.cutoffT != null && <span className="vh-cut" style={{ left: `${(pull.cutoffT / span) * 100}%` }} title={pull.wipeCall ? t.legendCall : t.legendCut} />}
-            {deaths.map((d, i) => {
-              const big = decisive.has(`${d.guid}:${d.t}`);
-              const lane = lanes[i];
-              const label = `${shortName(d.name)} · ${d.killingBlow?.spellName ?? ''} · ${mmss(d.t)}`;
-              return (
-                <span key={`${d.guid}:${d.t}`} role="listitem" className="vh-death-slot" style={{ left: `${(d.t / span) * 100}%`, top: `${LANE_TOP[lane]}%` }}>
-                  {/* clicar na morte leva o replay de baixo até ela, com o player selecionado */}
-                  <button className={`vh-death ${big ? 'big' : ''}`} style={{ background: classColor(d.class) }} title={label} aria-label={label} disabled={!onPlay} onClick={() => onPlay?.(d.t, d.guid)} />
-                </span>
-              );
-            })}
-          </div>
-          <div className="vh-axis muted small tabular" aria-hidden>
-            <span>0:00</span>
-            <span className="vh-legend">
-              <span className="vh-legend-item">
-                <span className="vh-legend-dot big" /> {t.legendDecisive}
-              </span>
-              {deaths.length > verdict.decisiveDeaths.length && (
-                <span className="vh-legend-item">
-                  <span className="vh-legend-dot" /> {t.legendOther}
-                </span>
-              )}
-              {pull.cutoffT != null && (
-                <span className="vh-legend-item">
-                  <span className="vh-legend-cut" /> {pull.wipeCall ? t.legendCall : t.legendCut}
-                </span>
-              )}
-            </span>
-            <span>{mmss(pull.durationMs)}</span>
-          </div>
-        </div>
-      )}
+      {sections.deaths && <DeathStory key={pull.id} pull={pull} decisive={verdict.decisiveDeaths} onOpen={() => onOpen('deaths')} onPlay={onPlay} />}
 
       {sections.mistakes && !pull.success && (
         <div className="vh-mistakes">
@@ -610,7 +551,7 @@ function TryReport({
         </div>
       )}
 
-      {sections.metrics && <TryMetrics pulls={bossPulls} pull={pull} />}
+      {sections.metrics && <TryMetrics pulls={bossPulls} pull={pull} onPlay={onPlay} />}
 
       <div className="vh-actions">
         <button className="btn sm" onClick={() => onOpen()}>
