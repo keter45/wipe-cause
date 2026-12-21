@@ -2,7 +2,9 @@
 //! settings.json na pasta de configuração do app.
 
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use crate::store::{self, Loaded};
 use tauri::{AppHandle, Manager};
 
 #[derive(Serialize, Deserialize)]
@@ -81,22 +83,66 @@ fn path(app: &AppHandle) -> Result<PathBuf, String> {
 }
 
 pub fn load(app: &AppHandle) -> Settings {
-    path(app)
-        .ok()
-        .and_then(|p| std::fs::read_to_string(p).ok())
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default()
+    path(app).and_then(|p| read(&p)).unwrap_or_default()
+}
+
+/// `Err` = o arquivo existe e não deu para ler agora (não é o mesmo que "sem configuração").
+fn read(path: &Path) -> Result<Settings, String> {
+    Ok(match store::read_json(path).map_err(|e| e.to_string())? {
+        Loaded::Good(s) | Loaded::Restored(s) => s,
+        Loaded::Missing | Loaded::Lost => Settings::default(),
+    })
 }
 
 /// Lê, altera e grava de volta.
 pub fn update(app: &AppHandle, change: impl FnOnce(&mut Settings)) -> Result<(), String> {
-    let mut s = load(app);
+    update_at(&path(app)?, change)
+}
+
+fn update_at(path: &Path, change: impl FnOnce(&mut Settings)) -> Result<(), String> {
+    // um por vez do ler ao gravar: duas mudanças juntas (idioma e link, ao abrir) perdiam uma
+    static ONE: Mutex<()> = Mutex::new(());
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut s = read(path)?;
     change(&mut s);
     let json = serde_json::to_string_pretty(&s).map_err(|e| e.to_string())?;
-    std::fs::write(path(app)?, json).map_err(|e| e.to_string())
+    store::write_json(path, &json).map_err(|e| e.to_string())
 }
 
 /// Caminho digitado/escolhido: sem espaços nas pontas; vazio = sem cadastro.
 pub fn clean_dir(dir: Option<String>) -> Option<String> {
     dir.map(|d| d.trim().to_string()).filter(|d| !d.is_empty())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_cut_file_does_not_reset_the_settings() {
+        let dir = store::test_dir("settings");
+        let p = dir.join("settings.json");
+        update_at(&p, |s| s.logs_dir = Some("D:/Logs".into())).unwrap();
+        update_at(&p, |s| s.discord_on_kill = false).unwrap();
+        std::fs::write(&p, "{\"logs_dir\": \"D:/L").unwrap();
+        // a próxima mudança parte da cópia anterior, não do padrão
+        update_at(&p, |s| s.locale = Some("en".into())).unwrap();
+        let s = read(&p).unwrap();
+        assert_eq!((s.logs_dir.as_deref(), s.locale.as_deref()), (Some("D:/Logs"), Some("en")));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn changes_made_together_are_all_kept() {
+        let dir = store::test_dir("settings-race");
+        let p = dir.join("settings.json");
+        std::thread::scope(|s| {
+            s.spawn(|| update_at(&p, |s| s.logs_dir = Some("a".into())).unwrap());
+            s.spawn(|| update_at(&p, |s| s.wcr_dir = Some("b".into())).unwrap());
+            s.spawn(|| update_at(&p, |s| s.share_key = Some("c".into())).unwrap());
+        });
+        let s = read(&p).unwrap();
+        assert!(s.logs_dir.is_some() && s.wcr_dir.is_some() && s.share_key.is_some());
+        std::fs::remove_dir_all(&dir).ok();
+    }
 }

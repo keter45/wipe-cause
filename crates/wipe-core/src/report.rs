@@ -24,6 +24,9 @@ pub struct LogReport {
     /// Análise do Warcraft Logs: pulls que vieram de lá (os outros saíram do log do PC)
     #[serde(skip_serializing_if = "is_zero")]
     pub wcl_pulls: u32,
+    /// a análise não entrou no histórico: o motivo (preenchido por quem salva; o arquivo salvo não tem)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub save_error: Option<String>,
 }
 
 fn is_zero(n: &u32) -> bool {

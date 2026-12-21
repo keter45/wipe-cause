@@ -28,12 +28,20 @@ export interface NightRow {
   published_at: number;
 }
 
+/** Quem pode gravar por cima da noite de outra pessoa, e até quando (ms). */
+export interface Replacing {
+  u: number;
+  until: number;
+}
+
 export interface Db {
   guild(id: number): Promise<GuildRow | null>;
   putGuild(row: GuildRow): Promise<void>;
   /** noites da guilda, a raid mais recente primeiro */
   nights(guild: number): Promise<NightRow[]>;
   putNight(row: NightRow): Promise<void>;
+  /** anota em `entry.replacing` quem escolheu substituir a noite (sem mexer no resto da linha) */
+  allowReplace(guild: number, night: string, who: Replacing): Promise<void>;
   deleteNight(guild: number, night: string): Promise<void>;
 }
 
@@ -94,6 +102,9 @@ export function d1(db: D1Database): Db {
         .bind(n.guild_id, n.night_id, n.entry, n.pulls, n.size, n.publisher_id, n.publisher_name, n.published_at)
         .run();
     },
+    allowReplace: async (guild, night, who) => {
+      await db.prepare("UPDATE nights SET entry = json_set(entry, '$.replacing', json(?)) WHERE guild_id = ? AND night_id = ?").bind(JSON.stringify(who), guild, night).run();
+    },
     deleteNight: async (guild, night) => {
       await db.prepare('DELETE FROM nights WHERE guild_id = ? AND night_id = ?').bind(guild, night).run();
     },
@@ -141,6 +152,10 @@ export function memoryDb(): Db & { guilds: Map<number, GuildRow>; rows: NightRow
       const i = rows.findIndex((r) => r.guild_id === n.guild_id && r.night_id === n.night_id);
       if (i >= 0) rows[i] = n;
       else rows.push(n);
+    },
+    allowReplace: async (guild, night, who) => {
+      const i = rows.findIndex((r) => r.guild_id === guild && r.night_id === night);
+      if (i >= 0) rows[i] = { ...rows[i], entry: JSON.stringify({ ...JSON.parse(rows[i].entry), replacing: who }) };
     },
     deleteNight: async (guild, night) => {
       const i = rows.findIndex((r) => r.guild_id === guild && r.night_id === night);

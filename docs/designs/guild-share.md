@@ -225,7 +225,7 @@ entradas: a lista mostra as duas, com quem publicou. Juntar as duas fica para de
 | :--- | :--- | :--- |
 | `POST /api/session` | quem tem o token do WCL | Chama `currentUser { id name guilds { id name server currentUserRank } }` no WCL com o token (o `currentUserRank` é pedido novo; hoje o app e o site pedem só `id name guilds`), devolve uma sessão assinada (HMAC, 24 h) com o id do usuário, as guildas e o rank. O token do WCL não fica guardado. |
 | `POST /api/invoke` | chave da guilda (`x-wipe-guild-key`) ou sessão de membro | O mesmo contrato do link de visualização, para os comandos de leitura: `history_list`, `history_load`, `fight_replay`, `share_prefs_get` |
-| `PUT /api/g/<guild>/n/<night>/...` | sessão de membro da guilda | Grava um arquivo da noite; `POST .../commit` grava a linha no D1 por último, para uma noite pela metade nunca aparecer |
+| `PUT /api/g/<guild>/n/<night>/...` | sessão de membro da guilda | Grava um arquivo da noite (na noite de outra pessoa, só depois de um `begin` com `replace`; acima do limite da guilda, recusa); `POST .../commit` soma o tamanho dos arquivos que chegaram e grava a linha no D1 por último, para uma noite pela metade nunca aparecer |
 | `DELETE /api/g/<guild>/n/<night>` | quem publicou ou administrador | Apaga a noite |
 | `POST /api/g/<guild>/key` | administrador | Gera a chave nova e devolve o link |
 

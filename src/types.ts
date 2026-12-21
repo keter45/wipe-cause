@@ -18,6 +18,8 @@ export interface LogReport {
   localLogs?: string[];
   /** análise do Warcraft Logs: pulls que vieram de lá (os outros saíram do log do PC) */
   wclPulls?: number;
+  /** a análise não entrou no histórico: o motivo (só na resposta da análise, nunca no arquivo salvo) */
+  saveError?: string;
 }
 
 export interface Pull {

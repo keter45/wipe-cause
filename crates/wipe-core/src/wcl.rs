@@ -414,6 +414,7 @@ impl WclAnalyzer {
             rule_errors: self.book.errors.iter().chain(&crate::rotation::RotationBook::embedded().errors).cloned().collect(),
             local_logs: Vec::new(),
             wcl_pulls: 0,
+            save_error: None,
         }
     }
 }

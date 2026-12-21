@@ -96,8 +96,11 @@ async function analyzeLog(path: string, deathCutoff: number, tzHours: number): P
     const text = await call<string>('analyzeFile', [await fileOrReopen(path), deathCutoff, await tunings()], progress);
     out = { ...(JSON.parse(text) as { report: LogReport; summary: Summary }), size: text.length };
   }
-  // se o histórico falhar (navegador sem espaço), a análise continua valendo
-  await saveAnalysis(out.report, out.summary, path, out.size).catch((e) => console.warn('history', e));
+  // se o histórico falhar (navegador sem espaço), a análise continua valendo e a tela avisa
+  await saveAnalysis(out.report, out.summary, path, out.size).catch((e) => {
+    console.warn('history', e);
+    out.report.saveError = String(e);
+  });
   return out.report;
 }
 

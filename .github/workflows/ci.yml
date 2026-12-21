@@ -1,21 +1,26 @@
 name: CI
 
+# Todo PR, e a `main` antes de publicar o site: o pages.yml chama este workflow e só publica se ele
+# passar. As actions vão pelo commit (a tag ao lado): uma tag pode ser trocada por outra pessoa.
+
 on:
-  push:
-    branches: [main]
   pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
 
 jobs:
   core:
     name: wipe-core (testes)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           components: clippy
           targets: wasm32-unknown-unknown
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - run: cargo test -p wipe-core
       - run: cargo clippy -p wipe-core --all-targets -- -D warnings
       # o núcleo também precisa compilar para o navegador (versão web)
@@ -25,11 +30,47 @@ jobs:
     name: UI (typecheck + build)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - run: npm test
       - run: npm run build
+
+  app:
+    name: App do Windows (clippy + testes)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      # o Tauri embute a interface ao compilar; para conferir o Rust basta a pasta existir
+      - run: New-Item -ItemType Directory -Force dist | Out-Null; Set-Content dist/index.html ''
+      - run: cargo clippy -p wipe-cause-app --all-targets -- -D warnings
+      - run: cargo test -p wipe-cause-app
+
+  web:
+    name: Site (WASM + build)
+    # na `main`, o pages.yml faz este mesmo build ao publicar
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      # a mesma versão do crate wasm-bindgen (crates/wipe-wasm/Cargo.toml)
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2
+        with:
+          tool: wasm-bindgen@0.2.129
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:web
