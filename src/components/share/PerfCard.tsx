@@ -1,6 +1,6 @@
 import { mmss, num } from '../../lib/format';
 import { burstWindows, detectCooldowns, isHealer, outputPerSec, perfInsights, totalCpm, type Sample } from '../../lib/performance';
-import { BossName, PlayerName } from '../Names';
+import { BossName, Colored, PlayerName } from '../Names';
 import { specLabel } from '../../lib/specs';
 import { SpellIcon, SpellName } from '../SpellIcon';
 import type { PerfLink } from '../WclTops';
@@ -81,7 +81,7 @@ export function PerfShareCard({
             {insights.map((i, k) => (
               <li key={k} className={`tone-${i.tone}`}>
                 {i.spellId != null && <SpellIcon spellId={i.spellId} size={16} />}
-                {i.text}
+                <Colored text={i.text} plainStart={i.spellId != null} />
               </li>
             ))}
             {!full && allInsights.length > insights.length && <li className="share-more">{t.moreInFull(allInsights.length - insights.length)}</li>}

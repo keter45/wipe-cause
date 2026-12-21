@@ -17,7 +17,8 @@ import type { PageSection } from '../lib/pageShare';
 import { BOSS_METRICS_EVENT } from '../lib/bossMetrics';
 import { BossMechanics } from './BossMechanics';
 import { readOnly } from '../lib/api';
-import { SlidersHorizontal } from 'lucide-react';
+import { SlidersHorizontal, Swords } from 'lucide-react';
+import { EmptyState } from './ui/EmptyState';
 
 interface Props {
   pulls: Pull[];
@@ -47,7 +48,7 @@ function NightOverviewInner({ pulls: allPulls, onSelectPull, onSelectBoss }: Pro
   const pick = usePagePick('night', sections);
   const t = useMessages(nightMsg);
 
-  if (!pulls.length) return <p className="muted pad">{dungeonBosses ? t.onlyDungeons(dungeonBosses) : t.noPulls}</p>;
+  if (!pulls.length) return <EmptyState icon={Swords}>{dungeonBosses ? t.onlyDungeons(dungeonBosses) : t.noPulls}</EmptyState>;
   const slot = slotOf(sections);
 
   return (
@@ -90,7 +91,7 @@ function BossSummaryInner({ title, pulls, onSelectPull, live, onRulesChanged }: 
   const pick = usePagePick('boss', sections);
   const t = useMessages(nightMsg);
 
-  if (!pulls.length) return <p className="muted pad">{t.noBossPulls(title)}</p>;
+  if (!pulls.length) return <EmptyState icon={Swords}>{t.noBossPulls(title)}</EmptyState>;
   const slot = slotOf(sections);
   if (mechanics) return <BossMechanics pulls={pulls} onReanalyze={onRulesChanged} onClose={() => setMechanics(false)} />;
 

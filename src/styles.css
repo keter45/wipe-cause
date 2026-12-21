@@ -1523,6 +1523,19 @@ ul.plain {
   height: 36px;
 }
 
+/* aba ou lista sem nada para mostrar (ui/EmptyState) */
+.empty-state {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 32px 16px;
+  text-align: center;
+}
+.empty-state p {
+  max-width: 56ch;
+  margin: 0;
+}
+
 /* vídeo (Warcraft Recorder) */
 .video-panel {
   background: #000;
@@ -3932,18 +3945,6 @@ td.warn {
 .score-pill.bad {
   background: color-mix(in srgb, var(--wipe) 22%, transparent);
   color: var(--wipe);
-}
-/* notas nas cores dos parses do Warcraft Logs */
-.score-pill.q-gray { --q: #9d9d9d; }
-.score-pill.q-green { --q: #1eff00; }
-.score-pill.q-blue { --q: #0070ff; }
-.score-pill.q-purple { --q: #a335ee; }
-.score-pill.q-orange { --q: #ff8000; }
-.score-pill.q-pink { --q: #e268a8; }
-.score-pill.q-gold { --q: #e5cc80; }
-.score-pill[class*='q-'] {
-  background: color-mix(in srgb, var(--q) 20%, transparent);
-  color: color-mix(in srgb, var(--q) 80%, white);
 }
 /* Evolução: os bosses numa linha por dificuldade, na ordem da raide */
 .trends-bosses {

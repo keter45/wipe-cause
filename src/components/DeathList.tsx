@@ -1,8 +1,9 @@
 import { useState, useMemo } from 'react';
-import { Check, ChevronRight, ExternalLink, Minus, Skull, X } from 'lucide-react';
+import { Check, ChevronRight, ExternalLink, Minus, Skull, X, HeartPulse } from 'lucide-react';
 import type { Death, DeathAura, RecapEntry, WipeCall } from '../types';
 import { classColor, mmss, num, relSeconds, shortName, damageSource } from '../lib/format';
 import { useSpellDescription, useTooltip, wowheadUrl } from '../lib/wowhead';
+import { Colored, type SpellRef } from './Names';
 import { SpellIcon, SpellName } from './SpellIcon';
 import { openExternal } from '../lib/api';
 import { useSeek } from '../lib/wcr';
@@ -15,6 +16,7 @@ import { messagesOf, tr, useMessages } from '../i18n';
 import { deathMsg } from './DeathList.i18n';
 import { HEALTH_POTION_SPELL_ID, HEALTHSTONE_SPELL_ID } from '../lib/deathSeverity';
 import { Hint } from './ui/Hint';
+import { EmptyState } from './ui/EmptyState';
 
 interface Props {
   deaths: Death[];
@@ -42,7 +44,7 @@ export function DeathList({ deaths, decisive, cutoffT, wipeCall, classes, mechan
   const [open, setOpen] = useState<string | null>(null);
   const seek = useSeek();
   const mass = massDeathKeys(deaths);
-  if (deaths.length === 0) return <p className="muted pad">{t.nobodyDied}</p>;
+  if (deaths.length === 0) return <EmptyState icon={HeartPulse} good>{t.nobodyDied}</EmptyState>;
 
   return (
     <div className="deaths">
@@ -371,12 +373,11 @@ function DeathFlow({ death }: { death: Death }) {
 /** Na hora: a mecânica que pesou e o que tinha na mão (defensivo, healthstone, poção), com ✓/✗ e texto. */
 function DeathCheck({ death, mechanicSpells }: { death: Death; mechanicSpells: Map<string, number> }) {
   const t = useMessages(deathMsg);
-  const def = death.defensivesRecent[0] ?? death.defensivesAvailable[0];
-  const items: { state: 'ok' | 'bad' | 'na'; spellId?: number; text: string }[] = [
+  const items: { state: 'ok' | 'bad' | 'na'; spellId?: number; text: string; spells?: SpellRef[] }[] = [
     death.defensivesRecent.length
-      ? { state: 'ok', spellId: def?.spellId, text: t.defUsedShort(death.defensivesRecent.map((x) => x.name).join(', ')) }
+      ? { state: 'ok', spells: death.defensivesRecent, text: t.defUsedShort(death.defensivesRecent.map((x) => x.name).join(', ')) }
       : death.defensivesAvailable.length
-        ? { state: 'bad', spellId: def?.spellId, text: t.defReady(death.defensivesAvailable.map((x) => x.name).join(', ')) }
+        ? { state: 'bad', spells: death.defensivesAvailable, text: t.defReady(death.defensivesAvailable.map((x) => x.name).join(', ')) }
         : { state: 'na', text: t.defNoneShort },
     { state: death.usedHealthstone ? 'ok' : death.healthstoneKnown ? 'bad' : 'na', spellId: HEALTHSTONE_SPELL_ID, text: death.usedHealthstone ? t.stoneUsed : death.healthstoneKnown ? t.stoneUnused : t.stoneNone },
     { state: death.usedHealthPotion ? 'ok' : 'bad', spellId: HEALTH_POTION_SPELL_ID, text: death.usedHealthPotion ? t.potUsed : t.potUnused },
@@ -400,7 +401,7 @@ function DeathCheck({ death, mechanicSpells }: { death: Death; mechanicSpells: M
           <li key={i} className={it.state}>
             {it.state === 'ok' ? <Check size={14} strokeWidth={2.25} aria-hidden /> : it.state === 'bad' ? <X size={14} strokeWidth={2.25} aria-hidden /> : <Minus size={14} strokeWidth={2.25} aria-hidden />}
             {it.spellId != null && <SpellIcon spellId={it.spellId} size={16} />}
-            <span>{it.text}</span>
+            <span>{it.spells ? <Colored text={it.text} spells={it.spells} /> : it.text}</span>
           </li>
         ))}
       </ul>

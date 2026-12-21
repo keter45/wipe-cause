@@ -15,7 +15,7 @@ import { ClipButton, ClipPullContext } from './ClipButton';
 import { clipSpan } from '../lib/clipSpan';
 import { blastPhase, groundContours } from '../lib/replayHazards';
 import { countdown, NEXT_ADD_MS, NEXT_CONE_MS, nextCast, orbClearCountdown, type Countdown } from '../lib/replayTimers';
-import { CcLayer, Gateways, ImpactRing, Pickups, Pools, sector, TimerArc, TimerTag, UnitStatus, Waves, type CcView, type GatewayView } from './replayLayers';
+import { CcLayer, Gateways, IconTag, ImpactRing, Pickups, Pools, sector, TimerArc, TimerTag, UnitStatus, Waves, type CcView, type GatewayView } from './replayLayers';
 import { clusterPoints, overlaps, placeLabels, spreadMarkers, textWidth, type LabelBox, type LabelReq, type MarkerReq } from '../lib/mapLabels';
 import { bossIconUrl } from './Names';
 
@@ -1617,9 +1617,9 @@ export function ReplayView({ data, replay: r, classes, moment, autoplay = true, 
                           <title>{label}</title>
                         </path>
                         {/* nome e segundos dentro do cone, perto da borda */}
-                        <text x={bx + Math.cos(dir) * nc.cone.range * scale * 0.62} y={by - Math.sin(dir) * nc.cone.range * scale * 0.62} textAnchor="middle" className="replay-timer-tag replay-cone-tag">
+                        <IconTag spellId={nc.spellId} x={bx + Math.cos(dir) * nc.cone.range * scale * 0.62} y={by - Math.sin(dir) * nc.cone.range * scale * 0.62} className="replay-cone-tag">
                           {label}
-                        </text>
+                        </IconTag>
                       </>
                     )}
                     {!nc.cone && (

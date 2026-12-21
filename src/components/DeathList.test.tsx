@@ -56,7 +56,8 @@ describe('morte: o essencial junto', () => {
     expect(html).toContain(t.kind.spike.label);
     expect(html).toContain(t.peak3s(80));
     expect(html).toContain(t.ofDamage(67));
-    expect(html).toContain(t.defReady('Astral Shift'));
+    // o nome ganha o ícone no meio da frase: confere o texto, sem as marcas
+    expect(html.replace(/<[^>]+>/g, '')).toContain(t.defReady('Astral Shift'));
     expect(html).toContain(t.stoneUsed);
     expect(html).toContain(t.potUnused);
     expect(html).toContain(t.lowHeal);

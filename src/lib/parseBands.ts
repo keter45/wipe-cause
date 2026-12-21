@@ -1,9 +1,8 @@
-// Faixas de parse do Warcraft Logs (sem dependências: score.ts e wclParses.ts usam).
+// Faixas de parse do Warcraft Logs (sem dependências; quem usa é wclParses.ts).
 
 /**
- * As faixas do Warcraft Logs, a mesma escala para a nota do app e para o parse: cinza < 25,
- * verde < 50, azul < 75, roxo < 95, laranja 95–98, rosa 99, dourado 100. As cores também estão em
- * `.score-pill.q-*` (styles.css), conferidas por teste.
+ * As faixas do Warcraft Logs, só para o parse: cinza < 25, verde < 50, azul < 75, roxo < 95, laranja
+ * 95–98, rosa 99, dourado 100. A nota do app tem as cores dela (`scoreTone`): aqui verde é um parse baixo.
  */
 export const PARSE_BANDS = [
   { min: 100, tier: 'gold', color: '#e5cc80' },
@@ -15,5 +14,5 @@ export const PARSE_BANDS = [
   { min: -Infinity, tier: 'gray', color: '#9d9d9d' },
 ] as const;
 
-/** A faixa de uma nota ou parse, pelo número mostrado (já arredondado). */
+/** A faixa de um parse, pelo número mostrado (já arredondado). */
 export const parseBand = (s: number) => PARSE_BANDS.find((b) => Math.round(s) >= b.min)!;

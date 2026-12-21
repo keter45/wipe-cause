@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Repeat, Skull } from 'lucide-react';
+import { Repeat, Skull, UserSearch } from 'lucide-react';
 import type { Pull } from '../types';
 import { mmss, num, shortName } from '../lib/format';
 import { soloBosses, soloEvolution, soloNight, type SoloBoss } from '../lib/solo';
@@ -8,9 +8,9 @@ import type { HistoryEntry } from '../lib/api';
 import { useViewedNights } from '../lib/mechanicView';
 import { scopeNights, tierLabel, useTier } from '../lib/tierScope';
 import { loadNights, nightsKey, useCached, useKept, useSticky } from '../lib/pageCache';
-import { scoreTier } from '../lib/score';
+import { scoreTone } from '../lib/score';
 import { specLabel } from '../lib/specs';
-import { BossName, PlayerName } from './Names';
+import { BossName, Colored, PlayerName } from './Names';
 import { SpellIcon } from './SpellIcon';
 import { Sparkline } from './SoloCharts';
 import { withErrorBoundary } from './ErrorBoundary';
@@ -19,6 +19,7 @@ import { soloNightMsg } from './SoloNight.i18n';
 import { median } from '../lib/stats';
 import { outputUnit } from '../lib/performance';
 import { RowButton } from './ui/RowButton';
+import { EmptyState } from './ui/EmptyState';
 
 const unitOf = (b: SoloBoss) => outputUnit(b.pulls[0]?.player);
 
@@ -60,7 +61,7 @@ export function SoloNightView({ pulls, onSelectPull }: { pulls: Pull[]; onSelect
         <CharacterSelect pulls={pulls} />
       </header>
       {bosses.length === 0 ? (
-        <p className="muted pad">{t.noneInNight}</p>
+        <EmptyState icon={UserSearch}>{t.noneInNight}</EmptyState>
       ) : (
         bosses.map((b) => <SoloBossCard key={b.key} b={b} onSelectPull={onSelectPull} />)
       )}
@@ -80,7 +81,7 @@ export function SoloBossView({ title, pulls, onSelectPull }: { title: string; pu
         <span className="topbar-spacer" />
         <CharacterSelect pulls={pulls} />
       </header>
-      {b ? <SoloBossCard b={b} onSelectPull={onSelectPull} open /> : <p className="muted pad">{t.notInBoss}</p>}
+      {b ? <SoloBossCard b={b} onSelectPull={onSelectPull} open /> : <EmptyState icon={UserSearch}>{t.notInBoss}</EmptyState>}
     </div>
   );
 }
@@ -108,7 +109,7 @@ function SoloBossCard({ b, onSelectPull, open = false }: { b: SoloBoss; onSelect
           {b.recurring.slice(0, 4).map((r) => (
             <span key={r.key} className="solo-rec" title={r.tip}>
               {r.spellId != null ? <SpellIcon spellId={r.spellId} size={14} /> : r.kind === 'death' && <Skull size={13} strokeWidth={1.5} aria-hidden />}
-              {r.title}{' '}
+              <Colored text={r.title} plainStart={r.spellId != null} />{' '}
               <span className="muted">{t.ofPulls(r.pulls, b.pulls.length)}</span>
             </span>
           ))}
@@ -136,10 +137,10 @@ function SoloBossCard({ b, onSelectPull, open = false }: { b: SoloBoss; onSelect
                   </RowButton>
                 </td>
                 <td className={`num ${p === b.best ? 'good' : ''}`}>{num(p.output)}</td>
-                <td className="num">{p.score != null ? <span className={`score-pill ${scoreTier(p.score)}`}>{p.score}</span> : <span className="muted">—</span>}</td>
+                <td className="num">{p.score != null ? <span className={`score-pill ${scoreTone(p.score)}`}>{p.score}</span> : <span className="muted">—</span>}</td>
                 <td className={p.died != null ? 'bad' : 'muted'}>{p.died != null ? mmss(p.died) : '—'}</td>
                 <td className={`num ${p.mechFails ? 'warn' : 'muted'}`}>{p.mechFails}</td>
-                <td className="small">{p.losses[0]?.title ?? <span className="muted">{t.nothingSerious}</span>}</td>
+                <td className="small">{p.losses[0] ? <Colored text={p.losses[0].title} /> : <span className="muted">{t.nothingSerious}</span>}</td>
               </tr>
             ))}
           </tbody>
@@ -179,7 +180,7 @@ function SoloTrendsInner({ history = [] }: { history?: HistoryEntry[] }) {
       </header>
       {error && <div className="error">{t.error(error)}</div>}
       {!nights && !error && <p className="muted">{t.readingHistory}</p>}
-      {nights && bosses.length === 0 && <p className="muted pad">{t.notInHistory}</p>}
+      {nights && bosses.length === 0 && <EmptyState icon={UserSearch}>{t.notInHistory}</EmptyState>}
       {bosses.length > 0 && (
         <div className="chips" role="radiogroup" aria-label={t.boss}>
           {bosses.map((b) => (
@@ -219,7 +220,7 @@ function SoloTrendsInner({ history = [] }: { history?: HistoryEntry[] }) {
                       <td className="num">
                         {num(p.bestOutput)} {prev && <span className={`small ${up >= 0 ? 'good' : 'bad'}`}>{up >= 0 ? '▲' : '▼'}</span>}
                       </td>
-                      <td className="num">{p.score != null ? <span className={`score-pill ${scoreTier(p.score)}`}>{p.score}</span> : <span className="muted">—</span>}</td>
+                      <td className="num">{p.score != null ? <span className={`score-pill ${scoreTone(p.score)}`}>{p.score}</span> : <span className="muted">—</span>}</td>
                       <td className={`num ${p.deathsPerPull > 0.5 ? 'bad' : ''}`}>{t.ofPullsPct(Math.round(p.deathsPerPull * 100))}</td>
                       <td className={`num ${p.mechPerPull >= 1 ? 'warn' : ''}`}>{p.mechPerPull.toFixed(1)}</td>
                     </tr>

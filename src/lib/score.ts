@@ -14,7 +14,6 @@ import { getMarks } from './marks';
 import { messagesOf } from '../i18n';
 import { scoreMsg } from './score.i18n';
 import { killParseOf } from './wclParses';
-import { parseBand } from './parseBands';
 
 /** Desconto por erro, pela gravidade da regra. */
 const PENALTY: Record<string, number> = { wipe: 25, major: 12, minor: 4, none: 0 };
@@ -115,10 +114,5 @@ export function scorePull(p: Pull, assignments: Assignments = assignmentsFor(p))
 /** Nota abaixo disto é "precisa de atenção" (cartões, tom das notas no app). */
 export const ATTENTION_SCORE = 80;
 
-/** Faixa da nota (cor): boa, média ou ruim. */
+/** Faixa da nota (cor, `.score-pill`): boa em verde, média em amarelo, ruim em vermelho. As cores do Warcraft Logs ficam só no parse. */
 export const scoreTone = (s: number) => (s >= ATTENTION_SCORE ? 'good' : s >= 50 ? 'mid' : 'bad');
-
-export { PARSE_BANDS, parseBand } from './parseBands';
-
-/** Classe da faixa da nota (`q-gold`...). */
-export const scoreTier = (s: number): string => `q-${parseBand(s).tier}`;

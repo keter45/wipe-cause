@@ -4,7 +4,7 @@ import {
   sourcesTotal,
   type StackOriginsNight,
 } from "../lib/stackOrigins";
-import { PlayerName } from "./Names";
+import { Colored, PlayerName } from "./Names";
 import { SpellIcon, SpellName } from "./SpellIcon";
 import { useMessages } from "../i18n";
 import { stackOriginsMsg } from "./StackOrigins.i18n";
@@ -40,7 +40,9 @@ function StackOriginsPanel({ n }: { n: StackOriginsNight }) {
           <SpellName spellId={n.spellId} name={n.name} size={20} />
         </strong>
         <span className="muted small">{t.head}</span>
-        <Hint>{t.legend(n.name)}</Hint>
+        <Hint>
+          <Colored text={t.legend(n.name)} spells={[n]} />
+        </Hint>
         <CollapseButton
           open={open}
           onToggle={toggle}

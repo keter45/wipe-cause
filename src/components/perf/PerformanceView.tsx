@@ -1,3 +1,4 @@
+import { ChartNoAxesColumn, RotateCw } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { Pull } from '../../types';
 import { mmss, num, shortName } from '../../lib/format';
@@ -27,6 +28,7 @@ import { useSeek } from '../../lib/wcr';
 import { PerfScore } from './PerfScore';
 import { FixList } from './FixList';
 import { PerfTabs, firstTab, type PerfTab } from './PerfTabs';
+import { EmptyState } from '../ui/EmptyState';
 
 const rememberedPlayer = () => ls.get(KEYS.perfPlayer);
 const rememberPlayer = (name: string) => ls.set(KEYS.perfPlayer, name);
@@ -81,8 +83,8 @@ export function PerformanceView({
   const player =
     players.find((p) => p.guid === guid) ?? players.find((p) => p.guid === defaultGuid) ?? players.find((p) => p.name === rememberedPlayer()) ?? players.find((p) => p.role === 'dps') ?? players[0];
 
-  if (!player) return <p className="muted pad">{t.noSpecs}</p>;
-  if (!player.casts) return <p className="muted pad">{t.oldAnalysis}</p>;
+  if (!player) return <EmptyState icon={ChartNoAxesColumn}>{t.noSpecs}</EmptyState>;
+  if (!player.casts) return <EmptyState icon={RotateCw}>{t.oldAnalysis}</EmptyState>;
 
   return (
     <div className="perf">

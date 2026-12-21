@@ -6,7 +6,7 @@ import { ANCHOR_WINDOW_MS } from '../lib/benchMetrics';
 import { mmss, uniqueSeconds, percentOf, shortSecs } from '../lib/format';
 import { openExternal } from '../lib/api';
 import { useSeek } from '../lib/wcr';
-import { scoreTier } from '../lib/score';
+import { scoreTone } from '../lib/score';
 import { SpellIcon, SpellName } from './SpellIcon';
 import { PlayAt } from './VideoPanel';
 import { DecisionList } from './DecisionList';
@@ -60,7 +60,7 @@ export function RotationPanel({
           </p>
         )}
       </div>
-      <span className={`score-pill big ${scoreTier(r.score)}`} title={t.scoreTitle}>
+      <span className={`score-pill big ${scoreTone(r.score)}`} title={t.scoreTitle}>
         {r.score}
       </span>
     </header>
@@ -129,7 +129,7 @@ export function RotationPanel({
                 : t.bossOpenerHint
               : bench.opener.missing.length === 0
                 ? t.bossOpenerOk
-                : t.bossOpenerMissing(bench.opener.missing.map((m) => m.name).join(', '))}
+                : <Colored text={t.bossOpenerMissing(bench.opener.missing.map((m) => m.name).join(', '))} spells={bench.opener.missing} />}
           </p>
           <div className="rot-seq">
             <span className="muted small">{t.topsHere}</span>
@@ -150,7 +150,7 @@ export function RotationPanel({
         <>
           <h4>{t.opener}</h4>
           <p className={`small ${r.opener.ok ? 'ok-text' : ''}`}>
-            {r.opener.ok ? t.openerOk : t.openerMissing(r.opener.missing.map((m) => m.name).join(', '))}
+            {r.opener.ok ? t.openerOk : <Colored text={t.openerMissing(r.opener.missing.map((m) => m.name).join(', '))} spells={r.opener.missing} />}
           </p>
           <div className="rot-seq">
             <span className="muted small">{t.expected}</span>
@@ -214,7 +214,9 @@ export function RotationPanel({
             {bench.windows.map((w) => (
               <li key={`${w.spellId}-${w.k}`}>
                 <span className="rot-time">
-                  <strong>{t.window(w.name, w.k)}</strong> {mmss(w.t)}
+                  <strong>
+                    <Colored text={t.window(w.name, w.k)} spells={[w]} />
+                  </strong> {mmss(w.t)}
                   <PlayAt t={w.t} seek={seek} />
                 </span>
                 <br />

@@ -1,3 +1,4 @@
+import { Zap } from 'lucide-react';
 import { useState } from 'react';
 import type { PlayerStats, Pull } from '../types';
 import { classColor, mmss, shortName } from '../lib/format';
@@ -7,6 +8,7 @@ import { useMessages } from '../i18n';
 import { interruptsMsg } from './InterruptsView.i18n';
 import { Hint } from './ui/Hint';
 import { RowButton } from './ui/RowButton';
+import { EmptyState } from './ui/EmptyState';
 
 /** Casts interrompíveis (cortados ao menos uma vez no log) e quem cortou / quem não. */
 export function InterruptsView({ pull, nightPulls, live = false }: { pull: Pull; nightPulls?: Pull[]; live?: boolean }) {
@@ -19,7 +21,7 @@ export function InterruptsView({ pull, nightPulls, live = false }: { pull: Pull;
   const idle = kickers.filter((p) => p.interrupts === 0);
 
   if (spells.length === 0 && kickers.every((p) => p.interruptAttempts === 0)) {
-    return <p className="muted pad">{t.none}</p>;
+    return <EmptyState icon={Zap}>{t.none}</EmptyState>;
   }
 
   return (

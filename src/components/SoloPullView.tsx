@@ -9,7 +9,8 @@ import { useSeek } from '../lib/wcr';
 import { specLabel } from '../lib/specs';
 import { scoreTone } from '../lib/score';
 import { PlayAt } from './VideoPanel';
-import { SpellIcon } from './SpellIcon';
+import { SpellIcon, SpellName } from './SpellIcon';
+import { mechanicSpellId } from '../lib/spells';
 import { Colored, PlayerName } from './Names';
 import { compareHealer } from '../lib/healer';
 import { compareWithTops, type BenchView } from '../lib/bench';
@@ -234,11 +235,17 @@ function Mechanics({ me, bench, seek }: { me: Sample; bench: BenchView | null; s
             <strong>{t.deathAt(mmss(d.t))}</strong>
             <span className="muted small">
               {' '}
-              {d.killingBlow ? `${d.killingBlow.spellName} (${d.killingBlow.source})` : t.unknownKillingBlow}
-              {d.causedBy ? t.after(d.causedBy.name) : ''}
+              {d.killingBlow ? (
+                <>
+                  <SpellName spellId={d.killingBlow.spellId} name={d.killingBlow.spellName} size={14} /> ({d.killingBlow.source})
+                </>
+              ) : (
+                t.unknownKillingBlow
+              )}
+              {d.causedBy && <Colored text={t.after(d.causedBy.name)} spells={[{ name: d.causedBy.name, spellId: mechanicSpellId(me.pull, d.causedBy.key) }]} />}
             </span>
             <p className="muted small">
-              {d.defensivesAvailable.length ? t.availableThen(d.defensivesAvailable.map((x) => x.name).join(', ')) : t.noDefensive}
+              {d.defensivesAvailable.length ? <Colored text={t.availableThen(d.defensivesAvailable.map((x) => x.name).join(', '))} spells={d.defensivesAvailable} /> : t.noDefensive}
               {!d.usedHealthPotion && t.noPotion}
               {d.healthstoneKnown && !d.usedHealthstone && t.noHealthstone}
             </p>
