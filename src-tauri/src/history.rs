@@ -6,9 +6,11 @@ use flate2::{read::GzDecoder, write::GzEncoder, Compression};
 use serde::{Deserialize, Serialize};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Manager};
-use wipe_core::summary::{best_hp, best_phase, has_raid, main_encounter, title_of};
+use crate::store::{self, Loaded};
+use wipe_core::summary::{best_hp, best_phase, has_raid, main_encounter, title_of, SavedReport};
 use wipe_core::LogReport;
 use wipe_core::i18n::pick;
 
@@ -56,16 +58,79 @@ fn index_path(dir: &Path) -> PathBuf {
     dir.join("index.json")
 }
 
-fn load_index(dir: &Path) -> Vec<HistoryEntry> {
-    std::fs::read_to_string(index_path(dir))
-        .ok()
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default()
+/// Um por vez do ler ao gravar o índice: o ao vivo salvando enquanto o usuário fixa ou apaga uma
+/// noite perdia uma das duas mudanças. Só as funções de fora (`save_in`, `list_in`...) pegam a trava.
+fn lock() -> MutexGuard<'static, ()> {
+    static INDEX: Mutex<()> = Mutex::new(());
+    INDEX.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// O índice salvo. Sumiu ou se estragou: volta da cópia anterior e das análises na pasta. Não deu
+/// para ler agora: `Err`, e quem chamou não grava nada por cima.
+fn load_index(dir: &Path) -> Result<Vec<HistoryEntry>, String> {
+    let known = match store::read_json::<Vec<HistoryEntry>>(&index_path(dir)).map_err(|e| e.to_string())? {
+        Loaded::Good(v) => return Ok(v),
+        Loaded::Restored(v) => v,
+        Loaded::Missing | Loaded::Lost => Vec::new(),
+    };
+    let index = rebuild(dir, known);
+    if !index.is_empty() {
+        save_index(dir, &index)?;
+    }
+    Ok(index)
+}
+
+/// As entradas conhecidas que ainda têm o arquivo da análise, mais uma refeita para cada análise
+/// sem entrada (sem o "fixada", que só existe no índice).
+fn rebuild(dir: &Path, mut index: Vec<HistoryEntry>) -> Vec<HistoryEntry> {
+    index.retain(|e| report_path(dir, &e.id).exists());
+    for f in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let name = f.file_name().to_string_lossy().into_owned();
+        let Some(id) = name.strip_suffix(".json.gz").filter(|id| valid_id(id)) else { continue };
+        if !index.iter().any(|e| e.id == id) {
+            index.extend(entry_from_file(&f.path(), id));
+        }
+    }
+    index
+}
+
+fn entry_from_file(path: &Path, id: &str) -> Option<HistoryEntry> {
+    let file = std::fs::File::open(path).ok()?;
+    let meta = file.metadata().ok()?;
+    let r: SavedReport = serde_json::from_reader(std::io::BufReader::new(GzDecoder::new(std::io::BufReader::new(file)))).ok()?;
+    let best = r.best_wipe();
+    Some(HistoryEntry {
+        id: id.to_string(),
+        saved_at: meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as i64),
+        title: r.title(),
+        encounter_id: r.main_encounter(),
+        raid_start_ms: r.pulls.first().map(|p| p.start_ms),
+        pulls: r.pulls.len(),
+        kills: r.pulls.iter().filter(|p| p.success).count(),
+        best_hp: best.as_ref().map(|b| b.0),
+        best_phase: best.and_then(|b| b.1),
+        death_cutoff: r.death_cutoff,
+        pinned: false,
+        size: meta.len(),
+        log_exists: false,
+        raid: Some(r.has_raid()).filter(|&raid| raid),
+        log_path: r.file,
+    })
+}
+
+fn report_path(dir: &Path, id: &str) -> PathBuf {
+    dir.join(format!("{id}.json.gz"))
+}
+
+/// Um id do histórico (`entry_id`)? Ele vira nome de arquivo, e o link de visualização recebe o id
+/// de quem está de fora.
+fn valid_id(id: &str) -> bool {
+    id.len() == 16 && id.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 fn save_index(dir: &Path, entries: &[HistoryEntry]) -> Result<(), String> {
     let json = serde_json::to_string_pretty(entries).map_err(|e| e.to_string())?;
-    std::fs::write(index_path(dir), json).map_err(|e| e.to_string())
+    store::write_json(&index_path(dir), &json).map_err(|e| e.to_string())
 }
 
 /// Id estável por arquivo de log (FNV-1a do caminho, sem diferenciar maiúsculas no Windows).
@@ -91,7 +156,8 @@ fn save_in(dir: &Path, report: &LogReport, log_path: &str) -> Result<(), String>
     let id = entry_id(log_path);
     if !has_raid(report) {
         // só masmorra: não salva, e tira uma análise antiga do mesmo log
-        let mut index = load_index(dir);
+        let _one = lock();
+        let mut index = load_index(dir)?;
         if index.iter().any(|e| e.id == id) {
             remove(dir, &mut index, &id);
             save_index(dir, &index)?;
@@ -102,9 +168,10 @@ fn save_in(dir: &Path, report: &LogReport, log_path: &str) -> Result<(), String>
     let mut gz = GzEncoder::new(Vec::new(), Compression::default());
     gz.write_all(&json).map_err(|e| e.to_string())?;
     let bytes = gz.finish().map_err(|e| e.to_string())?;
-    std::fs::write(dir.join(format!("{id}.json.gz")), &bytes).map_err(|e| e.to_string())?;
 
-    let mut index = load_index(dir);
+    let _one = lock();
+    let mut index = load_index(dir)?;
+    store::write_atomic(&report_path(dir, &id), &bytes).map_err(|e| e.to_string())?;
     let pinned = index.iter().find(|e| e.id == id).is_some_and(|e| e.pinned);
     index.retain(|e| e.id != id);
     index.push(HistoryEntry {
@@ -130,11 +197,12 @@ fn save_in(dir: &Path, report: &LogReport, log_path: &str) -> Result<(), String>
 /// Fixadas primeiro, depois as mais recentes pela data da raid.
 #[tauri::command]
 pub fn history_list(app: AppHandle) -> Result<Vec<HistoryEntry>, String> {
-    Ok(list_in(&history_dir(&app)?))
+    list_in(&history_dir(&app)?)
 }
 
-fn list_in(dir: &Path) -> Vec<HistoryEntry> {
-    let mut index = load_index(dir);
+fn list_in(dir: &Path) -> Result<Vec<HistoryEntry>, String> {
+    let _one = lock();
+    let mut index = load_index(dir)?;
     // entradas de antes da regra de raid: confere uma vez e tira as que são só de masmorra (M+)
     let unknown: Vec<String> = index.iter().filter(|e| e.raid.is_none()).map(|e| e.id.clone()).collect();
     if !unknown.is_empty() {
@@ -158,7 +226,7 @@ fn list_in(dir: &Path) -> Vec<HistoryEntry> {
             .cmp(&a.pinned)
             .then(b.raid_start_ms.unwrap_or(b.saved_at).cmp(&a.raid_start_ms.unwrap_or(a.saved_at)))
     });
-    index
+    Ok(index)
 }
 
 /// Relatório salvo, como JSON (o LogReport só é serializável).
@@ -168,8 +236,11 @@ pub fn history_load(app: AppHandle, id: String) -> Result<serde_json::Value, Str
 }
 
 fn load_in(dir: &Path, id: &str) -> Result<serde_json::Value, String> {
-    let path = dir.join(format!("{id}.json.gz"));
-    let file = std::fs::File::open(&path).map_err(|_| pick("Análise não encontrada no histórico.", "Analysis not found in the history."))?;
+    let missing = || pick("Análise não encontrada no histórico.", "Analysis not found in the history.");
+    if !valid_id(id) {
+        return Err(missing());
+    }
+    let file = std::fs::File::open(report_path(dir, id)).map_err(|_| missing())?;
     let mut json = String::new();
     GzDecoder::new(file).read_to_string(&mut json).map_err(|e| e.to_string())?;
     serde_json::from_str(&json).map_err(|e| e.to_string())
@@ -181,7 +252,8 @@ pub fn history_set_pinned(app: AppHandle, id: String, pinned: bool) -> Result<()
 }
 
 fn set_pinned_in(dir: &Path, id: &str, pinned: bool) -> Result<(), String> {
-    let mut index = load_index(dir);
+    let _one = lock();
+    let mut index = load_index(dir)?;
     if let Some(e) = index.iter_mut().find(|e| e.id == id) {
         e.pinned = pinned;
     }
@@ -189,7 +261,7 @@ fn set_pinned_in(dir: &Path, id: &str, pinned: bool) -> Result<(), String> {
 }
 
 fn remove(dir: &Path, index: &mut Vec<HistoryEntry>, id: &str) {
-    let _ = std::fs::remove_file(dir.join(format!("{id}.json.gz")));
+    let _ = std::fs::remove_file(report_path(dir, id));
     let _ = std::fs::remove_file(compact_path(dir, id));
     let _ = std::fs::remove_file(old_compact_path(dir, id));
     index.retain(|e| e.id != id);
@@ -201,7 +273,8 @@ pub fn history_delete(app: AppHandle, id: String) -> Result<(), String> {
 }
 
 fn delete_in(dir: &Path, id: &str) -> Result<(), String> {
-    let mut index = load_index(dir);
+    let _one = lock();
+    let mut index = load_index(dir)?;
     remove(dir, &mut index, id);
     save_index(dir, &index)
 }
@@ -213,7 +286,8 @@ pub fn history_delete_unpinned(app: AppHandle) -> Result<usize, String> {
 }
 
 fn delete_unpinned_in(dir: &Path) -> Result<usize, String> {
-    let mut index = load_index(dir);
+    let _one = lock();
+    let mut index = load_index(dir)?;
     let ids: Vec<String> = index.iter().filter(|e| !e.pinned).map(|e| e.id.clone()).collect();
     for id in &ids {
         remove(dir, &mut index, id);
@@ -288,18 +362,18 @@ fn modified(p: &Path) -> Option<SystemTime> {
 #[tauri::command]
 pub async fn history_trends(app: AppHandle) -> Result<Vec<TrendNight>, String> {
     let dir = history_dir(&app)?;
-    tauri::async_runtime::spawn_blocking(move || Ok(trends_in(&dir))).await.map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || trends_in(&dir)).await.map_err(|e| e.to_string())?
 }
 
 /// A Evolução para o link de visualização: o mesmo JSON do `history_trends`, montado direto dos
 /// arquivos compactos (sem ler e reescrever centenas de MB).
 pub fn trends_json(app: &AppHandle) -> Result<String, String> {
-    Ok(trends_json_in(&history_dir(app)?))
+    trends_json_in(&history_dir(app)?)
 }
 
-fn trends_json_in(dir: &Path) -> String {
+fn trends_json_in(dir: &Path) -> Result<String, String> {
     let mut out = String::from("[");
-    for e in sorted_index(dir) {
+    for e in sorted_index(dir)? {
         let Some(report) = compact_json(dir, &e.id) else { continue };
         if out.len() > 1 {
             out.push(',');
@@ -312,7 +386,7 @@ fn trends_json_in(dir: &Path) -> String {
         out.push('}');
     }
     out.push(']');
-    out
+    Ok(out)
 }
 
 /// Uma noite enxuta, em bytes de JSON (o app pede uma por vez: tudo junto passava do maior texto
@@ -325,15 +399,16 @@ pub async fn history_trends_night(app: AppHandle, id: String) -> Result<tauri::i
         .map_err(|e| e.to_string())?
 }
 
-fn sorted_index(dir: &Path) -> Vec<HistoryEntry> {
-    let mut index = load_index(dir);
+fn sorted_index(dir: &Path) -> Result<Vec<HistoryEntry>, String> {
+    let _one = lock();
+    let mut index = load_index(dir)?;
     index.sort_by_key(|e| e.raid_start_ms.unwrap_or(e.saved_at));
-    index
+    Ok(index)
 }
 
 /// Em dia com a análise completa (o .gz)?
 fn fresher_than_report(dir: &Path, path: &Path, id: &str) -> bool {
-    matches!((modified(path), modified(&dir.join(format!("{id}.json.gz")))), (Some(c), Some(g)) if c >= g)
+    matches!((modified(path), modified(&report_path(dir, id))), (Some(c), Some(g)) if c >= g)
 }
 
 /// A versão enxuta da noite, em JSON: lida do disco, ou refeita (do corte antigo, se em dia, senão
@@ -341,7 +416,8 @@ fn fresher_than_report(dir: &Path, path: &Path, id: &str) -> bool {
 fn compact_json(dir: &Path, id: &str) -> Option<String> {
     let cp = compact_path(dir, id);
     if fresher_than_report(dir, &cp, id) {
-        if let Ok(s) = std::fs::read_to_string(&cp) {
+        // cortado no meio (gravação de versões antigas): refaz, em vez de a noite sumir da Evolução
+        if let Some(s) = std::fs::read_to_string(&cp).ok().filter(|s| serde_json::from_str::<serde::de::IgnoredAny>(s).is_ok()) {
             return Some(s);
         }
     }
@@ -352,19 +428,19 @@ fn compact_json(dir: &Path, id: &str) -> Option<String> {
         None => load_in(dir, id).ok()?,
     };
     let s = serde_json::to_string(&compact(source)).ok()?;
-    let _ = std::fs::write(&cp, &s);
+    let _ = store::write_atomic(&cp, s.as_bytes());
     let _ = std::fs::remove_file(&old);
     Some(s)
 }
 
-fn trends_in(dir: &Path) -> Vec<TrendNight> {
-    sorted_index(dir)
+fn trends_in(dir: &Path) -> Result<Vec<TrendNight>, String> {
+    Ok(sorted_index(dir)?
         .into_iter()
         .filter_map(|e| {
             let report = serde_json::from_str(&compact_json(dir, &e.id)?).ok()?;
             Some(TrendNight { id: e.id, title: e.title, raid_start_ms: e.raid_start_ms, report })
         })
-        .collect()
+        .collect())
 }
 
 #[cfg(test)]
@@ -403,7 +479,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("wipe-history-cut-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         save_in(&dir, &fixture_report(), r"C:logsb.txt").unwrap();
-        let id = list_in(&dir)[0].id.clone();
+        let id = list_in(&dir).unwrap()[0].id.clone();
         // corte antigo com uma marca que a análise completa não tem: o novo sai dele, não do .gz
         std::thread::sleep(std::time::Duration::from_millis(20));
         std::fs::write(old_compact_path(&dir, &id), r#"{"pulls":[{"tracks":{},"mark":1}]}"#).unwrap();
@@ -421,7 +497,7 @@ mod tests {
 
         save_in(&dir, &report, r"C:logsa.txt").unwrap();
         save_in(&dir, &report, r"C:logs.txt").unwrap();
-        let list = list_in(&dir);
+        let list = list_in(&dir).unwrap();
         assert_eq!(list.len(), 2);
         let a = list.iter().find(|e| e.log_path.ends_with("a.txt")).unwrap();
         // dia/mês em português, mês/dia em inglês (o padrão do núcleo)
@@ -436,26 +512,26 @@ mod tests {
         // fixar sobrevive a reanalisar o mesmo log (sem duplicar)
         set_pinned_in(&dir, &a.id, true).unwrap();
         save_in(&dir, &report, r"c:LOGSA.txt").unwrap();
-        let list = list_in(&dir);
+        let list = list_in(&dir).unwrap();
         assert_eq!(list.len(), 2);
         assert!(list[0].pinned && list[0].id == a.id, "fixadas primeiro");
 
         // evolução: versão enxuta, sem recap, e em cache ao lado da completa
-        let trends = trends_in(&dir);
+        let trends = trends_in(&dir).unwrap();
         assert_eq!(trends.len(), 2);
         let pulls = trends[0].report["pulls"].as_array().unwrap();
         assert_eq!(pulls.len(), 3);
         assert!(pulls.iter().flat_map(|p| p["deaths"].as_array().unwrap()).all(|d| d.get("recap").is_none()));
         assert!(compact_path(&dir, &a.id).exists());
         // a do link de visualização, montada direto dos compactos, é o mesmo JSON
-        let raw: serde_json::Value = serde_json::from_str(&trends_json_in(&dir)).unwrap();
+        let raw: serde_json::Value = serde_json::from_str(&trends_json_in(&dir).unwrap()).unwrap();
         assert_eq!(raw, serde_json::to_value(&trends).unwrap());
 
         // apagar não fixadas deixa só a fixada
         assert_eq!(delete_unpinned_in(&dir).unwrap(), 1);
-        assert_eq!(list_in(&dir).len(), 1);
+        assert_eq!(list_in(&dir).unwrap().len(), 1);
         delete_in(&dir, &a.id).unwrap();
-        assert!(list_in(&dir).is_empty());
+        assert!(list_in(&dir).unwrap().is_empty());
         assert!(load_in(&dir, &a.id).is_err());
         std::fs::remove_dir_all(&dir).ok();
     }
@@ -469,26 +545,112 @@ mod tests {
         mplus.pulls.iter_mut().for_each(|p| p.dungeon = true);
 
         save_in(&dir, &mplus, "C:/logs/m.txt").unwrap();
-        assert!(list_in(&dir).is_empty(), "só masmorra não é salvo");
+        assert!(list_in(&dir).unwrap().is_empty(), "só masmorra não é salvo");
 
         // análise antiga (de antes da regra) só de masmorra: some na listagem, com o arquivo
         save_in(&dir, &raid, "C:/logs/old.txt").unwrap();
         let id = entry_id("C:/logs/old.txt");
-        let mut index = load_index(&dir);
+        let mut index = load_index(&dir).unwrap();
         index.iter_mut().for_each(|e| e.raid = None);
         save_index(&dir, &index).unwrap();
         let json = serde_json::to_vec(&mplus).unwrap();
         let mut gz = GzEncoder::new(Vec::new(), Compression::default());
         gz.write_all(&json).unwrap();
         std::fs::write(dir.join(format!("{id}.json.gz")), gz.finish().unwrap()).unwrap();
-        assert!(list_in(&dir).is_empty());
+        assert!(list_in(&dir).unwrap().is_empty());
         assert!(load_in(&dir, &id).is_err());
 
         // com raid, entra (e a antiga com raid fica marcada)
         save_in(&dir, &raid, "C:/logs/r.txt").unwrap();
-        let list = list_in(&dir);
+        let list = list_in(&dir).unwrap();
         assert_eq!(list.len(), 1);
         assert_eq!(list[0].raid, Some(true));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// O índice sem o que muda ao ser refeito (quando foi salvo, se o log existe).
+    fn facts(dir: &Path) -> Vec<serde_json::Value> {
+        let mut v: Vec<HistoryEntry> = list_in(dir).unwrap();
+        v.iter_mut().for_each(|e| e.saved_at = 0);
+        v.sort_by(|a, b| a.id.cmp(&b.id));
+        v.into_iter().map(|e| serde_json::to_value(e).unwrap()).collect()
+    }
+
+    #[test]
+    fn a_cut_index_never_wipes_the_history() {
+        let dir = store::test_dir("history-index");
+        let mut report = fixture_report();
+        for p in ["C:/logs/a.txt", "C:/logs/b.txt"] {
+            report.file = p.into();
+            save_in(&dir, &report, p).unwrap();
+        }
+        set_pinned_in(&dir, &entry_id("C:/logs/a.txt"), true).unwrap();
+        report.file = "C:/logs/c.txt".into();
+        save_in(&dir, &report, "C:/logs/c.txt").unwrap();
+        let before = facts(&dir);
+        assert_eq!(before.len(), 3);
+
+        // o PC desligou no meio da gravação: volta da cópia (com o "fixada"), e a noite que a cópia
+        // ainda não tinha volta do arquivo dela
+        let full = std::fs::read_to_string(index_path(&dir)).unwrap();
+        std::fs::write(index_path(&dir), &full[..full.len() / 2]).unwrap();
+        assert_eq!(facts(&dir), before);
+
+        // e salvar outra noite logo depois do corte não apaga as de antes
+        std::fs::write(index_path(&dir), "").unwrap();
+        report.file = "C:/logs/d.txt".into();
+        save_in(&dir, &report, "C:/logs/d.txt").unwrap();
+        assert_eq!(list_in(&dir).unwrap().len(), 4);
+
+        // sem o índice e sem a cópia: tudo volta dos arquivos, menos o "fixada"
+        store::remove_json(&index_path(&dir)).unwrap();
+        let rebuilt = list_in(&dir).unwrap();
+        assert_eq!(rebuilt.len(), 4);
+        assert!(rebuilt.iter().all(|e| !e.pinned && e.pulls == 3 && e.kills == 1 && e.log_path.starts_with("C:/logs/")));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn saving_and_pinning_at_the_same_time_keeps_both() {
+        let dir = store::test_dir("history-race");
+        let report = fixture_report();
+        save_in(&dir, &report, "C:/logs/0.txt").unwrap();
+        let pinned = entry_id("C:/logs/0.txt");
+        std::thread::scope(|s| {
+            for i in 1..=8 {
+                let (dir, report, pinned) = (&dir, &report, &pinned);
+                s.spawn(move || save_in(dir, report, &format!("C:/logs/{i}.txt")).unwrap());
+                s.spawn(move || set_pinned_in(dir, pinned, true).unwrap());
+            }
+        });
+        let list = list_in(&dir).unwrap();
+        assert_eq!(list.len(), 9);
+        assert!(list[0].pinned && list[0].id == pinned);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_cut_trends_copy_is_made_again() {
+        let dir = store::test_dir("history-trends-cut");
+        save_in(&dir, &fixture_report(), "C:/logs/a.txt").unwrap();
+        let id = entry_id("C:/logs/a.txt");
+        let good = compact_json(&dir, &id).unwrap();
+        std::fs::write(compact_path(&dir, &id), &good[..good.len() / 2]).unwrap();
+        assert_eq!(trends_in(&dir).unwrap().len(), 1);
+        assert_eq!(std::fs::read_to_string(compact_path(&dir, &id)).unwrap(), good);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn only_history_ids_open_a_file() {
+        let dir = store::test_dir("history-ids");
+        std::fs::create_dir_all(dir.join("in")).unwrap();
+        save_in(&dir, &fixture_report(), "C:/logs/a.txt").unwrap();
+        let id = entry_id("C:/logs/a.txt");
+        assert!(load_in(&dir, &id).is_ok());
+        for bad in [format!("../{id}"), format!("in/../../{id}"), String::new(), format!("{id}.json.gz")] {
+            assert!(load_in(&dir.join("in"), &bad).is_err(), "{bad}");
+        }
         std::fs::remove_dir_all(&dir).ok();
     }
 

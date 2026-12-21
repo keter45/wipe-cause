@@ -567,14 +567,65 @@ fn json<T: Serialize>(v: Result<T, String>) -> Result<Value, String> {
     v.and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
 }
 
-/// O replay relê o log: só combat logs (pelo nome do arquivo) ou reports do Warcraft Logs que já
-/// estão no histórico (o login do WCL é de quem compartilhou).
+/// O replay relê o log: só os combat logs das noites do histórico (ou das pastas deles) e os reports
+/// do Warcraft Logs que já estão lá (o login do WCL é de quem compartilhou).
 fn replay_allowed(app: &AppHandle, path: &str) -> bool {
     let codes = wcl_source::codes_of(path);
+    let known: Vec<String> = history::history_list(app.clone()).unwrap_or_default().into_iter().map(|e| e.log_path).collect();
     if codes.is_empty() {
-        let name = std::path::Path::new(path).file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
-        return name.starts_with("wowcombatlog") && name.ends_with(".txt");
+        return log_allowed(path, &known, crate::logs::current_dir(app).0.as_deref());
     }
-    let known: Vec<String> = history::history_list(app.clone()).unwrap_or_default().iter().flat_map(|e| wcl_source::codes_of(&e.log_path).into_iter().map(str::to_string).collect::<Vec<_>>()).collect();
-    codes.iter().all(|c| known.iter().any(|k| k == c))
+    codes.iter().all(|c| known.iter().any(|k| wcl_source::codes_of(k).contains(c)))
+}
+
+/// O caminho vem de quem abriu o link: não pode apontar para outra pasta do PC nem para outra máquina
+/// da rede (`\\\\servidor\\...`, que entregaria o login do Windows). Vale o log de uma noite do histórico,
+/// um combat log da mesma pasta (a noite juntou mais de um), ou da pasta de logs e subpastas diretas.
+fn log_allowed(path: &str, known: &[String], logs_dir: Option<&std::path::Path>) -> bool {
+    let norm = |p: &str| p.replace('/', "\\").to_lowercase();
+    let wanted = norm(path);
+    if known.iter().any(|k| norm(k) == wanted) {
+        return true;
+    }
+    let Some((dir, name)) = wanted.rsplit_once('\\') else { return false };
+    if !crate::logs::is_combat_log(name) || name.contains(':') || dir.split('\\').any(|c| c == "..") {
+        return false;
+    }
+    let logs = logs_dir.map(|d| norm(&d.to_string_lossy())).map(|d| d.trim_end_matches('\\').to_string()).filter(|d| !d.is_empty());
+    let in_logs = logs.is_some_and(|l| dir == l || dir.rsplit_once('\\').is_some_and(|(parent, _)| parent == l));
+    in_logs || known.iter().any(|k| norm(k).rsplit_once('\\').is_some_and(|(d, _)| d == dir))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_replay_only_opens_logs_of_the_history() {
+        let known = [String::from(r"D:\WoW\_retail_\Logs\WoWCombatLog-120726_200000.txt"), "wcl:abc".into(), r"E:\guilda\noite.txt".into()];
+        let logs = std::path::Path::new(r"D:\WoW\_retail_\Logs");
+        let ok = |p: &str| log_allowed(p, &known, Some(logs));
+        // a noite do histórico (com qualquer nome), outra da mesma pasta e as cópias numa subpasta
+        assert!(ok(r"d:\wow\_RETAIL_\Logs\WoWCombatLog-120726_200000.txt"));
+        assert!(ok(r"E:\guilda\noite.txt"));
+        assert!(ok("D:/WoW/_retail_/Logs/WoWCombatLog-120826_200000.txt"));
+        assert!(ok(r"D:\WoW\_retail_\Logs\warcraftlogsarchive\Archive-WoWCombatLog-1.txt"));
+        for bad in [
+            r"\\servidor\pasta\WoWCombatLog-1.txt",
+            r"C:\Users\x\WoWCombatLog-1.txt",
+            r"D:\WoW\_retail_\Logs\..\WoWCombatLog-1.txt",
+            r"D:\WoW\_retail_\Logs\..\WoWCombatLog-1.txt\..\WoWCombatLog-2.txt",
+            r"D:\WoW\_retail_\Logs\a\b\WoWCombatLog-1.txt",
+            r"D:\WoW\_retail_\Logs\Config.wtf",
+            r"D:\WoW\_retail_\Logs\segredo.txt:WoWCombatLog.txt",
+            r"E:\guilda\outra.txt",
+            "WoWCombatLog-1.txt",
+            "",
+        ] {
+            assert!(!ok(bad), "{bad}");
+        }
+        // sem pasta de logs, valem só as do histórico
+        assert!(log_allowed(r"D:\WoW\_retail_\Logs\WoWCombatLog-2.txt", &known, None));
+        assert!(!log_allowed(r"C:\WoWCombatLog-2.txt", &[], None));
+    }
 }

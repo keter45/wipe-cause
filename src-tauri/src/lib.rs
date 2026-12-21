@@ -11,6 +11,7 @@ mod share;
 mod share_gist;
 mod simc;
 pub mod startup;
+mod store;
 mod talents;
 mod tray;
 mod wcl;
@@ -58,14 +59,13 @@ pub(crate) fn analyze_and_save(app: &AppHandle, path: &str, death_cutoff: u32, t
     let rules_dir = user_rules_dir(app);
     let codes = wcl_source::codes_of(path);
     let opts = wipe_core::AnalyzeOptions { rules_dir, tuning_dir: tuning_dir(app), death_cutoff };
-    let report = if !codes.is_empty() {
+    let mut report = if !codes.is_empty() {
         wcl_source::analyze(app, &codes, wcl_book(&opts), &opts, tz_hours, progress)?
     } else {
         wipe_core::analyze_file(&PathBuf::from(path), &opts, progress).map_err(|e| pick(format!("não foi possível ler {path}: {e}"), format!("could not read {path}: {e}")))?
     };
-    if let Err(e) = history::save(app, &report, path) {
-        eprintln!("could not save to history: {e}");
-    }
+    // não salvou (disco cheio, arquivo preso): a tela avisa e não apaga as análises que esta substitui
+    report.save_error = history::save(app, &report, path).err();
     Ok(report)
 }
 

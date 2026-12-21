@@ -9,6 +9,8 @@ export const appMsg = defineMessages(
     analyzing: (name: string, pct: number) => `Analisando ${name}… ${pct}%`,
     analyzingBatch: (i: number, n: number, name: string, pct: number) => `Analisando ${i} de ${n}: ${name}… ${pct}%`,
     batchFailed: (list: string) => `Não deu para analisar: ${list}`,
+    batchNotSaved: (list: string) => `Analisados, mas não salvos no histórico: ${list}. Confira o espaço livre e analise de novo.`,
+    notSaved: (why: string) => `Esta análise não foi salva no histórico e some quando você fechar o Wipe Cause. Confira o espaço livre e analise de novo. (${why})`,
     title: 'Por que deu wipe?',
     intro: () => (
       <>
@@ -44,6 +46,8 @@ export const appMsg = defineMessages(
     analyzing: (name: string, pct: number) => `Analyzing ${name}… ${pct}%`,
     analyzingBatch: (i: number, n: number, name: string, pct: number) => `Analyzing ${i} of ${n}: ${name}… ${pct}%`,
     batchFailed: (list: string) => `Couldn't analyze: ${list}`,
+    batchNotSaved: (list: string) => `Analyzed, but not saved to the history: ${list}. Check the free space and analyze again.`,
+    notSaved: (why: string) => `This analysis was not saved to the history and will be gone when you close Wipe Cause. Check the free space and analyze again. (${why})`,
     title: 'Why did we wipe?',
     intro: () => (
       <>
