@@ -8,6 +8,8 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Radio, SlidersHorizontal, Star, User, Users } from 'lucide-react';
+import { pullColor } from '../../lib/pullColors';
+import { PullProgress } from '../ui/PullProgress';
 import type { Pull } from '../../types';
 import type { PullTab } from '../PullView';
 import type { LiveStatus } from '../../lib/api';
@@ -40,6 +42,7 @@ import {
   type ViewerPreset,
   type ViewerSection,
 } from '../../lib/viewerPrefs';
+import { Bar } from '../ui/Bar';
 
 const PRESET_ORDER: readonly ViewerPreset[] = ['essential', 'healer', 'staff'];
 
@@ -411,7 +414,7 @@ function TryStrip({ pulls, viewedId, onView }: { pulls: Pull[]; viewedId: number
               onClick={() => onView(p.id)}
             >
               {isBest && <Star size={10} strokeWidth={2} className="vh-best-star" aria-hidden />}
-              <span className="vh-bar-fill" style={{ height: `${progress * 100}%` }} />
+              <span className="vh-bar-fill" style={{ height: `${progress * 100}%`, background: pullColor(p) }} />
               <span className="vh-bar-n tabular">{p.pullNumber}</span>
             </button>
           );
@@ -501,10 +504,7 @@ function TryReport({
         )}
         {pull.cutoffT != null && !pull.success && <span className="vh-meta-pill small muted tabular">{t.cutoffNote(mmss(pull.cutoffT))}</span>}
       </div>
-      <div className="vh-progress" aria-hidden>
-        <span className={`vh-progress-fill ${pull.success ? 'kill' : ''}`} style={{ width: `${pullProgress(pull, phases) * 100}%` }} />
-        {phases > 1 && Array.from({ length: phases - 1 }, (_, i) => <span key={i} className="vh-progress-tick" style={{ left: `${((i + 1) / phases) * 100}%` }} />)}
-      </div>
+      <PullProgress pull={pull} among={bossPulls} large />
 
       {sections.me && meName && (
         <MyTryCard pull={pull} meName={meName} onPick={onPickMe} onClear={onClearMe} onOpenSolo={onOpenSolo} onPlay={onPlay} />
@@ -598,9 +598,7 @@ function TryReport({
                 // a linha inteira leva ao replay (o ▶ no fim fica para o teclado)
                 <li key={m.spellId} className={`vh-row with-play ${onPlay && m.at != null ? 'clickable' : ''}`} onClick={onPlay && m.at != null ? () => onPlay(m.at!) : undefined}>
                   <SpellName spellId={m.spellId} name={m.name} size={22} />
-                  <span className="vh-row-bar" aria-hidden>
-                    <span style={{ width: `${(m.times / maxTimes) * 100}%` }} />
-                  </span>
+                  <Bar value={m.times} max={maxTimes} tone="major" />
                   <span className="tabular vh-row-n" title={t.people(m.people)}>
                     {m.times}× <span className="muted small vh-people">· {t.people(m.people)}</span>
                   </span>
@@ -663,9 +661,7 @@ function BossNight({ pulls, onView }: { pulls: Pull[]; onView: (id: number) => v
             {causes.map((c) => (
               <li key={c.key} className="vh-row">
                 <SpellName spellId={mechanicSpellId(pulls, c.key)} name={c.name} size={22} />
-                <span className="vh-row-bar wipe" aria-hidden>
-                  <span style={{ width: `${(c.triggers / maxCause) * 100}%` }} />
-                </span>
+                <Bar value={c.triggers} max={maxCause} tone="wipe" />
                 <span className="tabular vh-row-n">{t.causeCount(c.triggers)}</span>
               </li>
             ))}
@@ -680,9 +676,7 @@ function BossNight({ pulls, onView }: { pulls: Pull[]; onView: (id: number) => v
             {firsts.map((p) => (
               <li key={p.guid} className="vh-row">
                 <PlayerName name={p.name} guid={p.guid} cls={p.class} />
-                <span className="vh-row-bar" aria-hidden>
-                  <span style={{ width: `${(p.decisiveDeaths / maxFirst) * 100}%`, background: classColor(p.class) }} />
-                </span>
+                <Bar value={p.decisiveDeaths} max={maxFirst} color={classColor(p.class)} />
                 <span className="tabular vh-row-n">{p.decisiveDeaths}</span>
               </li>
             ))}

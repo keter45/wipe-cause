@@ -10,6 +10,7 @@ import { mmss, num, uniqueSeconds, percentOf, shortSecs } from '../../lib/format
 import { useSeek } from '../../lib/wcr';
 import { messagesOf, useMessages } from '../../i18n';
 import { botMsg } from './bot.i18n';
+import { Colored } from '../Names';
 import { SpellIcon } from '../SpellIcon';
 import { PlayAt } from '../VideoPanel';
 import { Hint } from '../ui/Hint';
@@ -249,19 +250,26 @@ function DecisionCard({ d, note, cost }: { d: DecisionFinding | BotChoice; note?
   return (
     <li className="bot-card">
       <div className="bot-card-head">
-        <SpellIcon spellId={c.spellId} size={16} /> <span>{c.head}</span>
+        <SpellIcon spellId={c.spellId} size={16} />{' '}
+        <span>
+          <Colored text={c.head} plainStart />
+        </span>
       </div>
       {cost && <span className="bot-card-cost small">{cost}</span>}
       <div className="bot-card-vs small">
         <span className="bad">
-          {t.you}: {c.you}
+          {t.you}: <Colored text={c.you} />
         </span>
         <span className="good">
-          {t.bot}: {c.bot}
+          {t.bot}: <Colored text={c.bot} />
         </span>
       </div>
       <Times times={c.times} />
-      {note && <p className="decision-note small">{note}</p>}
+      {note && (
+        <p className="decision-note small">
+          <Colored text={note} />
+        </p>
+      )}
     </li>
   );
 }

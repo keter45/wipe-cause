@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
-import { Check, Plus } from 'lucide-react';
+import { Check, Plus, Swords } from 'lucide-react';
 import type { MechanicSeverity, Pull } from '../types';
 import { num, damageSource } from '../lib/format';
 import { rulesGet, type BossRules, type RuleMechanic } from '../lib/rules';
@@ -16,6 +16,7 @@ import { suggestedSpells } from '../lib/rulesGuide';
 import { rulesGuideMsg } from './RulesGuide.i18n';
 import { GuideSteps, SuggestionReason } from './RulesGuide';
 import { defaultLevel, LevelsMenu, type LevelMenuItem } from './MechanicLevel';
+import { EmptyState } from './ui/EmptyState';
 
 /** Spell que representa a regra (o ícone), quando ela não apareceu no pull. */
 function ruleSpell(m: RuleMechanic): number | null {
@@ -106,7 +107,7 @@ export function EnemySpellsTable({
     setMechanicView(pull.encounterId, key, level == null ? { severity: undefined, hidden: undefined } : levelPatch(level), pull.encounterName).catch((e) => reportError(e));
   };
 
-  if (spells.length === 0) return <p className="muted pad">{t.none}</p>;
+  if (spells.length === 0) return <EmptyState icon={Swords}>{t.none}</EmptyState>;
   return (
     <>
       {guide ? (

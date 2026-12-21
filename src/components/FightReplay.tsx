@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleUserRound, Flag, Flame, Skull, TriangleAlert, X, ZoomOut } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleUserRound, Flag, Flame, Skull, TriangleAlert, X, ZoomOut, FileQuestion } from 'lucide-react';
 import type { Pull, ReplayRef } from '../types';
 import { classColor, mmss, num, shortName } from '../lib/format';
 import { decodeReplay } from '../lib/replay';
@@ -16,7 +16,9 @@ import * as prefs from '../lib/replayPrefs';
 import { fightMsg } from './FightReplay.i18n';
 import { ReplayView, usePlayback } from './ReplayView';
 import { ClipPullContext } from './ClipButton';
+import { Colored } from './Names';
 import { SpellIcon, SpellName } from './SpellIcon';
+import { EmptyState } from './ui/EmptyState';
 
 /** Janela do painel do player focado: o que aconteceu com ele até o instante (ms). */
 const FEED_WINDOW_MS = 15_000;
@@ -65,7 +67,7 @@ export function FightReplay({ pull, startAt = 0, seekTo }: { pull: Pull; startAt
     };
   }, [pull, tries]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!canLoad) return <p className="muted pad">{t.noLog}</p>;
+  if (!canLoad) return <EmptyState icon={FileQuestion}>{t.noLog}</EmptyState>;
   if (error)
     return (
       <p className="pad">
@@ -985,7 +987,11 @@ function FocusPanel({
               <li key={`${a.spellId}-${a.from}`} className={a.mechanic ? 'crucial' : a.debuff ? '' : 'buff'}>
                 <SpellName spellId={a.spellId} name={a.name} size={16} />
                 {a.stacks > 1 && <span className="chip">{t.stacks(a.stacks)}</span>}
-                {a.mechanic && <span className="chip bad">{a.mechanic.name}</span>}
+                {a.mechanic && (
+                  <span className="chip bad with-icon">
+                    <SpellName spellId={a.spellId} name={a.mechanic.name} size={14} />
+                  </span>
+                )}
                 <span className="muted num">{t.remaining(a.to - now)}</span>
               </li>
             ))}
@@ -1041,12 +1047,16 @@ function EventRow({ e, now, defensive }: { e: FightEventView; now: number; defen
       <SpellName spellId={e.spellId} name={e.name} size={16} />
       {e.kind === EV.damage && <span className="num bad">-{num(e.amount)}</span>}
       {e.kind === EV.heal && <span className="num good">+{num(e.amount)}</span>}
-      {e.kind === EV.interrupt && e.extra && <span>{t.interrupted(e.extra.name)}</span>}
-      {e.kind === EV.dispel && e.extra && <span>{t.dispelled(e.extra.name, e.other)}</span>}
+      {e.kind === EV.interrupt && e.extra && <span><Colored text={t.interrupted(e.extra.name)} spells={[e.extra]} /></span>}
+      {e.kind === EV.dispel && e.extra && <span><Colored text={t.dispelled(e.extra.name, e.other)} spells={[e.extra]} /></span>}
       {e.kind === EV.resurrect && <span>{t.resurrected(e.other)}</span>}
       {(e.kind === EV.damage || e.kind === EV.heal) && e.other && <span className="muted">{t.from(e.other)}</span>}
       {e.kind === EV.cast && e.other && <span className="muted">{t.on(e.other)}</span>}
-      {e.mechanic && <span className="chip bad">{e.mechanic.name}</span>}
+      {e.mechanic && (
+        <span className="chip bad with-icon">
+          <SpellName spellId={e.spellId} name={e.mechanic.name} size={14} />
+        </span>
+      )}
       {defensive && <span className="chip">{t.defensive}</span>}
     </li>
   );

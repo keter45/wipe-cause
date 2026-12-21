@@ -10,6 +10,7 @@ import type { PlayerStats, Pull } from '../types';
 import { SPEC_NAMES } from './specs';
 import { anchorTimes } from './benchMetrics';
 import { anchoredMoments, type AnchoredMoment, type Anchors } from './cdAnchors';
+import { specHealRefs } from './refs';
 import { quantile } from './stats';
 
 export interface HealRefEntry {
@@ -58,13 +59,6 @@ export interface SpecRefs {
   bosses: Record<string, HealRefEntry[]>;
 }
 
-const files = import.meta.glob<SpecRefs>('../data/heal-refs/*.json', {
-  eager: true,
-  import: 'default',
-});
-const bySpec = new Map(Object.values(files).map((b) => [b.spec, b]));
-export const allHealRefs = () => [...bySpec.values()];
-
 const LEECH = 143924;
 /** Menos que isso de logs de referência: só os números, sem dica. */
 export const MIN_REFS = 3;
@@ -92,8 +86,6 @@ export function healerSpecName(specId: number | null | undefined): string | null
   const s = specId != null ? SPEC_NAMES[specId] : undefined;
   return s ? `${s.spec} ${s.class}` : null;
 }
-
-export const hasHealRefs = (specId: number | null | undefined) => specId != null && bySpec.has(specId);
 
 /** Specs dos healers do pull (o player incluído), em ordem. */
 export function pullHealers(pull: Pull): string[] {
@@ -161,7 +153,7 @@ export interface HealRefSelection {
 export function selectHealRefs(pull: Pull, me: PlayerStats): HealRefSelection | null {
   if (me.role !== 'healer') return null;
   const ourHealers = pullHealers(pull);
-  const refs = me.specId != null ? bySpec.get(me.specId) : undefined;
+  const refs = specHealRefs(me.specId);
   const names = refs?.names ?? {};
   if (!refs) return null;
   const all = refs.bosses[pull.encounterName] ?? [];

@@ -4,6 +4,7 @@ import type { UpdateState } from '../lib/updater';
 import { useLocale, useMessages } from '../i18n';
 import { notesIn } from '../lib/releaseNotes';
 import { updateMsg } from './misc.i18n';
+import { Bar } from './ui/Bar';
 
 interface Props {
   state: UpdateState;
@@ -33,9 +34,7 @@ export function UpdateBanner({ state, onInstall, onDismiss }: Props) {
     return (
       <div className="update-banner" role="status">
         <span>{t.downloading(state.version, state.fraction != null ? ` — ${Math.round(state.fraction * 100)}%` : '')}</span>
-        <span className="update-meter" aria-hidden>
-          <span style={{ transform: `scaleX(${state.fraction ?? 0.1})` }} />
-        </span>
+        <Bar value={state.fraction ?? 0.1} />
       </div>
     );
   }

@@ -6,9 +6,9 @@
   --text: #f2ecf0;
   --muted: #a297a5;
   --accent: #ffb13b;
-  --wipe: #f34455;
+  --wipe: #f64757;
   --kill: #4cc38a;
-  --info: #8170ff;
+  --info: #8475fe;
   --phase-3: #b519ef;
   --radius-sm: 6px;
   --radius: 10px;
@@ -16,7 +16,7 @@
   --radius-pill: 999px;
   --font-display: 'Unbounded', 'Segoe UI', system-ui, sans-serif;
   --font-body: 'Instrument Sans', 'Segoe UI', system-ui, sans-serif;
-  --title-rule: linear-gradient(90deg, #f34455, #ffb13b 49.9%, #8170ff 50.1%, #b519ef);
+  --title-rule: linear-gradient(90deg, var(--wipe), #ffb13b 49.9%, var(--info) 50.1%, #b519ef);
   --ring: 0 0 0 1px rgba(242, 236, 240, 0.08);
   --shadow-card: var(--ring), 0 1px 2px rgba(0, 0, 0, 0.35);
   --shadow-shot: 0 0 0 1px rgba(242, 236, 240, 0.1), 0 16px 40px -12px rgba(0, 0, 0, 0.7);

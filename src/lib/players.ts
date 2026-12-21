@@ -36,7 +36,7 @@ function spellNames(pulls: Pull[], players: Set<string>): Map<string, number> {
       for (const a of [...(d.debuffs ?? []), ...d.defensivesAvailable, ...d.defensivesRecent]) add(a.name, a.spellId);
     }
     for (const x of p.players) {
-      for (const s of [...(x.casts ?? []), ...(x.healingBySpell ?? []), ...(x.damageBySpell ?? []), ...x.defensivesUsed]) add(s.name, s.spellId);
+      for (const s of [...(x.casts ?? []), ...(x.healingBySpell ?? []), ...(x.damageBySpell ?? []), ...x.takenByAbility, ...x.defensivesUsed]) add(s.name, s.spellId);
       const r = x.rotation;
       if (!r) continue;
       for (const c of r.cooldowns) add(c.name, c.spellId);

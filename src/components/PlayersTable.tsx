@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { PlayerStats, Pull } from '../types';
-import { scoreTier, type PlayerScore } from '../lib/score';
+import { scoreTone, type PlayerScore } from '../lib/score';
 import { classColor, mmss, num, ROLE_LABEL, shortName, damageSource, shortDate } from '../lib/format';
 import { SpellIcon, SpellName } from './SpellIcon';
 import { ownPreviousParses, parseColor, type OwnParses, type PlayerParse } from '../lib/wclParses';
@@ -9,6 +9,7 @@ import { useMessages } from '../i18n';
 import { playersMsg } from './PlayersTable.i18n';
 import { potentialTone } from '../lib/botView';
 import { SortTh, useSort } from './ui/SortTh';
+import { RowButton } from './ui/RowButton';
 
 type SortKey = 'name' | 'score' | 'parse' | 'potential' | 'dps' | 'hps' | 'damageTaken' | 'deaths' | 'defensives';
 
@@ -49,6 +50,7 @@ export function PlayersTable({ players, scores, parseState, pull, potentials }: 
   return (
     <>
     {parseState && <ParseNote state={parseState} />}
+    <div className="table-scroll">
     <table className="players">
       <thead>
         <tr>
@@ -76,6 +78,7 @@ export function PlayersTable({ players, scores, parseState, pull, potentials }: 
         ))}
       </tbody>
     </table>
+    </div>
     </>
   );
 }
@@ -146,12 +149,14 @@ function PlayerRow({
     <>
       <tr className="player-row" onClick={onToggle}>
         <td>
-          <span style={{ color: classColor(p.class) }}>{shortName(p.name)}</span>
-          {p.role && <span className="role-tag">{ROLE_LABEL[p.role]}</span>}
+          <RowButton expanded={open}>
+            <span style={{ color: classColor(p.class) }}>{shortName(p.name)}</span>
+            {p.role && <span className="role-tag">{ROLE_LABEL[p.role]}</span>}
+          </RowButton>
         </td>
         <td className="num">
           {score && (
-            <span className={`score-pill ${scoreTier(score.score)}`} title={score.parts.length ? score.parts.join('\n') : t.noDeductions}>
+            <span className={`score-pill ${scoreTone(score.score)}`} title={score.parts.length ? score.parts.join('\n') : t.noDeductions}>
               {score.score}
             </span>
           )}

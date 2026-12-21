@@ -1,4 +1,4 @@
-import { useMemo, useState, type KeyboardEvent } from 'react';
+import { useMemo, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { BenchView } from '../../lib/bench';
 import { compareRotation, isHealer, type CooldownInfo, type Sample } from '../../lib/performance';
@@ -53,17 +53,10 @@ export function PerfTabs({
   const counts = tabCounts(me, bench);
   const tabs = PERF_TABS.filter((k) => (k === 'opener' ? !!(r?.opener || bench?.opener) : k === 'guide' ? !!r : true));
   const label = (k: PerfTab) => (k === 'lost' && healer ? t.tabs.healing : t.tabs[k]);
-  const onKey = (e: KeyboardEvent) => {
-    const i = tabs.indexOf(tab);
-    if (e.key === 'ArrowRight') onTab(tabs[(i + 1) % tabs.length]);
-    else if (e.key === 'ArrowLeft') onTab(tabs[(i - 1 + tabs.length) % tabs.length]);
-    else return;
-    e.preventDefault();
-  };
   const cur = tabs.includes(tab) ? tab : tabs[0];
   return (
     <section className="perf-tabs-wrap">
-      <div className="solo-tabs perf-tabs" role="tablist" aria-label={t.tabsAria} onKeyDown={onKey}>
+      <div className="solo-tabs perf-tabs" role="tablist" aria-label={t.tabsAria}>
         {tabs.map((k) => (
           <button
             key={k}

@@ -1,13 +1,34 @@
 // Peças do mapa do replay: a contagem de um aviso (arco que fecha e os segundos), o escudo e a vida
 // de um inimigo, os fragmentos no chão, as poças, o CC dos players e os portais do warlock.
 
+import type { ReactNode } from 'react';
 import { useMessages } from '../i18n';
 import { num } from '../lib/format';
 import type { ReplayData } from '../lib/replay';
 import { countdown, unitAuraAt, type Countdown } from '../lib/replayTimers';
 import { SvgSpellIcon } from './SpellIcon';
 import type { UnitAuraView } from '../types';
+import { textWidth } from '../lib/mapLabels';
 import { replayMsg } from './ReplayView.i18n';
+
+/**
+ * Nome da habilidade escrito no mapa, com o ícone dela à esquerda (em cima, a etiqueta do boss taparia).
+ * `text`: o texto inteiro, para medir, quando `children` traz cor no meio. O ícone cresce com o texto (`--tk`).
+ */
+export function IconTag({ spellId, x, y, className, text, children }: { spellId: number; x: number; y: number; className: string; text: string; children?: ReactNode }) {
+  // o texto começa logo depois do ícone; a largura estimada só centraliza o conjunto
+  const start = -(textWidth(text, 9) + 17) / 2;
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <g style={{ transform: 'scale(var(--tk, 1))' }}>
+        <SvgSpellIcon spellId={spellId} x={start} y={-11} size={14} />
+      </g>
+      <g style={{ transform: `translate(calc(var(--tk, 1) * ${start + 17}px), 0)` }}>
+        <text className={`replay-timer-tag ${className}`}>{children ?? text}</text>
+      </g>
+    </g>
+  );
+}
 
 /** Arco em volta de (cx, cy) que fecha no sentido horário a partir do topo, conforme o aviso acaba. */
 export function TimerArc({ cx, cy, r, cd, color }: { cx: number; cy: number; r: number; cd: Countdown; color?: string }) {
@@ -163,14 +184,13 @@ export function Pools({ pools, now, sx, sy, scale, clip, hidden, labels }: { poo
             ))}
             {/* vindo: "Defiled Ground em 3,2s" entre as poças, em cima */}
             {coming && labels && (
-              <text
+              <IconTag
+                spellId={p.spellId}
                 x={p.circles.reduce((a, c) => a + sx(c[0]), 0) / p.circles.length}
                 y={Math.min(...p.circles.map((c) => sy(c[1]) - c[2] * scale)) + 16}
-                textAnchor="middle"
-                className="replay-timer-tag replay-pool-tag"
-              >
-                {label}
-              </text>
+                className="replay-pool-tag"
+                text={label}
+              />
             )}
           </g>
         );
@@ -325,10 +345,10 @@ export function CcLayer({ cc, now, sx, sy, scale, color, enemyAt, fx }: { cc: Cc
             </circle>
             {!c.radius && cd && <TimerArc cx={x} cy={y} r={r + 3} cd={cd} color={col} />}
             {fx && <ImpactRing cx={x} cy={y} r={r} age={now - c.t} dur={CC_FLASH_MS} color={col} grow={1.4} />}
-            <text x={x} y={y - r - 4} textAnchor="middle" className="replay-timer-tag replay-cc-tag">
+            <IconTag spellId={c.spellId} x={x} y={y - r - 4} className="replay-cc-tag" text={`${c.casterName}: ${c.name}`}>
               <tspan style={{ fill: col }}>{c.casterName}</tspan>
               {`: ${c.name}`}
-            </text>
+            </IconTag>
           </g>
         );
       })}
@@ -381,6 +401,7 @@ export function Gateways({ gates, now, sx, sy, scale, posOf, fx }: { gates: Gate
                   <circle cx={e[0]} cy={e[1]} r={r} className="replay-gate" style={{ stroke: GATE_COLORS[j], fill: GATE_COLORS[j] }}>
                     <title>{label}</title>
                   </circle>
+                  <SvgSpellIcon spellId={GATEWAY_SPELL} x={e[0] - 6} y={e[1] - 6} size={12} />
                   <text x={e[0]} y={e[1] + r + 10} textAnchor="middle" className="replay-timer-tag replay-gate-tag">
                     {label}
                   </text>

@@ -15,8 +15,10 @@ import '@fontsource/unbounded/400.css';
 import '@fontsource/unbounded/500.css';
 import './styles.css';
 import { inViewer } from './lib/backend';
+import { installGroupKeys } from './lib/groupKeys';
 
 installGlobalErrorHandlers();
+installGroupKeys();
 
 /** Última proteção: um erro em qualquer lugar mostra a mensagem (no idioma atual) e "Recarregar". */
 function Root() {

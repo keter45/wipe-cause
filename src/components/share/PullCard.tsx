@@ -1,6 +1,6 @@
 import type { Pull } from '../../types';
 import { mmss, num } from '../../lib/format';
-import { scorePull, scoreTier } from '../../lib/score';
+import { scorePull, scoreTone } from '../../lib/score';
 import { analyzePull, lowestBossHp } from '../../lib/verdict';
 import { mechanicSpellId } from '../../lib/spells';
 import { getNote } from '../../lib/notes';
@@ -48,7 +48,9 @@ export function PullShareCard({ pull: p, detail = 'summary' }: { pull: Pull; det
       big={!p.success && hp != null ? progressLabel(p) : undefined}
       foot={full ? t.pullFoot : undefined}
     >
-      <p className="share-headline">{v.headline}</p>
+      <p className="share-headline">
+        <Colored text={v.headline} />
+      </p>
       {note && <p className="share-note">“{note}”</p>}
 
       <div className="share-cols">
@@ -107,7 +109,7 @@ export function PullShareCard({ pull: p, detail = 'summary' }: { pull: Pull; det
               {marks.size > 0 && (
                 <>
                   {' '}
-                  · <span className="lg-culprit" /> {t.missed(trigger!.name)}
+                  · <span className="lg-culprit" /> <Colored text={t.missed(trigger!.name)} spells={[{ name: trigger!.name, spellId: mechanicSpellId(p, trigger!.key) }]} />
                 </>
               )}
             </p>
@@ -136,8 +138,12 @@ function PullDetails({ pull: p }: { pull: Pull }) {
             {deaths.map((d) => (
               <li key={`${d.guid}:${d.t}`}>
                 <span className="tabular share-muted">{mmss(d.t)}</span> <Who name={d.name} cls={d.class} /> —{' '}
-                {d.killingBlowMechanic ?? d.killingBlow?.spellName ?? '?'}
-                {d.causedBy && d.causedBy.name !== (d.killingBlowMechanic ?? d.killingBlow?.spellName) && <span className="share-muted">{t.after(d.causedBy.name)}</span>}
+                <SpellName spellId={d.killingBlow?.spellId} name={d.killingBlowMechanic ?? d.killingBlow?.spellName ?? '?'} size={16} />
+                {d.causedBy && d.causedBy.name !== (d.killingBlowMechanic ?? d.killingBlow?.spellName) && (
+                  <span className="share-muted">
+                    <Colored text={t.after(d.causedBy.name)} spells={[{ name: d.causedBy.name, spellId: mechanicSpellId(p, d.causedBy.key) }]} />
+                  </span>
+                )}
               </li>
             ))}
           </ol>
@@ -202,7 +208,7 @@ function PullDetails({ pull: p }: { pull: Pull }) {
                     <Who name={x.name} cls={x.class} />
                   </td>
                   <td className="num">
-                    <span className={`score-pill ${scoreTier(s)}`}>{s}</span>
+                    <span className={`score-pill ${scoreTone(s)}`}>{s}</span>
                   </td>
                   <td className="num">{num(x.dps)}</td>
                   <td className="num">{x.hps > 0 ? num(x.hps) : '—'}</td>

@@ -13,7 +13,7 @@ import { lowestBossHp } from '../lib/verdict';
 import { pullColor } from '../lib/pullColors';
 import { phaseCountOf, progressLabel, pullProgress, reachedPhase } from '../lib/phases';
 import { SpellName } from './SpellIcon';
-import { scoreTier } from '../lib/score';
+import { scoreTone } from '../lib/score';
 import { mechanicSpellId } from '../lib/spells';
 import { Stat, StatGrid } from './ui/Stat';
 import { NightPhaseTimes } from './PhaseTimes';
@@ -30,6 +30,7 @@ import { DeathSeverityCard } from './DeathSeverityCard';
 import { CollapseButton, CollapsiblePanel, useCollapsed } from './CollapsiblePanel';
 import { SortTh, useSort } from './ui/SortTh';
 import { metricSectionId, type PageSection } from '../lib/pageShare';
+import { Bar } from './ui/Bar';
 
 export function endClock(s: Summary): string {
   return s.pulls.length ? clockAt(s.endMs, s.pulls[0].tzOffsetHours) : '';
@@ -475,9 +476,7 @@ export function CausesTable({ s, spellIds }: { s: Summary; spellIds: Map<string,
               <SpellName spellId={spellIds.get(c.key)} name={c.name} />
             </td>
             <td>
-              <span className="inline-bar">
-                <span style={{ width: `${(c.triggers / max) * 100}%` }} />
-              </span>
+              <Bar value={c.triggers} max={max} tone="wipe" className="inline-bar" />
               <span className="num-inline">{c.triggers}</span>
             </td>
             <td className="num">{c.deaths}</td>
@@ -622,7 +621,7 @@ export function Scoreboard({ players }: { players: PlayerNight[] }) {
           <tr key={p.guid}>
             <td style={{ color: classColor(p.class) }}>{shortName(p.name)}</td>
             <td className="num">
-              <span className={`score-pill ${scoreTier(p.avgScore)}`}>{Math.round(p.avgScore)}</span>
+              <span className={`score-pill ${scoreTone(p.avgScore)}`}>{Math.round(p.avgScore)}</span>
             </td>
             <td className="num">{p.deaths}</td>
             <td className="num">{p.decisiveDeaths || ''}</td>

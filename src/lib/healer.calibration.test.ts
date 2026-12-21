@@ -2,10 +2,13 @@
 // outros do mesmo boss, escolhidos pela mesma regra. O que dois bons healers fazem diferente é estilo,
 // não erro: quase nenhum log de referência deveria ganhar dica.
 import { describe, expect, it } from 'vitest';
-import { allHealRefs, healTips, MIN_REFS, pickRefs } from './healer';
+import { healTips, MIN_REFS, pickRefs } from './healer';
+import { loadAllRefs } from './refs';
+
+const { heals } = await loadAllRefs();
 
 describe('calibração da comparação de healer', () => {
-  for (const spec of allHealRefs()) {
+  for (const spec of heals) {
     it(`${spec.name}: logs de referência quase sem dica entre si`, () => {
       let n = 0;
       let withTip = 0;

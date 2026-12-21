@@ -1,9 +1,11 @@
+import { ChartNoAxesColumn, RotateCw } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { Pull } from '../../types';
 import { mmss, num, shortName } from '../../lib/format';
 import { candidates, defaultReference, detectCooldowns, isHealer, outputPerSec, type Sample, outputUnit } from '../../lib/performance';
 import { ShareMenu } from '../share/ShareMenu';
 import { ErrorBoundary } from '../ErrorBoundary';
+import { RefsGate } from '../ui/RefsGate';
 import { specLabel } from '../../lib/specs';
 import { WclMenu, RefPicker, type RefOption } from './PerfHeader';
 import { WclTopsActions, WclTopsCta, perfLinks, useWclFight, useWclTops } from '../WclTops';
@@ -26,6 +28,7 @@ import { useSeek } from '../../lib/wcr';
 import { PerfScore } from './PerfScore';
 import { FixList } from './FixList';
 import { PerfTabs, firstTab, type PerfTab } from './PerfTabs';
+import { EmptyState } from '../ui/EmptyState';
 
 const rememberedPlayer = () => ls.get(KEYS.perfPlayer);
 const rememberPlayer = (name: string) => ls.set(KEYS.perfPlayer, name);
@@ -80,8 +83,8 @@ export function PerformanceView({
   const player =
     players.find((p) => p.guid === guid) ?? players.find((p) => p.guid === defaultGuid) ?? players.find((p) => p.name === rememberedPlayer()) ?? players.find((p) => p.role === 'dps') ?? players[0];
 
-  if (!player) return <p className="muted pad">{t.noSpecs}</p>;
-  if (!player.casts) return <p className="muted pad">{t.oldAnalysis}</p>;
+  if (!player) return <EmptyState icon={ChartNoAxesColumn}>{t.noSpecs}</EmptyState>;
+  if (!player.casts) return <EmptyState icon={RotateCw}>{t.oldAnalysis}</EmptyState>;
 
   return (
     <div className="perf">
@@ -102,16 +105,18 @@ export function PerformanceView({
       )}
       {/* erro na comparação de um jogador não some com o seletor: dá para escolher outro */}
       <ErrorBoundary label={t.errorComparison(shortName(player.name))} resetKey={player.guid}>
-        <Comparison
-          key={`${player.guid}:${pull.encounterId}:${pull.difficultyId}`}
-          me={{ pull, player }}
-          nightPulls={nightPulls}
-          wclCode={wclCode}
-          tab={tab}
-          onTab={setTab}
-          mode={mode}
-          onMode={setMode}
-        />
+        <RefsGate specs={[player.specId]}>
+          <Comparison
+            key={`${player.guid}:${pull.encounterId}:${pull.difficultyId}`}
+            me={{ pull, player }}
+            nightPulls={nightPulls}
+            wclCode={wclCode}
+            tab={tab}
+            onTab={setTab}
+            mode={mode}
+            onMode={setMode}
+          />
+        </RefsGate>
       </ErrorBoundary>
     </div>
   );

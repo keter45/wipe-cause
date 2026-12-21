@@ -17,6 +17,7 @@ import { phaseMsg } from "./PhaseTimes.i18n";
 import { Hint } from "./ui/Hint";
 import { Clamp } from "./ui/Clamp";
 import { CollapseButton, useCollapsed } from "./CollapsiblePanel";
+import { RowButton } from "./ui/RowButton";
 
 const ordinal = (i: number) => messagesOf(phaseMsg).ordinal(i + 1);
 const secs = (ms: number | undefined) => (ms != null ? wholeSecs(ms) : "—");
@@ -168,23 +169,28 @@ export function NightPhaseTimes({
                         const avg = clean.length
                           ? clean.reduce((a, b) => a + b, 0) / clean.length
                           : null;
+                        const pullCell = (
+                          <>
+                            {pull.pullNumber}{" "}
+                            <span
+                              className={`small ${pull.success ? "good" : "muted"}`}
+                            >
+                              {pull.success ? "kill" : "wipe"}
+                            </span>
+                          </>
+                        );
                         return (
                           <tr
                             key={pull.id}
                             className={onSelectPull ? "clickable" : ""}
                             onClick={() => onSelectPull?.(pull.id)}
-                            tabIndex={onSelectPull ? 0 : undefined}
-                            onKeyDown={(e) =>
-                              e.key === "Enter" && onSelectPull?.(pull.id)
-                            }
                           >
                             <td>
-                              {pull.pullNumber}{" "}
-                              <span
-                                className={`small ${pull.success ? "good" : "muted"}`}
-                              >
-                                {pull.success ? "kill" : "wipe"}
-                              </span>
+                              {onSelectPull ? (
+                                <RowButton>{pullCell}</RowButton>
+                              ) : (
+                                pullCell
+                              )}
                             </td>
                             {Array.from({ length: n.slots }, (_, i) => {
                               const w = windows[i];

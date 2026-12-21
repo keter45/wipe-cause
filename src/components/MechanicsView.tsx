@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronRight, ChevronsDownUp, ChevronsUpDown, Footprints, SlidersHorizontal, Star } from 'lucide-react';
+import { ChevronRight, ChevronsDownUp, ChevronsUpDown, Footprints, SlidersHorizontal, Star, ScrollText, ShieldCheck } from 'lucide-react';
 import { BossMechanics, kindLabel } from './BossMechanics';
 import { MechanicQuickMenu } from './MechanicLevel';
 import { Colored, PlayerName } from './Names';
@@ -23,6 +23,7 @@ import { readOnly } from '../lib/api';
 import { hasBossRules } from '../lib/rulesGuide';
 import { RulesGuide, RulesGuideLine } from './RulesGuide';
 import { useMechanicViewVersion } from '../lib/mechanicView';
+import { EmptyState } from './ui/EmptyState';
 
 /** `onRulesChanged`: os ajustes que mudam a análise foram salvos; reanalisar o log aberto. */
 /**
@@ -63,7 +64,7 @@ export function MechanicsView({
   if (!hasBossRules(pull)) {
     // sem regra do app nem do usuário: o guia da primeira regra (no link de visualização, só o aviso)
     return readOnly || !onCreateRule ? (
-      <p className="muted pad">{t.noRules(pull.encounterName)}</p>
+      <EmptyState icon={ScrollText}>{t.noRules(pull.encounterName)}</EmptyState>
     ) : guideShown ? (
       <RulesGuideLine onStart={onCreateRule} />
     ) : (
@@ -100,15 +101,15 @@ export function MechanicsView({
         <p className="muted small">{t.cutoff(mmss(pull.cutoffT))}</p>
       )}
       <PullPhaseTimes pull={pull} />
-      {failed.length === 0 && <p className="muted pad">{t.noFailures}</p>}
+      {failed.length === 0 && <EmptyState icon={ShieldCheck} good>{t.noFailures}</EmptyState>}
       {failed.map((m) => (
         <MechanicCard key={m.key} m={m} pull={pull} classes={classes} data={data} expanded={openKeys.has(m.key)} onToggle={() => toggle(m.key)} onSeeAll={() => setTuning(true)} />
       ))}
       {clean.length > 0 && (
-        <p className="muted small">{t.clean(clean.map((m) => m.name).join(', '))}</p>
+        <p className="muted small"><Colored text={t.clean(clean.map((m) => m.name).join(', '))} spells={clean} /></p>
       )}
       {notEvaluated.length > 0 && (
-        <p className="muted small">{t.notEvaluated(notEvaluated.map((m) => m.name).join(', '))}</p>
+        <p className="muted small"><Colored text={t.notEvaluated(notEvaluated.map((m) => m.name).join(', '))} spells={notEvaluated} /></p>
       )}
       {pull.rulesFile && <p className="muted small">{t.rulesFile(pull.rulesFile)}</p>}
     </div>
@@ -145,7 +146,11 @@ function MechanicCard({ m, pull, classes, data, expanded, onToggle, onSeeAll }: 
         <strong title={m.originalName && m.originalName !== m.name ? m.originalName : undefined}>
           <SpellName spellId={m.spellId} name={m.name} size={20} />
         </strong>
-        {expanded && m.originalName && m.originalName !== m.name && <span className="muted small">{m.originalName}</span>}
+        {expanded && m.originalName && m.originalName !== m.name && (
+          <span className="muted small">
+            <SpellName spellId={m.spellId} name={m.originalName} size={16} />
+          </span>
+        )}
         {expanded && <span className="badge">{t.severity[m.severity] ?? m.severity}</span>}
         {m.focus && (
           <span className="focus-mark" title={t.focus}>
@@ -182,7 +187,9 @@ function MechanicCard({ m, pull, classes, data, expanded, onToggle, onSeeAll }: 
           )}
           {tr(m.tip) && (
             <p className="muted small">
-              <Clamp>{t.howToAvoid(tr(m.tip))}</Clamp>
+              <Clamp>
+                <Colored text={t.howToAvoid(tr(m.tip))} />
+              </Clamp>
             </p>
           )}
 

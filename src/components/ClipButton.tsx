@@ -10,6 +10,7 @@ import { useMessages } from '../i18n';
 import { clipMsg } from './ClipButton.i18n';
 import { Popover } from './Popover';
 import { ZOOM_MIN, type MapView } from './ReplayView';
+import { Bar } from './ui/Bar';
 
 /** O pull aberto: os replays dentro dele ganham o botão de clipe. */
 export const ClipPullContext = createContext<{ pull: Pull; title: string } | null>(null);
@@ -167,9 +168,7 @@ export function ClipButton({ pull, title, moment, bounds, range, custom, onRange
           {busy && (
             <p className="small muted">
               {t.making(Math.round(progress * 100))}
-              <span className="clip-progress" aria-hidden>
-                <span style={{ transform: `scaleX(${progress})` }} />
-              </span>
+              <Bar value={progress} className="clip-progress" />
             </p>
           )}
           {clip && <img className="clip-preview" src={clip.url} alt={t.preview} />}

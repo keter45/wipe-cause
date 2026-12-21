@@ -110,10 +110,18 @@ export function useMentionsSpell(): (text: string) => boolean {
 /**
  * Frase com os nomes de personagem coloridos e o ícone ao lado de cada habilidade citada (veredito,
  * resumos, dicas da rotação e do healer, Evolução). `plainStart`: a linha já tem o ícone na frente,
- * então a primeira habilidade citada fica sem outro.
+ * então a primeira habilidade citada fica sem outro. `spells`: as habilidades que a frase cita, quando
+ * quem escreve já as conhece; ganham o ícone mesmo fora da lista do log (Melee, dano de ambiente).
  */
-export function Colored({ text, plainStart = false }: { text: string; plainStart?: boolean }) {
+export function Colored({ text, plainStart = false, spells }: { text: string; plainStart?: boolean; spells?: (SpellRef | null | undefined)[] }) {
   const pc = usePlayerClasses();
-  const re = useMemo(() => richRegex(pc), [pc]);
-  return <>{withRichNames(text, 'n', pc, re, plainStart)}</>;
+  const all = useMemo(() => richRegex(pc), [pc]);
+  if (!spells) return <>{withRichNames(text, 'n', pc, all, plainStart)}</>;
+  const own: PlayerClasses = { ...pc, spells: new Map(spells.flatMap((s) => (s?.name && s.spellId != null ? [[s.name, s.spellId] as const] : []))) };
+  return <>{withRichNames(text, 'n', own, richRegex(own), plainStart)}</>;
+}
+
+export interface SpellRef {
+  name: string | null | undefined;
+  spellId: number | null | undefined;
 }

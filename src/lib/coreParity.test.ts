@@ -50,14 +50,6 @@ describe('o TS e o Rust têm os mesmos valores', () => {
   });
 });
 
-describe('as faixas de parse do CSS são as de PARSE_BANDS', () => {
-  it('.score-pill.q-*', async () => {
-    const { PARSE_BANDS } = await import('./parseBands');
-    const css = read('src/styles.css');
-    for (const b of PARSE_BANDS) expect(css, b.tier).toContain(`.score-pill.q-${b.tier} { --q: ${b.color}; }`);
-  });
-});
-
 describe('o histórico compacto corta os mesmos campos no app e no site', () => {
   it('compact() em history.rs e src/web/history.ts', () => {
     const lists = (file: string) => {

@@ -9,6 +9,7 @@ import { Clamp } from '../ui/Clamp';
 import { CompareBar } from '../ui/CompareBar';
 import { useMessages } from '../../i18n';
 import { perfPageMsg } from './page.i18n';
+import { Bar } from '../ui/Bar';
 
 const LOSS_ICON: Partial<Record<Loss['kind'], typeof Skull>> = { death: Skull, mechanic: ShieldAlert, avoidable: ShieldAlert };
 const TONE = { high: 'bad', mid: 'warn', low: 'warn' } as const;
@@ -105,9 +106,7 @@ function FixRow({ n, l, healer, who, share, seek }: { n: number; l: Loss; healer
       </div>
       <div className="fix-cost">
         <span className="small tabular">{l.lost != null ? <strong>{t.lost(num(l.lost), healer)}</strong> : <span className="muted">{t.cost[tier]}</span>}</span>
-        <span className={`fix-cost-bar tone-${TONE[tier]}`} aria-hidden>
-          <span style={{ width: `${Math.max(4, share * 100)}%` }} />
-        </span>
+        <Bar value={Math.max(0.04, share)} tone={tier === 'high' ? 'wipe' : 'warn'} />
       </div>
       <div className="fix-vs small">
         {l.vs && (

@@ -9,6 +9,7 @@ import { inDesktop, openExternal } from '../../lib/api';
 import { BossIcon } from '../Names';
 import { GuildBulkPublish } from './GuildBulkPublish';
 import { setAutoLive, useGuildAutoLive } from '../../lib/guildLive';
+import { Bar } from '../ui/Bar';
 
 const dateOf = (ms: number | null) => (ms ? new Date(ms).toLocaleDateString(undefined, { day: '2-digit', month: '2-digit', year: '2-digit' }) : '');
 
@@ -141,9 +142,7 @@ export function GuildForm({ loggedIn, onCount }: { loggedIn: boolean; onCount?: 
           <h4>
             {t.nights}
             <span className="guild-usage" title={t.usage(st.used, st.quota)}>
-              <span className="guild-usage-bar" aria-hidden>
-                <span style={{ width: `${Math.min(100, (st.used / Math.max(1, st.quota)) * 100)}%` }} />
-              </span>
+              <Bar value={st.used} max={Math.max(1, st.quota)} className="guild-usage-bar" />
               <span className="muted small tabular">{t.usage(st.used, st.quota)}</span>
             </span>
           </h4>

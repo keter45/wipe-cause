@@ -5,6 +5,7 @@ import { mmss, shortName, fraction, normName } from '../lib/format';
 import { healCd } from '../lib/healCooldowns';
 import { progressLabel } from '../lib/phases';
 import { selectHealRefs } from '../lib/healer';
+import { RefsGate } from './ui/RefsGate';
 import { exportNote, mapPhases, noteFor, noteVersions, parseNote, type NoteChange, type NoteLine, type NoteVersion, type ParsedNote } from '../lib/healNote';
 import { effectiveCooldowns, judgeUse, matchLines, nightOverheal, phaseOffsets, suggest, summarizeLines, type LineCheck, type NightOverheal, type NoteSuggestion, type UseVerdict } from '../lib/healNoteCheck';
 import { defaultPull, gaps as computeGaps, nightGaps as computeNightGaps, uses as computeUses, withNote } from '../lib/healTimeline';
@@ -37,7 +38,16 @@ const sec = (ms: number) => `${ms >= 0 ? '+' : '−'}${(Math.abs(ms) / 1000).toF
 const norm = (s: string) => normName(s);
 
 /** A note de CDs de cura do líder conferida contra os pulls (regras em docs/heal-cd-note.md). */
-export function HealNotePanel({ pulls, focus, live = false, onReplay, collapsible = false }: Props) {
+export function HealNotePanel(props: Props) {
+  const healers = props.pulls.flatMap((p) => p.players.filter((x) => x.role === 'healer').map((x) => x.specId));
+  return (
+    <RefsGate specs={healers}>
+      <HealNote {...props} />
+    </RefsGate>
+  );
+}
+
+function HealNote({ pulls, focus, live = false, onReplay, collapsible = false }: Props) {
   const t = useMessages(healNoteMsg);
   const [expanded, toggle] = useCollapsed('heal-note-open');
   const open = !collapsible || expanded;

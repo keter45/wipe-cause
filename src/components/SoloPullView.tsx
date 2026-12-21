@@ -9,7 +9,8 @@ import { useSeek } from '../lib/wcr';
 import { specLabel } from '../lib/specs';
 import { scoreTone } from '../lib/score';
 import { PlayAt } from './VideoPanel';
-import { SpellIcon } from './SpellIcon';
+import { SpellIcon, SpellName } from './SpellIcon';
+import { mechanicSpellId } from '../lib/spells';
 import { Colored, PlayerName } from './Names';
 import { compareHealer } from '../lib/healer';
 import { compareWithTops, type BenchView } from '../lib/bench';
@@ -25,6 +26,7 @@ import { replayMsg } from './ReplayView.i18n';
 import { deathReplayExtras, decodeReplay, playerReplay } from '../lib/replay';
 import type { Death } from '../types';
 import { Clamp } from './ui/Clamp';
+import { RefsGate } from './ui/RefsGate';
 import { hasBossRules } from '../lib/rulesGuide';
 import { FixList } from './perf/FixList';
 import type { PerfTab } from './perf/PerfTabs';
@@ -37,7 +39,9 @@ export function SoloPullView({ pull, nightPulls, onOpenPerf }: { pull: Pull; nig
   return (
     <ErrorBoundary label={messagesOf(soloPullMsg).errorScope} resetKey={`${pull.id}:${me.guid}`}>
       {/* a escolha da referência vale para os pulls do mesmo boss; trocou de boss, volta ao padrão */}
-      <SoloPull key={`${me.guid}:${pull.encounterId}:${pull.difficultyId}`} me={{ pull, player: me }} nightPulls={nightPulls} onOpenPerf={onOpenPerf} />
+      <RefsGate specs={[me.specId]}>
+        <SoloPull key={`${me.guid}:${pull.encounterId}:${pull.difficultyId}`} me={{ pull, player: me }} nightPulls={nightPulls} onOpenPerf={onOpenPerf} />
+      </RefsGate>
     </ErrorBoundary>
   );
 }
@@ -232,11 +236,17 @@ function Mechanics({ me, bench, seek }: { me: Sample; bench: BenchView | null; s
             <strong>{t.deathAt(mmss(d.t))}</strong>
             <span className="muted small">
               {' '}
-              {d.killingBlow ? `${d.killingBlow.spellName} (${d.killingBlow.source})` : t.unknownKillingBlow}
-              {d.causedBy ? t.after(d.causedBy.name) : ''}
+              {d.killingBlow ? (
+                <>
+                  <SpellName spellId={d.killingBlow.spellId} name={d.killingBlow.spellName} size={14} /> ({d.killingBlow.source})
+                </>
+              ) : (
+                t.unknownKillingBlow
+              )}
+              {d.causedBy && <Colored text={t.after(d.causedBy.name)} spells={[{ name: d.causedBy.name, spellId: mechanicSpellId(me.pull, d.causedBy.key) }]} />}
             </span>
             <p className="muted small">
-              {d.defensivesAvailable.length ? t.availableThen(d.defensivesAvailable.map((x) => x.name).join(', ')) : t.noDefensive}
+              {d.defensivesAvailable.length ? <Colored text={t.availableThen(d.defensivesAvailable.map((x) => x.name).join(', '))} spells={d.defensivesAvailable} /> : t.noDefensive}
               {!d.usedHealthPotion && t.noPotion}
               {d.healthstoneKnown && !d.usedHealthstone && t.noHealthstone}
             </p>

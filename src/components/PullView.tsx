@@ -4,8 +4,9 @@ import { useNote } from '../lib/notes';
 import { addMark, useMarks } from '../lib/marks';
 import { PullMarks } from './PullMarks';
 import { useWclParses } from '../lib/useWclParses';
-import { BossName, Colored } from './Names';
+import { BossName, Colored, useMentionsSpell } from './Names';
 import { Popover } from './Popover';
+import { PullProgress } from './ui/PullProgress';
 import { useViewerPrefs } from '../lib/viewerPrefs';
 import type { Pull } from '../types';
 import { classColor, clockOf, mmss, pct, shortName } from '../lib/format';
@@ -102,6 +103,7 @@ export function PullView(props: Props) {
 
 function PullViewInner({ pull, wclCode, povs, nightPulls, onRulesChanged, live = false, initialTab, onBackToHome }: Props) {
   const t = useMessages(pullMsg);
+  const mentions = useMentionsSpell();
   const tierText = useMessages(tierScopeMsg);
   useMarks(pull);
   const replayData = useMemo(() => decodeReplay(pull), [pull]);
@@ -302,9 +304,7 @@ function PullViewInner({ pull, wclCode, povs, nightPulls, onRulesChanged, live =
                 {big.label}
               </span>
               <b className="boss-main-pct tabular">{pct(big.hp)}</b>
-              <span className="boss-main-bar" aria-hidden>
-                <span style={{ width: `${Math.max(0, Math.min(100, big.hp ?? 0))}%` }} />
-              </span>
+              <PullProgress pull={pull} among={nightPulls} />
             </div>
           )}
           {small.length > 0 && (
@@ -363,7 +363,7 @@ function PullViewInner({ pull, wclCode, povs, nightPulls, onRulesChanged, live =
 
       {solo && (
         <p className="solo-raid small">
-          <span className="muted">{t.raid}</span> {verdict.headline}{' '}
+          <span className="muted">{t.raid}</span> <Colored text={verdict.headline} />{' '}
           <button className="link small" onClick={() => setShowVerdict(!showVerdict)} aria-expanded={showVerdict}>
             {showVerdict ? t.hide : t.why}
           </button>
@@ -378,7 +378,7 @@ function PullViewInner({ pull, wclCode, povs, nightPulls, onRulesChanged, live =
         )}
         <h3>{t.weighedMost}</h3>
         <p className="verdict-headline">
-          {callTrigger ? (
+          {mentions(verdict.headline) ? null : callTrigger ? (
             callTrigger.spellId != null && <SpellIcon spellId={callTrigger.spellId} size={18} />
           ) : (
             pull.trigger && <SpellIcon spellId={mechanicSpellId(pull, pull.trigger.key)} size={18} />
@@ -627,7 +627,7 @@ function Finding({ f, pull, decisive, onReplay, onSeeAll }: { f: FindingT; pull:
           )}
           {mech && !f.title.includes(mech.name) && (
             <span className="muted small finding-mech" title={mech.originalName && mech.originalName !== mech.name ? mech.originalName : undefined}>
-              · {mech.name}
+              · <Colored text={mech.name} />
             </span>
           )}
         </div>

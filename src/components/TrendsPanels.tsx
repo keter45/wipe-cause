@@ -8,8 +8,9 @@ import type { DeathRow, DeathTable, ProgAwardKey, ProgAwards, ProgAwardWinner, P
 import { metricTrend, savedBossMetrics, type MetricTrend, type MetricTrendPlayer } from '../lib/bossMetrics';
 import { MetricPeople, MetricTools, MetricsPanel, type MetricEdit } from './BossMetrics';
 import { bossMetricsMsg } from './BossMetrics.i18n';
-import { scoreTier } from '../lib/score';
+import { scoreTone } from '../lib/score';
 import { phaseCountOf, pullProgress } from '../lib/phases';
+import { pullColor } from '../lib/pullColors';
 import { SpellName } from './SpellIcon';
 import { Markdown } from './AskView';
 import { spellIndex } from '../lib/spells';
@@ -43,7 +44,8 @@ export function TrendsBody({ tr: t }: { tr: Trends }) {
 export function TrendInsights({ tr: t }: { tr: Trends }) {
   const m = useMessages(trendsViewMsg);
   const spells = useMemo(() => {
-    const m = new Map<string, number>();
+    // quem mais mata pode ser o golpe comum do boss, que não é habilidade do log
+    const m = new Map<string, number>([['Melee', 1]]);
     for (const n of t.nights) for (const p of n.summary.pulls) for (const [k, v] of spellIndex(p)) if (!m.has(k)) m.set(k, v);
     return m;
   }, [t]);
@@ -81,7 +83,7 @@ export function TrendProgress({ tr: t }: { tr: Trends }) {
             <div key={n.id} className="night-col" title={m.nightTitle(n.label, s.pulls.length, s.kills ? 'kill' : m.best(label))}>
               <span className="night-col-value">{label}</span>
               <span className="night-col-track" aria-hidden>
-                <span className={s.kills ? 'kill' : ''} style={{ transform: `scaleY(${progress})` }} />
+                <span style={{ background: s.kills ? 'var(--kill)' : s.best ? pullColor(s.best.pull) : undefined, transform: `scaleY(${progress})` }} />
               </span>
               <strong>{n.label}</strong>
               <span className="muted small">{m.pulls(s.pulls.length)}</span>
@@ -202,7 +204,7 @@ export function PlayersPanel({ tr: t, still = false }: { tr: Trends; still?: boo
               <tr key={p.guid}>
                 <td style={{ color: classColor(p.class) }}>{shortName(p.name)}</td>
                 <td>
-                  <span className={`score-pill ${scoreTier(p.avgScore)}`} title={nightsTitle(m.avgScoreTitle, (i) => (p.scorePerNight[i] != null ? m.cellScore(p.scorePerNight[i]!) : m.didNotPlay))}>
+                  <span className={`score-pill ${scoreTone(p.avgScore)}`} title={nightsTitle(m.avgScoreTitle, (i) => (p.scorePerNight[i] != null ? m.cellScore(p.scorePerNight[i]!) : m.didNotPlay))}>
                     {Math.round(p.avgScore)}
                   </span>
                 </td>
@@ -248,7 +250,7 @@ export function PlayersPanel({ tr: t, still = false }: { tr: Trends; still?: boo
           </button>
         )}
         <p className="muted small trend-legend">
-          <span className={`score-pill ${scoreTier(85)}`}>85</span> {m.legendScore}
+          <span className={`score-pill ${scoreTone(85)}`}>85</span> {m.legendScore}
         </p>
       </div>
     </section>
@@ -466,13 +468,13 @@ export function ProgAwardsPanel({ awards, deathTable, progression }: { awards: P
                         </span>
                       </span>
                       {key === 'bestScore' ? (
-                        <span className={`score-pill ${scoreTier(a.value)}`}>{Math.round(a.value)}</span>
+                        <span className={`score-pill ${scoreTone(a.value)}`}>{Math.round(a.value)}</span>
                       ) : key === 'leastDamage' || key === 'mostDamage' ? (
                         <strong className="tabular">{num(a.value)}</strong>
                       ) : key === 'mostTimeAlive' ? (
                         <strong className="tabular">{Math.round(a.value * 100)}%</strong>
                       ) : key === 'bestKillParse' ? (
-                        <span className={`score-pill ${scoreTier(a.value)}`}>{Math.round(a.value)}</span>
+                        <span className={`score-pill ${scoreTone(a.value)}`}>{Math.round(a.value)}</span>
                       ) : key === 'mostImproved' || key === 'mostWorsened' ? (
                         <strong className="tabular">{`${(a.to ?? 0) - (a.from ?? 0) > 0 ? '+' : ''}${(a.to ?? 0) - (a.from ?? 0)}`}</strong>
                       ) : (

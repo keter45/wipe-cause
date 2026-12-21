@@ -19,6 +19,7 @@ import { Hint } from './ui/Hint';
 import { useCollapsed } from './CollapsiblePanel';
 import { AliasInput, defaultLevel, LevelIcon, LevelPicker, LevelTable } from './MechanicLevel';
 import { EnemySpellsTable } from './EnemySpellsTable';
+import { Bar } from './ui/Bar';
 
 /** Nome do tipo de regra no idioma atual. */
 export const kindLabel = (kind: string) => messagesOf(tuningMsg).kinds[kind] ?? kind;
@@ -337,9 +338,7 @@ function MechanicRow({
         <span className="mech-controls">
         {total > 0 && (
           <span className="mech-fail" title={t.failedIn(failed, total)}>
-            <span className="mech-fail-bar" aria-hidden>
-              <span style={{ width: `${Math.round((failed / total) * 100)}%` }} />
-            </span>
+            <Bar value={failed} max={total} tone="major" />
             <span className="num small muted">
               {failed}/{total}
             </span>

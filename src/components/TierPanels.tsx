@@ -18,6 +18,7 @@ import { TierStatusBadge } from './TierPicker';
 const fmtPct = (v: number | null, digits = 1) => (v == null ? '—' : `${decimals(v, digits)}%`);
 import { COMPARE_GROUPS, type BossFacts, type BossProg, type CompareGroup, type Meme, type MissingNight, type RioRanks, type TierAward, type TierFacts, type TierTitle, type TierTimes, type TypicalRange, type Versus } from '../lib/tierReview';
 import type { ProgAwardWinner } from '../lib/trends';
+import { Bar } from './ui/Bar';
 
 const DAY_MS = 86_400_000;
 const nightMs = (night: string) => Date.parse(`${night}T12:00:00Z`);
@@ -282,7 +283,7 @@ function TierWeekdays({ weekdays }: { weekdays: number[] }) {
       {[1, 2, 3, 4, 5, 6, 0].filter((d) => weekdays[d] > 0).map((d) => (
         <div key={d} className="tier-hbar">
           <span className="muted small">{t.weekdayNames[d]}</span>
-          <div className="tier-track"><div style={{ width: `${(weekdays[d] / max) * 100}%`, background: 'var(--info)' }} /></div>
+          <Bar value={weekdays[d]} max={max} tone="info" />
           <span className="small num">{weekdays[d]}</span>
         </div>
       ))}
@@ -458,7 +459,7 @@ function VersusRow({ v, name, typical }: { v: Versus; name: string; typical: Typ
   const max = Math.max(1, ...v.others, v.ours ?? 0, typical?.pulls[1] ?? 0) * 1.05;
   const x = (n: number) => `${((n / max) * 100).toFixed(2)}%`;
   const share = v.more == null || !v.others.length ? null : Math.round((v.more / v.others.length) * 100);
-  const tone = share == null ? '' : share >= 65 ? 'good' : share >= 45 ? 'mid' : 'bad';
+  const tone = share == null || share >= 65 ? 'good' : share >= 45 ? 'warn' : 'wipe';
   return (
     <div className="tier-vs-row">
       <BossName encounterId={v.encounterId} name={name} size={20} />
@@ -482,7 +483,7 @@ function VersusRow({ v, name, typical }: { v: Versus; name: string; typical: Typ
         <span className="muted"> / {v.killers}</span>
       </span>
       <span className="right tier-more">
-        <span className="tier-track small-track"><span className={tone} style={{ width: `${share ?? 0}%` }} /></span>
+        <Bar value={share ?? 0} max={100} tone={tone} className="tier-share-bar" />
         <span className="num">{share == null ? '—' : `${share}%`}</span>
       </span>
     </div>

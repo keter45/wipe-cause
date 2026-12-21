@@ -71,18 +71,23 @@ export function shortName(name: string): string {
   return name.split('-')[0];
 }
 
+/**
+ * Cores das classes do jogo. Death Knight, Demon Hunter, Evoker e Shaman são um tom mais claras que as
+ * do jogo (#C41E3A, #A330C9, #33937F e #0070DD): nos nossos fundos escuros o nome ficava com contraste de
+ * 2,8 a 4,3; assim todas passam de 4,5.
+ */
 export const CLASS_COLORS: Record<string, string> = {
-  DeathKnight: '#C41E3A',
-  DemonHunter: '#A330C9',
+  DeathKnight: '#E35A72',
+  DemonHunter: '#C556ED',
   Druid: '#FF7C0A',
-  Evoker: '#33937F',
+  Evoker: '#389783',
   Hunter: '#AAD372',
   Mage: '#3FC7EB',
   Monk: '#00FF98',
   Paladin: '#F48CBA',
   Priest: '#FFFFFF',
   Rogue: '#FFF468',
-  Shaman: '#0070DD',
+  Shaman: '#2988F7',
   Warlock: '#8788EE',
   Warrior: '#C69B6D',
 };

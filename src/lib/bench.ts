@@ -6,6 +6,7 @@ import { ANCHOR_WINDOW_MS, EARLY_MS, anchorTimes, castMix, defensivesNear, first
 import { compareDecisions, povOf, type CdRef, type DecisionFinding, type DecisionRef } from './decisions';
 import { buildKeyOf, compareContext, type BuildRef, type ContextFinding, type ContextRef } from './context';
 import { isCombatPotion } from './performance';
+import { specBench } from './refs';
 
 interface Named {
   spellId: number;
@@ -33,7 +34,7 @@ export interface BossBench {
   context?: Record<string, ContextRef>;
 }
 
-interface SpecBench {
+export interface SpecBench {
   spec: number;
   name: string;
   pulls: number;
@@ -46,12 +47,9 @@ interface SpecBench {
   bosses: Record<string, BossBench>;
 }
 
-const files = import.meta.glob<SpecBench>('../data/bench/*.json', { eager: true, import: 'default' });
-const bySpec = new Map(Object.values(files).map((b) => [b.spec, b]));
-
-/** Referência dos tops da spec neste boss, se houver. */
+/** Referência dos tops da spec neste boss, se houver (e se já baixou: lib/refs.ts). */
 export const benchFor = (specId: number | null | undefined, encounterId: number): BossBench | null =>
-  (specId != null && bySpec.get(specId)?.bosses[String(encounterId)]) || null;
+  specBench(specId)?.bosses[String(encounterId)] ?? null;
 
 /** Diferença mínima na fatia de uma habilidade para valer a dica (pontos percentuais / 100). */
 export const MIX_MIN_DIFF = 0.08;
@@ -169,10 +167,10 @@ export function compareWithTops(pull: Pull, p: PlayerStats, b = benchFor(p.specI
   const decisions = decisionsFor(pull, p, b, sameDifficulty);
   // contexto do boss (o AoE de cada luta é diferente) na mesma dificuldade; senão o da spec
   // quem joga um build diferente do da maioria dos tops é comparado com os tops do mesmo build
-  const build = treeIn(r, bySpec.get(p.specId ?? -1)?.builds);
+  const build = treeIn(r, specBench(p.specId)?.builds);
   const key = build ? buildKeyOf(p, build.talents.map((x) => x.entry)) : null;
   const ownBuild = build && key !== build.majority ? (build.contexts[key!] ?? null) : null;
-  const ctxRef = ownBuild ?? (sameDifficulty ? treeIn(r, b.context) : null) ?? treeIn(r, bySpec.get(p.specId ?? -1)?.contexts);
+  const ctxRef = ownBuild ?? (sameDifficulty ? treeIn(r, b.context) : null) ?? treeIn(r, specBench(p.specId)?.contexts);
   const covered = new Set(r.findings.map((f) => f.spellId).filter((x): x is number => x != null));
   const context = ctxRef ? compareContext(pull, p, ctxRef, covered) : null;
   return { n: b.n, otherDifficulty: !sameDifficulty, checks, cdUsage, mix, cooldowns, potion, opener: sameDifficulty ? bossOpener(r, b) : null, windows: distinct.slice(0, 5), decisions, context, defensives };
@@ -186,11 +184,11 @@ function treeIn<T>(r: RotationResult, byTree: Record<string, T> | undefined): T 
 }
 
 /** Referência de decisões dos tops da spec na árvore do player (quem gasta cada proc, cooldowns). */
-export const decisionRefFor = (p: PlayerStats): DecisionRef | null => (p.rotation ? treeIn(p.rotation, bySpec.get(p.specId ?? -1)?.decisions) : null);
+export const decisionRefFor = (p: PlayerStats): DecisionRef | null => (p.rotation ? treeIn(p.rotation, specBench(p.specId)?.decisions) : null);
 
 /** Decisões do player contra as dos tops (os cooldowns do boss só na mesma dificuldade). */
 function decisionsFor(pull: Pull, p: PlayerStats, b: BossBench, sameDifficulty: boolean): DecisionFinding[] {
-  const ref = treeIn(p.rotation!, bySpec.get(p.specId ?? -1)?.decisions);
+  const ref = treeIn(p.rotation!, specBench(p.specId)?.decisions);
   const pov = povOf(pull, p);
   if (!ref || !pov) return [];
   return compareDecisions(pov, ref, sameDifficulty ? (treeIn(p.rotation!, b.cds) ?? undefined) : undefined);

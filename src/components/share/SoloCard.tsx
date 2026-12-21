@@ -2,9 +2,9 @@ import { mmss, num } from '../../lib/format';
 import { outputPerSec, type CooldownInfo, type Sample, outputUnit } from '../../lib/performance';
 import { advantageWindows, castDiff, costLabel as costTierLabel, lateDeath, losses, myDeaths, myMechanicFailures, relevantSpells, takenMoreThan, type Loss } from '../../lib/solo';
 import { specLabel } from '../../lib/specs';
-import { scoreTier } from '../../lib/score';
+import { scoreTone } from '../../lib/score';
 import { SpellIcon, SpellName } from '../SpellIcon';
-import { BossName, PlayerName } from '../Names';
+import { BossName, Colored, PlayerName } from '../Names';
 import { CooldownCompare } from '../perf/CooldownCompare';
 import { Card, Section, type CardDetail } from './common';
 import { messagesOf, useMessages } from '../../i18n';
@@ -77,7 +77,7 @@ export function SoloShareCard({
         </div>
         <div>
           <span className="share-muted small">{t.rotation}</span>
-          <strong>{r ? <span className={`score-pill ${scoreTier(r.score)}`}>{r.score}</span> : '—'}</strong>
+          <strong>{r ? <span className={`score-pill ${scoreTone(r.score)}`}>{r.score}</span> : '—'}</strong>
           {r && <span className="share-muted small">{t.idle(mmss(r.downtimeMs))}</span>}
         </div>
         <div>
@@ -96,7 +96,7 @@ export function SoloShareCard({
           <ol className="share-losses">
             {shown.map((l) => (
               <li key={l.key}>
-                {l.spellId != null && <SpellIcon spellId={l.spellId} size={16} />} <strong>{l.title}</strong> <span className="share-muted">· {costLabel(l, unit)}</span>
+                {l.spellId != null && <SpellIcon spellId={l.spellId} size={16} />} <strong><Colored text={l.title} plainStart={l.spellId != null} /></strong> <span className="share-muted">· {costLabel(l, unit)}</span>
                 {l.tip && <div className="share-muted small">{l.tip}</div>}
               </li>
             ))}
