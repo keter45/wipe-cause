@@ -2,6 +2,7 @@
 
 * **Author:** @keter45
 * **Status:** Implemented
+* **Mudou depois (v0.72.0):** ver as noites da guilda exige entrar com o Warcraft Logs e ter um personagem na guilda. Onde este design fala em ver só com a chave do link, sem login, vale esta regra.
 * **Date:** 2026-12-09. Veio do pedido do desenvolvedor: "seria de suma importância se uma pessoa
   conseguisse fazer a análise e essa análise ficar disponível para as pessoas conseguirem acessar pela
   página", mostrando "somente para as pessoas da guilda", sem banco de dados e, se for o caso, saindo
@@ -224,8 +225,8 @@ entradas: a lista mostra as duas, com quem publicou. Juntar as duas fica para de
 | Rota | Quem pode | O que faz |
 | :--- | :--- | :--- |
 | `POST /api/session` | quem tem o token do WCL | Chama `currentUser { id name guilds { id name server currentUserRank } }` no WCL com o token (o `currentUserRank` é pedido novo; hoje o app e o site pedem só `id name guilds`), devolve uma sessão assinada (HMAC, 24 h) com o id do usuário, as guildas e o rank. O token do WCL não fica guardado. |
-| `POST /api/invoke` | chave da guilda (`x-wipe-guild-key`) ou sessão de membro | O mesmo contrato do link de visualização, para os comandos de leitura: `history_list`, `history_load`, `fight_replay`, `share_prefs_get` |
-| `PUT /api/g/<guild>/n/<night>/...` | sessão de membro da guilda | Grava um arquivo da noite (na noite de outra pessoa, só depois de um `begin` com `replace`; acima do limite da guilda, recusa); `POST .../commit` soma o tamanho dos arquivos que chegaram e grava a linha no D1 por último, para uma noite pela metade nunca aparecer |
+| `POST /api/invoke` | sessão de membro da guilda (a chave do link não basta) | O mesmo contrato do link de visualização, para os comandos de leitura: `history_list`, `history_load`, `fight_replay`, `share_prefs_get` |
+| `PUT /api/g/<guild>/blob?night=<night>&part=<parte>` | sessão de membro da guilda | Grava um arquivo da noite (na noite de outra pessoa, só depois de um `begin` com `replace`; acima do limite da guilda, recusa); `POST /api/g/<guild>/commit` soma o tamanho dos arquivos que chegaram (se o KV ainda não mostra um dos replays por pull, vale o maior entre a soma e o tamanho informado) e grava a linha no D1 por último, para uma noite pela metade nunca aparecer |
 | `DELETE /api/g/<guild>/n/<night>` | quem publicou ou administrador | Apaga a noite |
 | `POST /api/g/<guild>/key` | administrador | Gera a chave nova e devolve o link |
 
@@ -356,12 +357,12 @@ No site, os mesmos comandos ficam em `src/web/guild.ts`, chamando `fetch` direto
 
 ### Verification Plan
 
-- **API:** testes da Function para cada rota: chave certa, errada e trocada; sessão de outra guilda;
+- **API:** testes da Function para cada rota: sem sessão (mesmo com a chave do link), sessão de outra guilda e não membro recusados;
   noite pela metade sem commit não aparece; apagar por quem não publicou é recusado.
 - **Sessão:** com as chaves de teste do WCL (`samples/wcl-credentials.env`), abrir a sessão e conferir
   as guildas e o rank devolvidos.
 - **Ponta a ponta:** num deploy de teste (`<branch>.wipe-cause.pages.dev`), publicar a noite de
-  27/10 pelo app e pelo site, abrir o link numa janela anônima e conferir lista, resumo, um pull,
+  27/10 pelo app e pelo site, abrir o link numa janela anônima, entrar com uma conta da guilda no Warcraft Logs e conferir lista, resumo, um pull,
   replay completo e Evolução, com o console sem erros.
 - **CPU e tamanho:** medir no painel do Cloudflare o tempo de CPU das rotas (deve ficar bem abaixo de
   10 ms) e o tamanho de uma noite de 29 pulls publicada.

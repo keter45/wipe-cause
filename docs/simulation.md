@@ -133,13 +133,14 @@ dificuldade + noite (`src/lib/botSim.ts`). O perfil usado aparece no fim, para c
 Raidbots. Em dev no navegador: `WIPE_DEV_SIMC_EXE` (`vite.config.ts`) faz o vite rodar um simc local.
 
 
-**A) Números agregados**, com várias iterações (≈1000): DPS, casts por minuto de cada skill, atraso
-médio dos cooldowns, procs desperdiçados, tempo com cada buff, tempo parado. Mesma tela da comparação
-com os tops, com o robô no lugar deles.
+**A) Números agregados**, com várias iterações (≈1000): DPS, dano por habilidade, dano ao longo da luta
+e casts por minuto de cada skill. Os procs desperdiçados e os cooldowns segurados vêm das lutas avulsas
+(item B). Mesma tela da comparação com os tops, com o robô no lugar deles.
 
-**B) Decisões**, com o log de ações do robô em várias seeds: para cada situação que a rotação da spec
-considera (proc ativo, recurso, cooldown pronto, alvos), o que o robô escolhe e com que frequência.
-Depois, cada cast do player é checado no estado real dele (buffs, recursos e recargas lidos do log).
+**B) Decisões**, com o log de ações do robô em várias seeds: com cada proc
+ativo, o que o robô escolhe e com que frequência; os cooldowns, pela recarga.
+Depois, cada cast do player é checado com os buffs que ele tinha no log. Recurso e número de alvos não
+entram nessa conta.
 Erro só quando o robô quase nunca faria aquilo naquele estado: "aos 1:42 você usou Y com o proc Z
 ativo; o robô usa X em 95% das vezes". É a mesma ideia das *decisões da rotação* (tops X→Y × você
 X→Z), com o robô como referência.

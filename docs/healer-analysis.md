@@ -61,7 +61,7 @@ Pontuação de semelhança, para ordenar o que sobrou:
 - duração do kill parecida.
 
 Sinais de log distorcido (o log é descartado, em `pickRefs` de `src/lib/healer.ts`):
-- **dano tomado pela raid por segundo** acima de 1,35× a mediana dos outros candidatos do mesmo
+- **dano tomado pela raid por segundo** acima de 1,35× a mediana dos candidatos do mesmo
   boss (a raid tomou dano demais para inflar a cura);
 - um healer com fatia da cura total da raid acima de 1,6× a fatia justa (1/nº de healers), em
   qualquer composição;
@@ -130,7 +130,9 @@ referência. Exemplos do guia atual (o vídeo é de um patch anterior):
 
 Regra de exibição (a mesma lição dos DPS sobre X→Y): uma sequência só vira dica quando **os logs de
 referência cumprem** a sequência (mediana alta) e o player não. Se nem a referência cumpre, ou a
-sequência depende de talento ou árvore de herói que o player não tem, ela não aparece.
+sequência depende de talento ou árvore de herói que o player não tem, ela não aparece. Isso vale para as
+dicas da ficha do healer; **Para o próximo pull** mostra as checagens da rotação da spec mesmo sem
+referência.
 
 ### 3.5 Casts com proc e casts "duros"
 
@@ -209,7 +211,8 @@ Mesma linguagem da aba Desempenho dos DPS (placar, "Para o próximo pull" e abas
    importa (uma frase) e, nas checagens da spec e na mana zerada, o momento da luta para ver no
    replay.
 5. **Silêncio quando não há base**: menos de 3 logs de referência, ou a referência não cumpre o
-   que estamos cobrando → a métrica aparece só como número, sem dica.
+   que estamos cobrando → a métrica aparece só como número, sem dica (na ficha do healer; as checagens
+   do YAML seguem em **Para o próximo pull**).
 6. **Dica de raid separada de dica de healer**: dano tomado acima do normal, mortes por mecânica e
    falta de healer na composição são da raid, não do healer. Hoje o aviso de dano tomado aparece
    num bloco à parte na ficha do healer; levar essas dicas para o resumo da noite está pendente.
@@ -254,12 +257,12 @@ Mesma estratégia que deu certo nos DPS: protótipo curto, medir, só então gen
      mecânica é estratégia);
    - a referência "cumpre" uma checagem com mediana ≥ 85%; dica só com o player 5 pontos abaixo do
      p25 e 12 pontos (15 em proc) abaixo da mediana; no tempo parado, 2 e 5 pontos; no uso de
-     cooldown, 5 pontos abaixo do p25 e 25 abaixo da mediana (30 com um log só);
+     cooldown, 5 pontos abaixo do p25 e 25 abaixo da mediana;
    - uptime dos HoTs sem checagem no YAML saiu das dicas (varia com o estilo).
    Teto do teste de calibração: até 35% dos logs de referência com alguma dica (os de referência não são tops; parte das
    dicas entre eles é erro de verdade).
 6. **As 7 specs** (2026-10-11): Discipline Priest, Holy Priest, Holy Paladin, Restoration Druid,
-   Restoration Shaman, Mistweaver Monk e Preservation Evoker, com 64 a 72 logs de referência cada (8 por
+   Restoration Shaman, Mistweaver Monk e Preservation Evoker, com 64 a 72 logs de referência cada (até 8 por
    chefe: contagem da baixa daquela data, feita com `--per-boss 8`; o padrão do script é 4). Calibração (referência contra referência) com dica em 13% a 26% dos logs (medição manual datada de 2026-10-11; o `healer.calibration.test.ts` só impõe o teto de 35% e não grava o valor por spec); o resto do que
    aparece é erro de verdade desses players (proc gasto no spell errado, mana sobrando).
    Ajustes que saíram da calibração e das referências:
