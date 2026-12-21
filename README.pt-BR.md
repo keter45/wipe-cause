@@ -112,7 +112,7 @@ No **modo ao vivo**, veja a análise entre pulls e envie automaticamente o cart�
 
 O app adiciona vídeos do Warcraft Recorder, posts automáticos no Discord, o ao vivo com a janela fechada e atualizações automáticas. **O navegador faz a mesma análise localmente**, sem instalar, e acompanha a raid com a aba aberta.
 
-**Para a guilda ver sem log:** com uma noite aberta, o botão **Publicar para a guilda** no topo publica a análise e os replays no site (login do Warcraft Logs). Quem é da guilda abre pelo link da guilda, em *Configurações → Guilda*, sem instalar nem logar. No app desktop, com o ao vivo ligado, cada pull vai para o site sozinho.
+**Para a guilda ver sem log:** com uma noite aberta, o botão **Publicar para a guilda** no topo publica a análise e os replays no site (login do Warcraft Logs). Quem é da guilda abre pelo link da guilda, em *Configurações → Guilda*, sem instalar, entrando com o Warcraft Logs (é preciso ter um personagem na guilda). No app desktop, com o ao vivo ligado, cada pull vai para o site sozinho.
 
 Para linkar direto um pull, passe o report e o fight do Warcraft Logs: `https://wipe-cause.pages.dev/?report=<código>&fight=<id>` (com o Warcraft Logs conectado; sem `fight`, abre no resumo da noite).
 

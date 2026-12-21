@@ -305,8 +305,8 @@ meça a distância de cada atingido até o centro (o meio do soak) e escolha o r
   pontilhado e sem preenchimento, com quem usou no ícone e na dica. Tracejado continua sendo "vai
   cair" (aviso). O fundo da arena fica cinza e escuro (`saturate` + `brightness`), para as cores de
   classe e de perigo aparecerem por cima.
-- **Linha do tempo por mecânica:** uma faixa por mecânica, marca cheia = deu errado, vazada =
-  aconteceu e tudo bem. Faixas finas, com rolagem própria, e os controles colados no mapa: a linha
+- **Linha do tempo por mecânica:** uma faixa por mecânica, traço alto na cor do erro = deu errado,
+  traço baixo e fino, verde = aconteceu e tudo bem. Faixas finas, com rolagem própria, e os controles colados no mapa: a linha
   do tempo não pode empurrar o mapa para fora da tela. A faixa por mecânica é opcional (desligada,
   as falhas e os frontais ficam numa faixa só). Cada mecânica tem um nível, que o usuário troca em
   **Níveis** (padrão: a `severity` da regra; o mesmo nível da tela Mecânicas do boss, design
@@ -337,7 +337,7 @@ meça a distância de cada atingido até o centro (o meio do soak) e escolha o r
 - Sem log local (ou para usar os logs de outras guildas depois de um hotfix), meça nos eventos do
   Warcraft Logs (`scripts/wcl-fetch.mjs`): cada evento com advanced logging traz `x`/`y` em
   centésimos de jarda, do `resourceActor` (1 = quem lançou, 2 = o alvo), com os eixos girados em
-  relação ao log, (x, y) = (−y do log, x do log) ÷ 100, e o `facing` em centésimos de radiano no
+  relação ao log, x do log = y do WCL ÷ 100 e y do log = −x do WCL ÷ 100, e o `facing` em centésimos de radiano no
   sentido horário. `wipe-cli wcl <pasta> --spells` lista as spells do boss.
 - Posição numa linha com advanced logging: os dois decimais seguidos de um inteiro (o uiMapID) e de
   outro decimal (a direção) são x e y, em qualquer tipo de evento. O bloco é de quem lançou, menos no
