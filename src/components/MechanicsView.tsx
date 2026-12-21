@@ -18,7 +18,7 @@ import { tr, useMessages } from '../i18n';
 import { mechMsg } from './MechanicsView.i18n';
 import { Hint } from './ui/Hint';
 import { Clamp } from './ui/Clamp';
-import { mechanicMistakes } from '../lib/blame';
+import { extraHits, mechanicMistakes, playerMistakes } from '../lib/blame';
 import { readOnly } from '../lib/api';
 import { hasBossRules } from '../lib/rulesGuide';
 import { RulesGuide, RulesGuideLine } from './RulesGuide';
@@ -132,7 +132,8 @@ function MechanicCard({ m, pull, classes, data, expanded, onToggle, onSeeAll }: 
   const [snapIdx, setSnapIdx] = useState<number | null>(null);
   const snaps = m.snapshots ?? [];
   const seek = useSeek();
-  const blamed = m.players.filter((p) => !p.credit);
+  // mais erros primeiro (nos stacks, mais stacks), como o número da linha
+  const blamed = m.players.filter((p) => !p.credit).sort((a, b) => playerMistakes(m, b) - playerMistakes(m, a) || b.count - a.count);
   const credits = m.players.filter((p) => p.credit);
 
   return (
@@ -193,7 +194,8 @@ function MechanicCard({ m, pull, classes, data, expanded, onToggle, onSeeAll }: 
                     <td>
                       <PlayerName name={p.name} guid={p.guid} />
                     </td>
-                    <td className="num">{m.kind === 'stack_limit' ? t.stacks(p.count) : `${p.count}×`}</td>
+                    <td className="num">{m.kind === 'stack_limit' ? t.stacks(p.count) : `${playerMistakes(m, p)}×`}</td>
+                    <td className="num muted">{extraHits(m, p) != null ? t.hits(p.count) : ''}</td>
                     <td className="num muted">{p.amount ? num(p.amount) : ''}</td>
                     <td className="muted">
                       {p.firstT != null && (

@@ -50,10 +50,14 @@ describe('summarizeNight', () => {
     expect(s.totalMs).toBe(300_000 + 15 * 60_000 + 30_000);
   });
 
-  it('acha melhor pull, kills e a maior causa', () => {
+  it('o melhor é o kill, quando houve; sem kill, o wipe que mais avançou', () => {
+    expect(s.best).toMatchObject({ pull: { id: 2 }, hp: 0, label: 'Kill' });
+    expect(summarizeNight(pulls.slice(0, 2)).best).toMatchObject({ pull: { id: 1 }, hp: 12 });
+  });
+
+  it('acha kills e a maior causa', () => {
     expect(s.kills).toBe(1);
     expect(s.wipes).toBe(2);
-    expect(s.best?.pull.id).toBe(1);
     expect(s.causes[0]).toMatchObject({ key: 'orb', triggers: 1, deaths: 2, failures: 1 });
   });
 

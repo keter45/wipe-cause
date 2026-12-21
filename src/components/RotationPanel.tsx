@@ -7,6 +7,7 @@ import { mmss, uniqueSeconds, percentOf, shortSecs } from '../lib/format';
 import { openExternal } from '../lib/api';
 import { useSeek } from '../lib/wcr';
 import { scoreTier } from '../lib/score';
+import { fineTitle } from '../lib/solo';
 import { SpellIcon, SpellName } from './SpellIcon';
 import { PlayAt } from './VideoPanel';
 import { DecisionList } from './DecisionList';
@@ -110,7 +111,7 @@ export function RotationPanel({
       )}
       {fine.length > 0 && (
         <p className="muted small rot-fine">
-          {t.fine(fine.map((f) => tr(f.title)).join(' · '))}
+          {t.fine(fine.map((f) => fineTitle(tr(f.title))).join(' · '))}
         </p>
       )}
 

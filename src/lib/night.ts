@@ -3,8 +3,8 @@
 
 import type { Pull } from '../types';
 import { analyzePull, lowestBossHp } from './verdict';
-import { bestWipe, progressLabel } from './phases';
-import { blameFactor, mechanicMistakes, mistakes, PERSONAL_BLAME } from './blame';
+import { bestPull, progressLabel } from './phases';
+import { blameFactor, mechanicMistakes, PERSONAL_BLAME, playerMistakes } from './blame';
 import { scorePull } from './score';
 import { deathKey, massDeathKeys } from './massDeaths';
 import { median } from './stats';
@@ -98,7 +98,7 @@ export interface NightSummary {
   pulls: Pull[];
   wipes: number;
   kills: number;
-  /** o wipe que mais avançou (fase, depois vida) e o resultado dele ("P3 82.2%") */
+  /** o melhor pull: o primeiro kill; sem kill, o wipe que mais avançou (fase, depois vida). `label` = "Kill" ou "P3 82.2%" */
   best: { pull: Pull; hp: number; label: string } | null;
   startMs: number;
   endMs: number;
@@ -168,8 +168,7 @@ export function summarizeNight(allPulls: Pull[]): NightSummary {
           continue;
         }
         if (!PERSONAL_BLAME.has(m.kind)) continue;
-        // stack_limit conta como 1 erro (count = stacks)
-        const n = m.kind === 'stack_limit' ? 1 : mistakes(mp);
+        const n = playerMistakes(m, mp);
         a.mechanicErrors += n;
         a.mechanicErrorsWeighted += n * (SEVERITY_WEIGHT[m.severity] ?? 0) * blameFactor(m, roleOf.get(mp.guid));
         errorsThisPull.set(mp.guid, (errorsThisPull.get(mp.guid) ?? 0) + n);
@@ -228,7 +227,7 @@ export function summarizeNight(allPulls: Pull[]): NightSummary {
     });
 
   const wipes = pulls.filter((p) => !p.success);
-  const top = bestWipe(wipes);
+  const top = bestPull(pulls);
   const best = top ? { pull: top, hp: lowestBossHp(top) ?? 100, label: progressLabel(top) } : null;
 
   return {

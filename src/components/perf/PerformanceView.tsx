@@ -12,8 +12,8 @@ import { PerfShareCard } from '../share/PerfCard';
 import { compareWithTops } from '../../lib/bench';
 import { compareWithLog, povOf } from '../../lib/decisions';
 import { decisionRefFor } from '../../lib/bench';
-import { losses, mergeLosses, missedCooldowns, referenceLosses } from '../../lib/solo';
-import { messagesOf, tr, useMessages } from '../../i18n';
+import { fineChecks, losses, mergeLosses, missedCooldowns, referenceLosses } from '../../lib/solo';
+import { messagesOf, useMessages } from '../../i18n';
 import { perfViewMsg } from './perf.i18n';
 import { perfPageMsg } from './page.i18n';
 import { wclTopsMsg } from '../WclTops.i18n';
@@ -196,7 +196,7 @@ function Comparison({
     () => mergeLosses(losses(me, bench), referenceLosses(me, ref, cds, [...decisions, ...(bench?.decisions ?? [])], bench, refShort), missedCooldowns(me)),
     [me, bench, ref, cds, decisions, refShort],
   );
-  const fine = (me.player.rotation?.findings ?? []).filter((f) => f.count === 0 && f.id !== 'cooldowns').map((f) => tr(f.title));
+  const fine = fineChecks(me.player.rotation, fixes);
   const missed = useMemo(() => new Set([...fixes.flatMap((l) => (l.spellId != null ? [l.spellId] : [])), ...missedCooldowns(me)]), [fixes, me]);
   const openerMissing = (bench?.opener ? bench.opener.missing?.length : me.player.rotation?.opener?.missing.length) ?? 0;
   const curTab = tab ?? firstTab(fixes[0]?.kind ?? null, openerMissing > 0);

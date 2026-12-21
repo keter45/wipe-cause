@@ -1,4 +1,6 @@
 import type { BossState, Pull } from '../types';
+import { phaseShort, progressLabel, reachedPhase } from './phases';
+import { lowestBossHp } from './verdict';
 
 /** Abaixo disso o boss conta como morto (a vida pode parar em 1 ponto na troca de fase). */
 const DEAD_PCT = 0.1;
@@ -7,6 +9,34 @@ export interface HeaderBoss {
   name: string;
   hp: number | null;
 }
+export interface HeaderProgress {
+  /** número grande: a mesma vida da lista de pulls e do Início (no corte, quando há) */
+  big: { label: string; title: string; hp: number | null; isPhase: boolean } | null;
+  /** os outros bosses, numa linha menor */
+  small: HeaderBoss[];
+  /** como o pull terminou de verdade, quando a cascata depois do corte mudou o número */
+  atEnd: string | null;
+}
+
+/**
+ * O progresso no cabeçalho do pull. O rótulo é o do boss principal quando a vida é a dele; num boss de
+ * várias fases, ou quando a vida da fase soma mais de um boss, é a fase, e o principal desce para a
+ * linha menor.
+ */
+export function headerProgress(pull: Pull, head = bossHeader(pull)): HeaderProgress {
+  const { main, others } = head;
+  const byMain = { big: main && { label: main.name, title: main.name, hp: main.hp, isPhase: false }, small: others, atEnd: null };
+  if (pull.success) return byMain;
+  const end = pull.cutoffT == null ? null : progressLabel({ ...pull, cutoffT: null });
+  const atEnd = end !== progressLabel(pull) ? end : null;
+  const hp = lowestBossHp(pull);
+  const phase = reachedPhase(pull);
+  if (hp == null || (!phase && main?.hp != null && Math.abs(main.hp - hp) < 0.05)) return { ...byMain, atEnd };
+  const first = pull.phaseMarks?.[0];
+  const label = phase ?? (first ? { short: phaseShort(first.key), name: first.name } : { short: 'Boss', name: pull.encounterName });
+  return { big: { label: label.short, title: label.name, hp, isPhase: true }, small: main ? [main, ...others] : others, atEnd };
+}
+
 export interface HeaderAdds {
   name: string;
   count: number;

@@ -23,5 +23,15 @@ export const blameFactor = (m: { kind: string; tankFull?: boolean }, role: strin
  */
 export const mistakes = (mp: { count: number; incidents?: number }) => mp.incidents ?? mp.count;
 
+/**
+ * O número de erros que as telas mostram para um player numa mecânica: as ocorrências, e 1 em
+ * `stack_limit` (lá `count` é o maior número de stacks). Toda soma "por player" passa por aqui, para
+ * a mesma mecânica dar o mesmo número em todo lugar.
+ */
+export const playerMistakes = (m: { kind: string }, mp: { count: number; incidents?: number }) => (m.kind === 'stack_limit' ? 1 : mistakes(mp));
+
+/** Acertos do player quando são mais que os erros (ficou vários ticks no mesmo erro); null = o mesmo número. */
+export const extraHits = (m: { kind: string }, mp: { count: number; incidents?: number }) => (m.kind !== 'stack_limit' && mp.count > mistakes(mp) ? mp.count : null);
+
 /** Erros da mecânica no pull: as ocorrências somadas (dano evitável) ou as falhas. */
 export const mechanicMistakes = (m: { failures: number; incidents?: number }) => m.incidents ?? m.failures;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MechanicResult, RotationFinding, RotationResult } from '../types';
-import { advantageWindows, casesToFix, castDiff, losses, mergeLosses, referenceLosses, soloEvolution, soloNight, takenMoreThan, type Loss } from './solo';
+import { advantageWindows, casesToFix, castDiff, fineChecks, fineTitle, lateDeath, losses, myDeaths, myMechanicFailures, mergeLosses, referenceLosses, soloEvolution, soloNight, takenMoreThan, type Loss } from './solo';
 import { detectCooldowns } from './performance';
 import { meIn } from './mode';
 import { graphTimeline } from './wclApi';
@@ -16,6 +16,51 @@ const rotation = (findings: RotationFinding[], over: Partial<RotationResult> = {
 const mechanic = (over: Partial<MechanicResult>): MechanicResult => ({
   key: 'm', name: 'Onda', spellId: 5, kind: 'avoidable_damage', severity: 'major', tip: 'Saia da onda.', evaluated: true, failures: 1, summary: '',
   players: [], events: [], ...over,
+});
+
+describe('números do player batem com os das outras telas', () => {
+  it('erros por ocorrência; os acertos só quando são mais', () => {
+    const me = player('A');
+    const p = pull(0, 0, 60_000, {
+      players: [me],
+      mechanics: [
+        mechanic({ failures: 19, incidents: 4, players: [{ guid: 'A', name: 'A-Realm', count: 9, incidents: 2, amount: 0, firstT: 1, credit: false, message: 'A pegou 9x' }] }),
+        mechanic({ key: 's', name: 'Stacks', kind: 'stack_limit', players: [{ guid: 'A', name: 'A-Realm', count: 12, amount: 0, firstT: 1, credit: false, message: '' }] }),
+      ],
+    });
+    const s = { pull: p, player: me };
+    expect(myMechanicFailures(s).map((f) => [f.mistakes, f.hits])).toEqual([[2, 9], [1, null]]);
+    expect(soloNight([p], 'A-Realm')[0].pulls[0].mechFails).toBe(3);
+    expect(losses(s).map((l) => l.title)).toEqual(expect.arrayContaining(['Onda: 2 erros', 'Stacks: 1 erro']));
+  });
+
+  it('morte depois do corte não conta, mas não é sobreviver', () => {
+    const me = player('A');
+    const s = { pull: pull(0, 0, 60_000, { players: [me], cutoffT: 30_000, deaths: [death('A', 40_000, { ignored: true })] }), player: me };
+    expect(myDeaths(s)).toEqual([]);
+    expect(lateDeath(s)?.t).toBe(40_000);
+    expect(soloNight([s.pull], 'A-Realm')[0].pulls[0]).toMatchObject({ died: null, diedLate: 40_000 });
+    expect(lateDeath({ pull: pull(1, 0, 60_000, { players: [me] }), player: me })).toBeNull();
+  });
+
+  it('o que foi bem é dito como acerto, e não com o título do erro', () => {
+    expect(fineTitle('Divine Purpose perdido')).toBe('Divine Purpose: nenhum perdido');
+    expect(fineTitle('Holy Power desperdiçado')).toBe('Holy Power: nada desperdiçado');
+    expect(fineTitle('Expurgation fora do alvo')).toBe('Expurgation mantido no alvo');
+    expect(fineTitle('Swiftmend parado')).toBe('Swiftmend: usado na hora');
+    expect(fineTitle('Tempo sem castar')).toBe('Sem tempo parado');
+    expect(fineTitle('Vanish sem Garrote')).toBe('Vanish sem Garrote: nenhuma vez');
+  });
+
+  it('checagem que já está na lista de erros não aparece com ✓', () => {
+    const me = player('A', {
+      damageDone: 1_000_000,
+      rotation: rotation([finding({ id: 'abc', kind: 'downtime', title: 'Tempo sem castar' }), finding({ id: 'dp', title: 'Divine Purpose perdido', spellId: 7 }), finding({ id: 'hs', title: 'Hot Streak! perdido' })], { downtimeMs: 9_000 }),
+    });
+    const ls = losses({ pull: pull(0, 0, 60_000, { players: [me] }), player: me });
+    expect(fineChecks(me.rotation, ls)).toEqual(['Divine Purpose: nenhum perdido', 'Hot Streak!: nenhum perdido']);
+    expect(fineChecks(me.rotation, [...ls, { ...ls[0], key: 'dec:x', spellId: 7 }])).toEqual(['Hot Streak!: nenhum perdido']);
+  });
 });
 
 describe('modo solo', () => {

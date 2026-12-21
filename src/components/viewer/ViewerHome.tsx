@@ -11,7 +11,7 @@ import { ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Radio, SlidersHor
 import type { Pull } from '../../types';
 import type { PullTab } from '../PullView';
 import type { LiveStatus } from '../../lib/api';
-import { analyzePull, lowestBossHp } from '../../lib/verdict';
+import { analyzePull, lowestBossHp, pullMistakes } from '../../lib/verdict';
 import { bossKey, summarizeNight } from '../../lib/night';
 import { phaseCountOf, progressLabel, pullProgress, reachedPhase } from '../../lib/phases';
 import { mechanicSpellId } from '../../lib/spells';
@@ -493,21 +493,7 @@ function TryReport({
   }, [pull]);
 
   // erros que pesaram, um por habilidade: quantos jogadores e quantas vezes
-  const mistakes = useMemo(() => {
-    const seen = new Set<number>();
-    const out: { spellId: number; name: string; people: number; times: number; at: number | null }[] = [];
-    for (const f of verdict.findings) {
-      if (f.spellId == null || seen.has(f.spellId) || (f.severity !== 'wipe' && f.severity !== 'major')) continue;
-      seen.add(f.spellId);
-      const m = pull.mechanics.find((x) => x.spellId === f.spellId && x.failures > 0);
-      const blamed = m ? m.players.filter((x) => !x.credit) : [];
-      const byDeath = verdict.decisiveDeaths.filter((d) => d.killingBlow?.spellId === f.spellId);
-      const people = blamed.length || new Set(byDeath.map((d) => d.guid)).size;
-      const times = m ? m.failures : byDeath.length;
-      out.push({ spellId: f.spellId, name: m?.name ?? byDeath[0]?.killingBlow?.spellName ?? '', people, times, at: findingMoment(f, pull, verdict.decisiveDeaths) });
-    }
-    return out.slice(0, 5);
-  }, [pull, verdict]);
+  const mistakes = useMemo(() => pullMistakes(pull, verdict).map((m) => ({ ...m, at: findingMoment(m.finding, pull, verdict.decisiveDeaths) })), [pull, verdict]);
   const maxTimes = Math.max(1, ...mistakes.map((m) => m.times));
 
   return (
@@ -566,7 +552,7 @@ function TryReport({
             </button>
           </div>
           <div className="vh-timeline" role="list" aria-label={t.deathsAria}>
-            {pull.cutoffT != null && <span className="vh-cut" style={{ left: `${(pull.cutoffT / span) * 100}%` }} title={t.wipeCall} />}
+            {pull.cutoffT != null && <span className="vh-cut" style={{ left: `${(pull.cutoffT / span) * 100}%` }} title={pull.wipeCall ? t.legendCall : t.legendCut} />}
             {deaths.map((d, i) => {
               const big = decisive.has(`${d.guid}:${d.t}`);
               const lane = lanes[i];
@@ -587,12 +573,12 @@ function TryReport({
               </span>
               {deaths.length > verdict.decisiveDeaths.length && (
                 <span className="vh-legend-item">
-                  <span className="vh-legend-dot" /> {t.legendAfter}
+                  <span className="vh-legend-dot" /> {t.legendOther}
                 </span>
               )}
               {pull.cutoffT != null && (
                 <span className="vh-legend-item">
-                  <span className="vh-legend-cut" /> {t.legendCut}
+                  <span className="vh-legend-cut" /> {pull.wipeCall ? t.legendCall : t.legendCut}
                 </span>
               )}
             </span>

@@ -1,6 +1,6 @@
 import { mmss, num } from '../../lib/format';
 import { outputPerSec, type CooldownInfo, type Sample, outputUnit } from '../../lib/performance';
-import { advantageWindows, castDiff, costLabel as costTierLabel, losses, myDeaths, myMechanicFailures, relevantSpells, takenMoreThan, type Loss } from '../../lib/solo';
+import { advantageWindows, castDiff, costLabel as costTierLabel, lateDeath, losses, myDeaths, myMechanicFailures, relevantSpells, takenMoreThan, type Loss } from '../../lib/solo';
 import { specLabel } from '../../lib/specs';
 import { scoreTier } from '../../lib/score';
 import { SpellIcon, SpellName } from '../SpellIcon';
@@ -44,6 +44,7 @@ export function SoloShareCard({
   const ls = losses(me);
   const shown = full ? ls : ls.slice(0, SUMMARY_LOSSES);
   const deaths = myDeaths(me);
+  const late = lateDeath(me);
   const mechs = myMechanicFailures(me);
   const r = me.player.rotation;
   const sameSpec = ref_ != null && ref_.player.specId === me.player.specId;
@@ -81,11 +82,12 @@ export function SoloShareCard({
         </div>
         <div>
           <span className="share-muted small">{t.survival}</span>
-          <strong className={deaths.length ? 'share-bad' : ''}>{deaths.length ? t.diedAt(mmss(deaths[0].death.t)) : t.aliveToEnd}</strong>
+          <strong className={deaths.length ? 'share-bad' : ''}>{deaths.length ? t.diedAt(mmss(deaths[0].death.t)) : late ? t.diedAt(mmss(late.t)) : t.aliveToEnd}</strong>
+          {!deaths.length && late && <span className="share-muted small">{t.afterCutoff}</span>}
         </div>
         <div>
           <span className="share-muted small">{t.mechErrors}</span>
-          <strong>{mechs.reduce((n, m) => n + m.player.count, 0)}</strong>
+          <strong>{mechs.reduce((n, m) => n + m.mistakes, 0)}</strong>
         </div>
       </div>
 
