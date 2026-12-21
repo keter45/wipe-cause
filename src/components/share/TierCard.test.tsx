@@ -57,7 +57,7 @@ describe('cartões do Resumo do tier', () => {
     expect(tierCards(titled, 'summary')).toEqual(['opening', 'versus', 'bosses', 'awards', 'titles']);
     expect(tierCards(titled, 'full')).toEqual(['opening', 'versus', 'bosses', 'awardsGood', 'awardsBad', 'titles', 'numbers']);
     const posts = tierPosts(d, 'summary');
-    expect(posts.every((p) => p.linkHash === 'tier')).toBe(true);
+    expect(posts.every((p) => p.view?.kind === 'tier')).toBe(true);
   });
 
   it('o cartão das guildas mostra o grupo como texto, sem os botões da tela', () => {

@@ -141,7 +141,7 @@ Evolução; o Discord usa o `sendPosts` que já existe (uma mensagem por cartão
 1. `TierPanels.tsx`: props opcionais nos painéis usados nos cartões: sem `onGroup`, o `TierVersus` mostra o grupo como texto (sem os botões); `calendar` no `TierTime`; `top` e `side` no `TierAwards`.
 2. `src/components/share/TierCard.tsx` com os cartões; textos em `share.i18n.tsx`; estilos em
    `styles.css` (`.share-card.tier-share`, `.tier-share-body`).
-3. `tierPosts` em `sharePosts.tsx` e o `ShareMenu` no cabeçalho da `TierView`. Os posts levam `linkHash: 'tier'`: o `sendPosts` monta no TS a linha com o link `#tier`, e o `append_link` do Rust não repete o link genérico.
+3. `tierPosts` em `sharePosts.tsx` e o `ShareMenu` no cabeçalho da `TierView`. Os posts levam `view: { kind: 'tier' }` (o link da guilda abre o Tier; sem ele, vale o link de visualização): o `sendPosts` monta no TS a linha com o link `#tier`, e o `append_link` do Rust não repete o link genérico.
 4. Link: chave `KEYS.tierShared` (guilda + reports enxutos) gravada pela `TierView`, em `SHARED_KEYS`;
    leitura no modo só para ver; Tier visível no link (`App.tsx`; a barra lateral já mostra o item quando recebe `onTier`); `#tier` se a Open
    Question 1 for aceita.

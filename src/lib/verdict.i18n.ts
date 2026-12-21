@@ -26,10 +26,10 @@ export const verdictMsg = defineMessages(
     fewDeathsDetail: 'Pode ser enrage (falta de dano) ou reset manual. Compare o DPS com os outros pulls.',
     kill: (time: string, deaths: number) => `Kill em ${time}${deaths ? ` com ${deaths} ${s(deaths, 'morte', 'mortes')}` : ''}`,
     bossAt: (hp: string | null) => (hp ? ` com boss em ${hp}` : ''),
-    wipeTrigger: (boss: string, trigger: string, time: string, deaths: number) =>
-      `Wipe${boss} — gatilho: ${trigger} aos ${time} (${deaths} ${s(deaths, 'morte ligada', 'mortes ligadas')})`,
-    wipeFirstDeath: (boss: string, who: string, spell: string | null, time: string) => `Wipe${boss} — começou com ${who} morrendo${spell ? ` para ${spell}` : ''} aos ${time}`,
-    wipeCall: (boss: string, time: string, trigger: string | null) => `Wipe${boss} — call de wipe aos ${time}${trigger ? ` (antes: ${trigger})` : ''}`,
+    wipe: (boss: string, cause: string) => `Wipe${boss} — ${cause}`,
+    causeTrigger: (trigger: string, time: string, deaths: number) => `gatilho: ${trigger} aos ${time} (${deaths} ${s(deaths, 'morte ligada', 'mortes ligadas')})`,
+    causeFirstDeath: (who: string, spell: string | null, time: string) => `começou com ${who} morrendo${spell ? ` para ${spell}` : ''} aos ${time}`,
+    causeCall: (time: string, trigger: string | null) => `call de wipe aos ${time}${trigger ? ` (antes: ${trigger})` : ''}`,
     wipeNoDeaths: (boss: string) => `Wipe${boss} sem mortes`,
   },
   {
@@ -55,10 +55,10 @@ export const verdictMsg = defineMessages(
     fewDeathsDetail: 'Could be an enrage (not enough damage) or a manual reset. Compare the DPS with the other pulls.',
     kill: (time: string, deaths: number) => `Kill in ${time}${deaths ? ` with ${deaths} ${s(deaths, 'death', 'deaths')}` : ''}`,
     bossAt: (hp: string | null) => (hp ? ` with the boss at ${hp}` : ''),
-    wipeTrigger: (boss: string, trigger: string, time: string, deaths: number) =>
-      `Wipe${boss} — trigger: ${trigger} at ${time} (${deaths} ${s(deaths, 'linked death', 'linked deaths')})`,
-    wipeFirstDeath: (boss: string, who: string, spell: string | null, time: string) => `Wipe${boss} — started with ${who} dying${spell ? ` to ${spell}` : ''} at ${time}`,
-    wipeCall: (boss: string, time: string, trigger: string | null) => `Wipe${boss} — wipe call at ${time}${trigger ? ` (before it: ${trigger})` : ''}`,
+    wipe: (boss: string, cause: string) => `Wipe${boss} — ${cause}`,
+    causeTrigger: (trigger: string, time: string, deaths: number) => `trigger: ${trigger} at ${time} (${deaths} ${s(deaths, 'linked death', 'linked deaths')})`,
+    causeFirstDeath: (who: string, spell: string | null, time: string) => `started with ${who} dying${spell ? ` to ${spell}` : ''} at ${time}`,
+    causeCall: (time: string, trigger: string | null) => `wipe call at ${time}${trigger ? ` (before it: ${trigger})` : ''}`,
     wipeNoDeaths: (boss: string) => `Wipe${boss} without deaths`,
   },
 );

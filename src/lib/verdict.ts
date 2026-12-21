@@ -38,6 +38,8 @@ const DETAIL_NAMES_MAX = 4;
 
 export interface Verdict {
   headline: string;
+  /** só o motivo, sem o resultado ("Gatilho: …"), para onde ele já está no título; null no kill e no wipe sem mortes */
+  cause: string | null;
   findings: Finding[];
   /** Mortes que aconteceram antes do efeito cascata (as que importam) */
   decisiveDeaths: Death[];
@@ -302,26 +304,25 @@ export function analyzePull(p: Pull, assignments: Assignments = assignmentsFor(p
   }
 
   const first = deaths[0];
-  let headline: string;
+  let cause: string | null = null;
   // boss de várias fases: a fase e a vida dos bosses dela ("P3 82.2%")
   const boss = t.bossAt(bossHp != null ? progressLabel(p) : null);
   // call de wipe que cortou a análise: o que levou a ela explica o wipe melhor que a 1ª morte
   const call = p.success ? null : wipeCallText(p);
   if (p.success) {
-    headline = t.kill(mmss(p.durationMs), deaths.length);
+    // o kill não tem motivo
   } else if (call && p.wipeCall) {
-    headline = t.wipeCall(boss, mmss(p.wipeCall.t), p.wipeCall.trigger ? triggerText(p.wipeCall.trigger) : null);
+    cause = t.causeCall(mmss(p.wipeCall.t), p.wipeCall.trigger ? triggerText(p.wipeCall.trigger) : null);
   } else if (p.trigger) {
     const trig = p.trigger;
-    headline = t.wipeTrigger(boss, trig.name, mmss(trig.t), trig.deaths);
+    cause = t.causeTrigger(trig.name, mmss(trig.t), trig.deaths);
   } else if (first) {
-    headline = t.wipeFirstDeath(boss, shortName(first.name), first.killingBlow?.spellName ?? null, mmss(first.t));
-  } else {
-    headline = t.wipeNoDeaths(boss);
+    cause = t.causeFirstDeath(shortName(first.name), first.killingBlow?.spellName ?? null, mmss(first.t));
   }
+  const headline = p.success ? t.kill(mmss(p.durationMs), deaths.length) : cause ? t.wipe(boss, cause) : t.wipeNoDeaths(boss);
 
   const order: Record<Severity, number> = { wipe: 0, major: 1, minor: 2, info: 3 };
   // o foco da progressão vem antes de tudo; depois, pela gravidade e pela importância da mecânica no boss
   findings.sort((a, b) => Number(!!b.focus) - Number(!!a.focus) || order[a.severity] - order[b.severity] || (b.priority ?? 0) - (a.priority ?? 0));
-  return { headline, findings, decisiveDeaths: decisive };
+  return { headline, cause: cause && cause[0].toUpperCase() + cause.slice(1), findings, decisiveDeaths: decisive };
 }

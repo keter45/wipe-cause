@@ -139,10 +139,11 @@ export function groupParts(heights: number[], overhead: number, max = MAX_PART_P
  * Um post com os cartões juntos (imagem, HTML, PDF); no Discord, `split` corta em imagens de até
  * ~1600 px, "Título (1/3)", uma por mensagem.
  */
-export function pagePosts(title: string, frame: PageFrame, sections: PageSection[]): SharePost[] {
+export function pagePosts(title: string, frame: PageFrame, sections: PageSection[], extra: Pick<SharePost, 'tone' | 'view'> = {}): SharePost[] {
   if (!sections.length) return [];
   const card = <PageCard frame={frame} sections={sections} />;
   const post: SharePost = {
+    ...extra,
     title,
     card,
     split: async () => {
@@ -153,6 +154,7 @@ export function pagePosts(title: string, frame: PageFrame, sections: PageSection
       const groups = groupParts(parts, overhead);
       if (groups.length <= 1) return [post];
       return groups.map((g, i) => ({
+        ...extra,
         title: `${title} (${i + 1}/${groups.length})`,
         card: <PageCard frame={frame} sections={g.flatMap((j) => blocks[j])} />,
       }));

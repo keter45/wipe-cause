@@ -2,6 +2,7 @@ import { createContext, useEffect, useState } from 'react';
 import { ArrowDownToLine, ArrowUpToLine, Clapperboard, ImageDown, MessageSquare } from 'lucide-react';
 import type { Pull } from '../types';
 import { hasBackend } from '../lib/api';
+import { pullTitle } from '../lib/discord';
 import { clipFileName, saveClip, sendToDiscord } from '../lib/share';
 import type { ClipMoment, ClipView } from '../lib/replayClip';
 import { clockText, fitClipRange, MAX_CUSTOM_SPAN_MS, parseClock } from '../lib/clipSpan';
@@ -91,7 +92,7 @@ export function ClipButton({ pull, title, moment, bounds, range, custom, onRange
       if (kind === 'save') {
         if (await saveClip(clip.bytes, clip.name)) setMsg({ ok: true, text: t.saved });
       } else {
-        await sendToDiscord(title, { clip: { bytes: clip.bytes, name: clip.name } });
+        await sendToDiscord({ title: pullTitle(pull), tone: pull.success ? 'kill' : 'wipe', view: { kind: 'pull', at: pull.startMs } }, { clip: { bytes: clip.bytes, name: clip.name } });
         setMsg({ ok: true, text: t.sent });
       }
     } catch (e) {

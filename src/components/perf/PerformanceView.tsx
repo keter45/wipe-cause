@@ -4,6 +4,7 @@ import type { Pull } from '../../types';
 import { mmss, num, shortName } from '../../lib/format';
 import { candidates, defaultReference, detectCooldowns, isHealer, outputPerSec, type Sample, outputUnit } from '../../lib/performance';
 import { ShareMenu } from '../share/ShareMenu';
+import { playerTitle } from '../../lib/discord';
 import { ErrorBoundary } from '../ErrorBoundary';
 import { RefsGate } from '../ui/RefsGate';
 import { specLabel } from '../../lib/specs';
@@ -260,7 +261,7 @@ function Comparison({
           <WclMenu links={links} />
           {ref && (
             <ShareMenu
-              posts={(detail) => [{ title: `${shortName(me.player.name)} - ${me.pull.encounterName} ${me.pull.difficultyName} - pull ${me.pull.pullNumber}`, card: <PerfShareCard me={me} ref_={ref} refName={refName} cds={cds} links={links} detail={detail} /> }]}
+              posts={(detail) => [{ title: playerTitle(me.player.name, me.pull), view: { kind: 'pull', at: me.pull.startMs }, card: <PerfShareCard me={me} ref_={ref} refName={refName} cds={cds} links={links} detail={detail} /> }]}
             />
           )}
         </span>

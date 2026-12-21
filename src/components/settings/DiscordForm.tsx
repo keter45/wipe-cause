@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { DISCORD_USERNAME } from '../../lib/discordConst';
 import { Send } from 'lucide-react';
 import { discordPost, discordSetConfig, type DiscordConfig } from '../../lib/api';
+import { setGuildLinkOn, useGuildLinkOn, withGuildLink } from '../../lib/discordLink';
 import { useMessages } from '../../i18n';
 import { discordFormMsg } from './DiscordForm.i18n';
 
@@ -15,12 +16,14 @@ export function DiscordForm({ current, onSaved }: { current: DiscordConfig | nul
   const [clip, setClip] = useState(current?.clip ?? true);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [sending, setSending] = useState(false);
+  const guildLink = useGuildLinkOn();
 
   async function test() {
     setSending(true);
     setMsg(null);
     try {
-      await discordPost({ username: DISCORD_USERNAME, content: t.testContent }, webhook.trim());
+      // igual às mensagens de verdade: com o link da guilda em cima, se estiver ligado
+      await discordPost(await withGuildLink({ username: DISCORD_USERNAME, content: t.testContent }), webhook.trim());
       setMsg({ ok: true, text: t.testSent });
     } catch (e) {
       setMsg({ ok: false, text: String(e) });
@@ -107,6 +110,19 @@ export function DiscordForm({ current, onSaved }: { current: DiscordConfig | nul
             {label}
           </label>
         ))}
+      </fieldset>
+      <fieldset className="set-switches">
+        <legend className="small">
+          <strong>{t.everyMessage}</strong>
+        </legend>
+        <label className="auto-live small">
+          <span className="switch">
+            <input type="checkbox" checked={guildLink} onChange={(e) => setGuildLinkOn(e.target.checked)} />
+            <span aria-hidden />
+          </span>
+          {t.guildLink}
+        </label>
+        <p className="small muted">{t.guildLinkHint}</p>
       </fieldset>
       {current?.webhook && current.auto === false && <p className="small warn">{t.paused}</p>}
       <p className="muted small">{t.footer()}</p>

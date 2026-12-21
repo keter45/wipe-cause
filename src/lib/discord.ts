@@ -3,7 +3,7 @@
 
 import { withOriginal } from './mechanicView';
 import type { Pull } from '../types';
-import { clockOf, mmss, pct, shortName } from './format';
+import { clockOf, dayMonth, mmss, shortName } from './format';
 import type { NightSummary } from './night';
 import { analyzePull } from './verdict';
 import { bossKey } from './night';
@@ -65,7 +65,10 @@ export function bossTitle(key: string, killed: boolean): string {
   return killed ? t.killTitle(key) : t.summaryTitle(key);
 }
 
-/** Resumo de um pull: gatilho, erros de mecânica, mortes decisivas, defensivos e interrupts. */
+/** Título do cartão de um jogador num pull (desempenho e Solo). */
+export const playerTitle = (name: string, p: Pull) => messagesOf(discordMsg).playerTitle(shortName(name), bossKey(p), p.pullNumber);
+
+/** Resumo de um pull: o motivo, os erros de mecânica, as mortes decisivas (e quem não usou defensivo) e os interrupts. */
 export function pullPayload(p: Pull, wclCode?: string | null): DiscordPayload {
   const v = analyzePull(p);
   const t = messagesOf(discordMsg);
@@ -78,10 +81,11 @@ export function pullPayload(p: Pull, wclCode?: string | null): DiscordPayload {
         .filter((x) => !x.credit)
         .slice(0, 5)
         .map((x) => shortName(x.name));
-      return `**${withOriginal(m.name, m.originalName)}** — ${tr(m.summary) || `${mechanicMistakes(m)}×`}${who.length ? `: ${who.join(', ')}` : ''}`;
+      return `**${withOriginal(m.name, m.originalName)}** · ${tr(m.summary) || `${mechanicMistakes(m)}×`}${who.length ? `: ${who.join(', ')}` : ''}`;
     });
-  const deaths = v.decisiveDeaths.map((d) => `${shortName(d.name)} (${mmss(d.t)}) — ${d.killingBlowMechanic ?? d.killingBlow?.spellName ?? '?'}`);
-  const noDefensive = [...new Set(v.decisiveDeaths.filter((d) => d.defensivesRecent.length === 0 && d.defensivesAvailable.length > 0).map((d) => shortName(d.name)))];
+  const deaths = v.decisiveDeaths.map((d) =>
+    t.death(mmss(d.t), shortName(d.name), d.killingBlowMechanic ?? d.killingBlow?.spellName ?? '?', d.defensivesRecent.length === 0 && d.defensivesAvailable.length > 0),
+  );
   const assignments = assignmentsFor(p);
   const passed = p.enemySpells.filter((e) => e.interruptible && e.casts > 0).map((e) => t.passed(e.name, e.casts));
   for (const m of p.mechanics.filter((m) => m.kind === 'interrupt')) {
@@ -97,15 +101,15 @@ export function pullPayload(p: Pull, wclCode?: string | null): DiscordPayload {
       {
         title: clip(title, 256),
         url: wclCode ? bossUrl(wclCode, p) : undefined,
-        description: clip(v.headline, 4096),
+        // o resultado já está no título: aqui só o motivo (o kill não tem)
+        description: v.cause ? clip(v.cause, 4096) : undefined,
         color: p.success ? GREEN : RED,
         fields: [
           ...field(t.mechanics, mechanics),
           ...field(t.deaths, deaths),
-          ...field(t.noDefensive, noDefensive),
           ...field(t.interrupts, passed),
         ].slice(0, 25),
-        footer: { text: t.footer(clockOf(p), mmss(p.durationMs), counted) },
+        footer: { text: t.footer(dayMonth(p), clockOf(p), mmss(p.durationMs), counted) },
       },
     ],
   };
@@ -128,16 +132,15 @@ export function bossPayload(title: string, s: NightSummary): DiscordPayload {
     .sort((a, b) => b.heroScore - a.heroScore)
     .slice(0, 3)
     .map((p) => t.hero(shortName(p.name), p.cleanPulls, p.pulls));
-  const best = s.kills ? 'Kill' : s.best ? t.bestPull(s.best.pull.pullNumber, pct(s.best.hp)) : '—';
   return {
     username: DISCORD_USERNAME,
     embeds: [
       {
         title: clip(bossTitle(title, s.kills > 0), 256),
-        description: t.summary(s.pulls.length, s.wipes, s.kills, best),
+        description: !s.best ? undefined : s.kills ? t.killedAt(s.best.pull.pullNumber, s.wipes) : t.bestOf(s.pulls.length, s.best.pull.pullNumber, s.best.label),
         color: s.kills ? GREEN : BLUE,
         fields: [...field(t.causes, causes), ...field(t.villains, villains), ...field(t.heroes, heroes)],
-        footer: { text: t.gap(mmss(s.avgGapMs)) },
+        footer: { text: t.gap(s.pulls[0] ? dayMonth(s.pulls[0]) : '', s.avgGapMs ? mmss(s.avgGapMs) : null) },
       },
     ],
   };

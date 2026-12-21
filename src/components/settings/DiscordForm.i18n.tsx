@@ -20,6 +20,9 @@ export const discordFormMsg = defineMessages(
     onKill: 'Cada kill, com o resumo do boss',
     onNight: 'O resumo da noite, no fim da raid',
     clip: 'Clipe animado dos erros, junto com o wipe',
+    everyMessage: 'Em toda mensagem',
+    guildLink: 'Link da guilda antes do cartão',
+    guildLinkHint: 'Abre o pull, o boss ou a noite no site, para quem não tem o app. Precisa de uma noite publicada; só membros da guilda conseguem ver.',
     paused: 'O envio automático está pausado pelo botão Discord no topo do app.',
     sendTest: 'Enviar teste',
     footer: () => (
@@ -47,6 +50,9 @@ export const discordFormMsg = defineMessages(
     onKill: 'Every kill, with the boss summary',
     onNight: 'The night summary, at the end of the raid',
     clip: 'Animated clip of the mistakes, with the wipe',
+    everyMessage: 'In every message',
+    guildLink: 'Guild link before the card',
+    guildLinkHint: "Opens the pull, boss or night on the site, for anyone without the app. Needs a published night; only guild members can see it.",
     paused: 'Automatic posting is paused by the Discord button at the top of the app.',
     sendTest: 'Send test',
     footer: () => (

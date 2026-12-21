@@ -21,13 +21,21 @@ describe('pullPayload', () => {
 
   it('título com HP, gatilho na descrição e culpados nos campos', () => {
     const e = pullPayload(p, 'xFLWV9Yay2HZwrQk').embeds[0];
-    expect(e.title).toBe('Wipe 1 · Boss · Mythic · boss em 50.0%');
-    expect(e.description).toContain('gatilho: Virulent Mutation (detonação)');
+    expect(e.title).toBe('Wipe 1 · Boss · Mythic · 50.0%');
+    // o resultado já está no título: a descrição é só o motivo
+    expect(e.description).toBe('Gatilho: Virulent Mutation (detonação) aos 0:11 (4 mortes ligadas)');
     expect(e.url).toContain('/reports/xFLWV9Yay2HZwrQk?boss=1&difficulty=5&wipes=1');
     const mech = e.fields.find((f) => f.name === 'Erros de mecânica')!;
-    expect(mech.value).toBe('**Virulent Mutation (detonação)** — 1 detonação de orb roxo: Rainface');
-    expect(e.fields.find((f) => f.name === 'Morreram sem defensivo')!.value).toBe('A');
-    expect(e.footer!.text).toBe('22:48 · 0:36 · 1 morte');
+    expect(mech.value).toBe('**Virulent Mutation (detonação)** · 1 detonação de orb roxo: Rainface');
+    expect(e.fields.find((f) => f.name === 'Mortes decisivas')!.value).toMatch(/^`0:11` \*\*A\*\* · .+ · não usou defensivo$/);
+    expect(e.footer!.text).toMatch(/ às 22:48 · 0:36 de luta · 1 morte$/);
+  });
+
+  it('kill: sem motivo, e o rodapé diz a duração', () => {
+    const e = pullPayload(pull(0, 0, 60_000, { success: true })).embeds[0];
+    expect(e.title).toBe('Kill · Boss · Mythic');
+    expect(e.description).toBeUndefined();
+    expect(e.footer!.text).toContain('1:00 de luta · sem mortes');
   });
 
   it('respeita o limite de 1024 caracteres por campo', () => {
@@ -47,7 +55,7 @@ describe('bossPayload', () => {
     ]);
     const e = bossPayload('Boss · Mythic', s).embeds[0];
     expect(e.title).toBe('Kill · Boss · Mythic');
-    expect(e.description).toBe('2 pulls · 1 wipes · 1 kills · Kill');
-    expect(e.fields[0].value).toContain('**Orb roxo** — gatilho em 1 de 1 wipes');
+    expect(e.description).toBe('Kill no pull 2 · 1 wipe');
+    expect(e.fields[0].value).toContain('**Orb roxo** · causou 1 de 1 wipe · ');
   });
 });

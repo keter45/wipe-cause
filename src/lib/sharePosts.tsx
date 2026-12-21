@@ -16,6 +16,8 @@ import { clipMoments, type ClipMoment } from './replayClip';
 import { bossTitle, pullTitle } from './discord';
 import { messagesOf } from '../i18n';
 import { discordMsg } from './discord.i18n';
+import type { DISCORD_COLORS } from './discordConst';
+import { sameView, type PostView } from './discordLink';
 import type { CardDetail } from '../components/share/common';
 import { clockOf, dayMonth, longDuration } from './format';
 import { intlLocale } from '../i18n';
@@ -30,11 +32,15 @@ import { TierShareCard, tierCardTitle, tierCards, type TierShareData } from '../
 export interface SharePost {
   /** título da mensagem no Discord e base do nome do arquivo */
   title: string;
+  /** título do arquivo salvo, quando diz mais que o da mensagem ("(completo)") */
+  fileTitle?: string;
+  /** a cor da mensagem: vermelho no wipe, verde no kill, azul no resto */
+  tone?: keyof typeof DISCORD_COLORS;
   card: ReactElement;
   /** o pull e os erros que levaram ao wipe: o clipe (WebP) vai junto */
   clip?: { pull: Pull; moments: ClipMoment[] } | null;
-  /** a tela do link de visualização que a mensagem abre (`#tier`); o link vai no texto */
-  linkHash?: string;
+  /** a tela que o link da guilda abre (lib/discordLink) */
+  view?: PostView;
   /** um vídeo (WebP animado) que vai junto, gerado só quando pedem (o do Resumo do tier) */
   video?: (classes: PlayerClasses) => Promise<{ bytes: Uint8Array; name: string }>;
   /** página alta: no Discord, vira estas imagens menores, uma por mensagem (lib/pageShare) */
@@ -54,6 +60,8 @@ export function pullPosts(p: Pull, detail: CardDetail = 'summary'): SharePost[] 
       title: pullTitle(p),
       card: <PullShareCard pull={p} detail={detail} />,
       clip: moments.length ? { pull: p, moments } : null,
+      tone: p.success ? 'kill' : 'wipe',
+      view: { kind: 'pull', at: p.startMs },
     },
   ];
 }
@@ -65,7 +73,11 @@ export function pullPosts(p: Pull, detail: CardDetail = 'summary'): SharePost[] 
 export function bossPosts(key: string, pulls: Pull[], detail: CardDetail = 'summary'): SharePost[] {
   const all = bossSections(pulls);
   const sections = detail === 'full' ? all : pickedSections('boss', all);
-  return pagePosts(bossTitle(key, pulls.some((p) => p.success)), bossFrame(key, pulls), sections);
+  const killed = pulls.some((p) => p.success);
+  return pagePosts(bossTitle(key, killed), bossFrame(key, pulls), sections, {
+    tone: killed ? 'kill' : 'info',
+    view: pulls[0] && { kind: 'boss', at: pulls[0].startMs, boss: key },
+  });
 }
 
 /**
@@ -76,7 +88,9 @@ export function nightPosts(all: Pull[], detail: CardDetail = 'summary', { withBo
   const raid = raidOnly(all);
   if (!raid.length) return [];
   const sections = nightSections(all);
-  const night = pagePosts(msg().nightTitle(dayMonth(raid[0])), nightFrame(raid), detail === 'full' ? sections : pickedSections('night', sections));
+  const night = pagePosts(msg().nightTitle(dayMonth(raid[0])), nightFrame(raid), detail === 'full' ? sections : pickedSections('night', sections), {
+    view: { kind: 'night', at: raid[0].startMs },
+  });
   if (!withBosses) return night;
   const bosses = groupByBoss(raid)
     .filter((b) => !b.pulls.some((p) => p.success))
@@ -117,12 +131,12 @@ function bossFrame(key: string, pulls: Pull[]): PageFrame {
 /** A Evolução de um boss entre as noites. */
 export function evolutionPosts(tr: Trends, boss: string, detail: CardDetail = 'summary'): SharePost[] {
   if (!tr.nights.length) return [];
-  return [{ title: msg().evolutionTitle(boss), card: <EvolutionShareCard tr={tr} boss={boss} detail={detail} /> }];
+  return [{ title: msg().evolutionTitle(boss), card: <EvolutionShareCard tr={tr} boss={boss} detail={detail} />, view: { kind: 'trends' } }];
 }
 
 /** O Resumo do tier: um cartão por seção (docs/designs/tier-share.md); a mensagem abre o Tier no link. */
 export function tierPosts(d: TierShareData, detail: CardDetail = 'summary'): SharePost[] {
-  const posts: SharePost[] = tierCards(d, detail).map((kind) => ({ title: msg().tierTitle(tierCardTitle(kind)), card: <TierShareCard d={d} kind={kind} detail={detail} />, linkHash: 'tier' }));
+  const posts: SharePost[] = tierCards(d, detail).map((kind) => ({ title: msg().tierTitle(tierCardTitle(kind)), card: <TierShareCard d={d} kind={kind} detail={detail} />, view: { kind: 'tier' } }));
   // o vídeo é sempre o resumo, e vai junto da primeira mensagem
   if (posts[0]) posts[0].video = (classes) => tierVideoOf(d, classes);
   return posts;
@@ -138,7 +152,7 @@ async function tierVideoOf(d: TierShareData, classes: PlayerClasses) {
 }
 
 /** Nome do arquivo de um post (sem extensão). */
-export const postFile = (post: SharePost) => fileSlug(post.title) || 'wipe-cause';
+export const postFile = (post: SharePost) => fileSlug(post.fileTitle ?? post.title) || 'wipe-cause';
 
 /** O cartão com as cores de classe de quem aparece nele. */
 export const withClasses = (card: ReactElement, classes: PlayerClasses) => <PlayerClassesContext.Provider value={classes}>{card}</PlayerClassesContext.Provider>;
@@ -167,14 +181,16 @@ export async function sendPosts(input: SharePost[], classes: PlayerClasses) {
   const posts: SharePost[] = [];
   for (const p of input) posts.push(...(p.split ? await p.split().catch(() => [p]) : [p]));
   const cfg = posts.some((p) => p.clip || p.video) ? await discordGetConfig().catch(() => null) : null;
-  // com o link ligado, a mensagem leva o link direto na tela (o app não põe o link genérico de novo)
-  const st = posts.some((p) => p.linkHash) ? await shareStatus().catch(() => null) : null;
+  // sem o link da guilda, o Tier leva o link de visualização direto na tela (o app não põe o genérico de novo)
+  const st = posts.some((p) => p.view?.kind === 'tier') ? await shareStatus().catch(() => null) : null;
   const link = st?.active ? (st.fixedUrl ?? st.url) : null;
-  for (const post of posts) {
+  for (const [i, post] of posts.entries()) {
     const png = await cardPng(withClasses(post.card, classes));
     const name = `${postFile(post)}.png`;
     const clip = cfg?.clip === false ? null : await postClip(post, classes).catch(() => null);
-    const content = link && post.linkHash ? msg().tierLink(`${link}#${post.linkHash}`) : undefined;
-    await sendToDiscord(post.title, { png: { dataUrl: png, name }, clip: clip ?? undefined }, content);
+    const fallback = link && post.view?.kind === 'tier' ? msg().tierLink(`${link}#tier`) : undefined;
+    // a mesma tela em várias imagens seguidas (1/4, 2/4...): o link da guilda vai só na primeira
+    const view = i > 0 && sameView(posts[i - 1].view, post.view) ? null : post.view;
+    await sendToDiscord({ title: post.title, tone: post.tone, view, fallback }, { png: { dataUrl: png, name }, clip: clip ?? undefined });
   }
 }

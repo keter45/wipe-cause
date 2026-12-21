@@ -12,6 +12,7 @@ import { getLocale, messagesOf } from '../i18n';
 import { shareLibMsg } from './share.i18n';
 import { bytesToB64, dataUrlB64, utf8ToB64 } from './bytes';
 import { DISCORD_COLORS, DISCORD_USERNAME } from './discordConst';
+import { withGuildLink, type PostView } from './discordLink';
 
 /** Renderiza `node` fora da tela e devolve o elemento pronto (e como desmontar). */
 async function mount(node: ReactElement): Promise<{ el: HTMLElement; done: () => void }> {
@@ -196,12 +197,17 @@ export const saveClip = (clip: Uint8Array, name: string) => saveFile(name, 'webp
 
 /**
  * Envia ao webhook configurado o cartão (PNG, como imagem do embed) e/ou o clipe do erro (WebP
- * animado, como anexo: o Discord mostra logo abaixo). Todo envio de imagem passa por aqui.
+ * animado, como anexo: o Discord mostra logo abaixo), com o link da guilda na primeira linha. `tone`:
+ * a cor do embed. Todo envio de imagem passa por aqui.
  */
-export async function sendToDiscord(title: string, files: { png?: { dataUrl: string; name: string }; clip?: { bytes: Uint8Array; name: string } }, content?: string) {
-  const embed: Record<string, unknown> = { title, color: DISCORD_COLORS.info };
+export async function sendToDiscord(
+  { title, tone = 'info', view, fallback }: { title: string; tone?: keyof typeof DISCORD_COLORS; /** null: sem o link da guilda */ view?: PostView | null; /** o texto de quando não há link da guilda */ fallback?: string },
+  files: { png?: { dataUrl: string; name: string }; clip?: { bytes: Uint8Array; name: string } },
+) {
+  const embed: Record<string, unknown> = { title, color: DISCORD_COLORS[tone] };
   if (files.png) embed.image = { url: `attachment://${files.png.name}` };
-  const payload = { username: DISCORD_USERNAME, embeds: [embed], ...(content ? { content } : {}) };
+  const payload = await withGuildLink({ username: DISCORD_USERNAME, embeds: [embed] }, view);
+  if (!payload.content && fallback) payload.content = fallback;
   const list = [
     ...(files.png ? [{ name: files.png.name, mime: 'image/png', dataB64: dataUrlB64(files.png.dataUrl) }] : []),
     ...(files.clip ? [{ name: files.clip.name, mime: 'image/webp', dataB64: bytesToB64(files.clip.bytes) }] : []),

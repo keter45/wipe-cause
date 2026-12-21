@@ -48,9 +48,12 @@ export function PullShareCard({ pull: p, detail = 'summary' }: { pull: Pull; det
       big={!p.success && hp != null ? progressLabel(p) : undefined}
       foot={full ? t.pullFoot : undefined}
     >
-      <p className="share-headline">
-        <Colored text={v.headline} />
-      </p>
+      {/* o resultado já está no título e no canto: aqui só o motivo (o kill não tem) */}
+      {v.cause && (
+        <p className="share-headline">
+          <Colored text={v.cause} />
+        </p>
+      )}
       {note && <p className="share-note">“{note}”</p>}
 
       <div className="share-cols">

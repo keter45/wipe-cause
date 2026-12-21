@@ -101,5 +101,12 @@ export type Loc = string | { pt: string; en: string };
 
 export function tr(x: Loc | null | undefined): string {
   if (x == null) return '';
-  return typeof x === 'string' ? x : (x[locale] ?? x.pt);
+  return countForm(typeof x === 'string' ? x : (x[locale] ?? x.pt));
 }
+
+/** "1 detonação(ões)" → "1 detonação"; "3 colisão(ões)" → "3 colisões": as mensagens das regras trazem as duas formas. */
+export const countForm = (text: string) =>
+  text.replace(/(\d+) ((?:[^\s\d()]+ )*)([^\s()]+)\((ões|es|s)\)/g, (_, n: string, mid: string, word: string, end: string) => {
+    const form = n === '1' ? word : end === 'ões' ? word.replace(/ão$/, '') + end : word + end;
+    return `${n} ${mid}${form}`;
+  });

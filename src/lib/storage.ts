@@ -52,6 +52,8 @@ export const KEYS = {
   guildSession: `${P}guild-session`,
   /** '0' = o ao vivo não publica sozinho para a guilda */
   guildAutoLive: `${P}guild-auto-live`,
+  /** '0' = as mensagens do Discord vão sem o link da guilda (discordLink.ts) */
+  discordGuildLink: `${P}discord-guild-link`,
   /** chave do link da guilda (`#k=`), guardada na aba */
   guildKey: `${P}guild-key`,
   /** '1' = usuário fechou o aviso do link ativo da guilda nesta sessão (para de checar e avisar) */

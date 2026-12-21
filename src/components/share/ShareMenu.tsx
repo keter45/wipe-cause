@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Check, Clapperboard, Film, ClipboardCopy, FileCode, FileText, ImageDown, ListChecks, MessageSquare, Share2 } from 'lucide-react';
 import { canEdit, discordPost, hasBackend } from '../../lib/api';
 import { cardHtml, cardPng, copyPng, printPdf, saveClip, saveHtml, savePng } from '../../lib/share';
+import { withGuildLink } from '../../lib/discordLink';
 import { postClip, postFile, sendPosts, withClasses, type SharePost } from '../../lib/sharePosts';
 import { Popover } from '../Popover';
 import type { CardDetail } from './common';
@@ -17,7 +18,7 @@ export type Action = 'copy' | 'png' | 'html' | 'pdf' | 'clip' | 'video' | 'disco
  * Gera e entrega os posts: imagem (copiar/PNG), página (HTML/PDF), clipe, Discord. O menu e a barra
  * de escolher cartões (PagePick) usam este.
  */
-export function useShareActions(posts: () => SharePost[], { discord, wholeImage = false }: { discord?: () => unknown; wholeImage?: boolean } = {}) {
+export function useShareActions(posts: () => SharePost[], { discord, wholeImage = false }: { discord?: () => object; wholeImage?: boolean } = {}) {
   const t = useMessages(shareMsg);
   const classes = usePlayerClasses();
   const [busy, setBusy] = useState<Action | null>(null);
@@ -31,12 +32,12 @@ export function useShareActions(posts: () => SharePost[], { discord, wholeImage 
       const main = all[0];
       if (!main) return;
       if (a === 'discordText') {
-        if (discord) await discordPost(discord());
+        if (discord) await discordPost(await withGuildLink(discord(), main.view));
       } else if (a === 'discord') {
         await sendPosts(all, classes);
       } else if (a === 'html' || a === 'pdf') {
         const page = withClasses(<div className="share-stack">{all.map((p, i) => <div key={i}>{p.card}</div>)}</div>, classes);
-        const html = await cardHtml(page, main.title);
+        const html = await cardHtml(page, main.fileTitle ?? main.title);
         if (a === 'pdf') await printPdf(html);
         else if (!(await saveHtml(html, `${postFile(main)}.html`))) return;
       } else if (a === 'clip' || a === 'video') {
@@ -75,7 +76,7 @@ export function ShareMenu({
 }: {
   posts: (detail: CardDetail) => SharePost[];
   pdf?: boolean;
-  discord?: () => unknown;
+  discord?: () => object;
   /** a imagem (copiar/PNG) com todos os cartões, um embaixo do outro: a página inteira (Tier) */
   wholeImage?: boolean;
   /**
@@ -89,8 +90,8 @@ export function ShareMenu({
   const [open, setOpen] = useState(false);
   const { status, openSettings } = useSetup();
   const hasDiscord = !!status?.discord?.webhook;
-  // o completo leva "(completo)" no título e no nome do arquivo
-  const posts = () => makePosts(detail).map((p) => (detail === 'full' ? { ...p, title: page ? t.wholeTitle(p.title) : t.fullTitle(p.title) } : p));
+  // o completo leva "(completo)" no nome do arquivo; no canal, o título é o mesmo
+  const posts = () => makePosts(detail).map((p) => (detail === 'full' ? { ...p, fileTitle: page ? t.wholeTitle(p.title) : t.fullTitle(p.title) } : p));
   const { run, busy, msg, setMsg } = useShareActions(posts, { discord, wholeImage });
   const hasClip = open && !!makePosts('summary')[0]?.clip;
   const hasVideo = open && !!makePosts('summary')[0]?.video;

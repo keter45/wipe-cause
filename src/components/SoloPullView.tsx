@@ -17,6 +17,7 @@ import { compareWithTops, type BenchView } from '../lib/bench';
 import { killParseOf, ownPreviousParses } from '../lib/wclParses';
 import { ErrorBoundary } from './ErrorBoundary';
 import { ShareMenu } from './share/ShareMenu';
+import { playerTitle } from '../lib/discord';
 import { SoloShareCard } from './share/SoloCard';
 import { messagesOf, tr as trLoc, useMessages } from '../i18n';
 import { soloPullMsg } from './SoloPullView.i18n';
@@ -138,7 +139,7 @@ function SoloPull({ me, nightPulls, onOpenPerf }: { me: Sample; nightPulls: Pull
         </span>
         <CharacterPicker pull={me.pull} current={me.player} />
         <ShareMenu
-          posts={(detail) => [{ title: `${shortName(me.player.name)} - ${me.pull.encounterName} ${me.pull.difficultyName} - pull ${me.pull.pullNumber}`, card: <SoloShareCard me={me} ref_={ref} refLabel={refLabel} cds={cds} detail={detail} /> }]}
+          posts={(detail) => [{ title: playerTitle(me.player.name, me.pull), view: { kind: 'pull', at: me.pull.startMs }, card: <SoloShareCard me={me} ref_={ref} refLabel={refLabel} cds={cds} detail={detail} /> }]}
         />
       </div>
 
