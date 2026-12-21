@@ -1,11 +1,11 @@
 // Heurísticas genéricas de "por que deu wipe". Regras específicas de boss virão de encounters/*.yaml.
 
-import type { Death, Pull, PullTrigger } from '../types';
+import type { Death, MechanicPlayer, MechanicResult, Pull, PullTrigger } from '../types';
 import { mmss, shortName, damageSource } from './format';
 import { assignmentsFor, checkAssignments, type Assignments } from './assignments';
 import { spellIdByName } from './spells';
 import { getMarks } from './marks';
-import { PERSONAL_BLAME } from './blame';
+import { extraHits, mechanicMistakes, PERSONAL_BLAME, playerMistakes } from './blame';
 import { messagesOf, tr } from '../i18n';
 import { verdictMsg } from './verdict.i18n';
 import { progressLabel } from './phases';
@@ -112,6 +112,47 @@ export function lowestBossHpAtEnd(p: Pull): number | null {
   return lowestBossHp({ ...p, cutoffT: null });
 }
 
+/** A mecânica (regra do boss) de um achado: pela regra dele; achado sem regra (mortes), a da mesma habilidade que falhou. */
+export const findingMechanic = (f: Pick<Finding, 'mechanicKey' | 'spellId'>, p: Pull): MechanicResult | undefined =>
+  p.mechanics.find((m) => m.key === f.mechanicKey) ?? (f.spellId == null ? undefined : p.mechanics.find((m) => m.spellId === f.spellId && m.failures > 0));
+
+export interface PullMistake {
+  finding: Finding;
+  spellId: number;
+  name: string;
+  /** jogadores que erraram */
+  people: number;
+  /** erros (ocorrências), a mesma conta das Métricas do grupo e da aba Mecânicas */
+  times: number;
+}
+
+/** Os erros que pesaram no pull, um por habilidade: quantos jogadores e quantas vezes. */
+export function pullMistakes(p: Pull, verdict: Pick<Verdict, 'findings' | 'decisiveDeaths'>, max = 5): PullMistake[] {
+  const seen = new Set<number>();
+  const out: PullMistake[] = [];
+  for (const f of verdict.findings) {
+    if (f.spellId == null || seen.has(f.spellId) || (f.severity !== 'wipe' && f.severity !== 'major')) continue;
+    seen.add(f.spellId);
+    const m = findingMechanic(f, p);
+    const blamed = m ? m.players.filter((x) => !x.credit) : [];
+    const byDeath = verdict.decisiveDeaths.filter((d) => d.killingBlow?.spellId === f.spellId);
+    out.push({
+      finding: f,
+      spellId: f.spellId,
+      name: m?.name ?? byDeath[0]?.killingBlow?.spellName ?? '',
+      people: blamed.length || new Set(byDeath.map((d) => d.guid)).size,
+      times: m ? mechanicMistakes(m) : byDeath.length,
+    });
+  }
+  return out.slice(0, max);
+}
+
+/** O erro de um player: a mensagem da regra; com mais acertos que erros (a mensagem conta os acertos), os dois números. */
+function mistakeText(m: MechanicResult, x: MechanicPlayer): string {
+  const hits = extraHits(m, x);
+  return hits != null ? messagesOf(verdictMsg).mistakesHits(shortName(x.name), playerMistakes(m, x), hits) : tr(x.message) || shortName(x.name);
+}
+
 /** `assignments`: escala de interrupts (padrão: a salva para o boss). */
 export function analyzePull(p: Pull, assignments: Assignments = assignmentsFor(p)): Verdict {
   const t = messagesOf(verdictMsg);
@@ -142,10 +183,10 @@ export function analyzePull(p: Pull, assignments: Assignments = assignmentsFor(p
         blamed.length === 0
           ? undefined
           : blamed.length <= DETAIL_MESSAGES_MAX
-            ? blamed.map((x) => tr(x.message) || shortName(x.name)).join(' · ')
+            ? blamed.map((x) => mistakeText(m, x)).join(' · ')
             : blamed
                 .slice(0, DETAIL_NAMES_MAX)
-                .map((x) => (x.count > 1 ? `${shortName(x.name)} (${x.count})` : shortName(x.name)))
+                .map((x) => (playerMistakes(m, x) > 1 ? `${shortName(x.name)} (${playerMistakes(m, x)})` : shortName(x.name)))
                 .join(', ') + (blamed.length > DETAIL_NAMES_MAX ? ` +${blamed.length - DETAIL_NAMES_MAX}` : ''),
       tip: tr(m.tip) || undefined,
     });

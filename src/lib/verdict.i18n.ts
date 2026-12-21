@@ -5,6 +5,7 @@ const s = (n: number, one: string, many: string) => (n === 1 ? one : many);
 export const verdictMsg = defineMessages(
   {
     mechanicPlayers: (name: string, n: number) => `${name}: ${n} ${s(n, 'jogador', 'jogadores')}`,
+    mistakesHits: (who: string, n: number, hits: number) => `${who}: ${n} ${s(n, 'erro', 'erros')} (${hits} acertos)`,
     markedByRaid: (time: string | null) => `Marcado pelo raid${time ? ` · ${time}` : ''}`,
     unknown: 'Desconhecido',
     firstDeathsBy: (n: number, spell: string) => `${n} das primeiras mortes foram por ${spell}`,
@@ -33,6 +34,7 @@ export const verdictMsg = defineMessages(
   },
   {
     mechanicPlayers: (name: string, n: number) => `${name}: ${n} ${s(n, 'player', 'players')}`,
+    mistakesHits: (who: string, n: number, hits: number) => `${who}: ${n} ${s(n, 'mistake', 'mistakes')} (${hits} hits)`,
     markedByRaid: (time: string | null) => `Marked by the raid${time ? ` · ${time}` : ''}`,
     unknown: 'Unknown',
     firstDeathsBy: (n: number, spell: string) => `${n} of the first deaths were to ${spell}`,

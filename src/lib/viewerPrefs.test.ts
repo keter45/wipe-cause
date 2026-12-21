@@ -30,12 +30,12 @@ describe('preferências pessoais do visitante', () => {
     expect(getViewerPrefs().preset).toBe('staff');
   });
 
-  it('escolher Quem sou eu liga o bloco pessoal e voltar para Todos desliga', () => {
+  it('escolher o personagem mostra o cartão dele em qualquer perfil, sem trocar de perfil', () => {
     setViewerMe('Kondzhila');
-    expect(getViewerPrefs().me).toBe('Kondzhila');
-    expect(getViewerPrefs().sections.me).toBe(true);
+    expect(getViewerPrefs()).toMatchObject({ me: 'Kondzhila', preset: 'staff', sections: { me: true } });
+    setViewerPreset('healer');
+    expect(getViewerPrefs()).toMatchObject({ me: 'Kondzhila', preset: 'healer', sections: { me: true } });
     setViewerMe(null);
-    expect(getViewerPrefs().me).toBeNull();
-    expect(getViewerPrefs().sections.me).toBe(false);
+    expect(getViewerPrefs()).toMatchObject({ me: null, preset: 'healer' });
   });
 });

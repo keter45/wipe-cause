@@ -6,7 +6,7 @@
 import type { Death, MechanicResult, MechanicSeverity, Pull } from '../types';
 import { messagesOf, type Loc } from '../i18n';
 import { bossMetricsMsg } from './bossMetrics.i18n';
-import { mechanicMistakes, mistakes } from './blame';
+import { mechanicMistakes, playerMistakes } from './blame';
 import { deathKey, massDeathKeys } from './massDeaths';
 import { groupByBoss } from './night';
 import { mmss } from './format';
@@ -388,7 +388,7 @@ function mechanicNight(pulls: Pull[], key: string): MetricNight | null {
       const map = mp.credit ? helps : errs;
       const p = map.get(mp.guid) ?? map.set(mp.guid, { guid: mp.guid, name: mp.name, class: null, count: 0, pulls: 0, max: 0 }).get(mp.guid)!;
       p.class ??= cls.get(mp.guid) ?? null;
-      p.count += m.kind === 'stack_limit' && !mp.credit ? 1 : mp.credit ? mp.count : mistakes(mp);
+      p.count += mp.credit ? mp.count : playerMistakes(m, mp);
       p.pulls++;
       p.max = Math.max(p.max, mp.count);
       if (dmg) p.damage = (p.damage ?? 0) + (mp.credit ? 0 : mp.amount);

@@ -3,7 +3,7 @@ import { Footprints, ShieldAlert, Skull, Target } from 'lucide-react';
 import type { PlayerStats, Pull } from '../types';
 import { mmss, num, shortName } from '../lib/format';
 import { candidates, defaultReference, detectCooldowns, isHealer, outputPerSec, type Sample } from '../lib/performance';
-import { fairReference, losses, myDeaths, myMechanicFailures } from '../lib/solo';
+import { fairReference, fineChecks, lateDeath, losses, myDeaths, myMechanicFailures } from '../lib/solo';
 import { meIn, setSoloCharacter, useSoloCharacter } from '../lib/mode';
 import { useSeek } from '../lib/wcr';
 import { specLabel } from '../lib/specs';
@@ -123,7 +123,8 @@ function SoloPull({ me, nightPulls, onOpenPerf }: { me: Sample; nightPulls: Pull
 
   const deaths = myDeaths(me);
   const mechs = myMechanicFailures(me);
-  const mechCount = mechs.reduce((n, m) => n + m.player.count, 0);
+  const late = lateDeath(me);
+  const mechCount = mechs.reduce((n, m) => n + m.mistakes, 0);
   const r = me.player.rotation;
   const healerCmp = useMemo(() => (healer ? compareHealer(me.pull, me.player) : null), [healer, me]);
   const healerRef = healerCmp?.context.hps ?? null;
@@ -168,10 +169,10 @@ function SoloPull({ me, nightPulls, onOpenPerf }: { me: Sample; nightPulls: Pull
           onClick={r && onOpenPerf ? () => onOpenPerf('lost') : undefined}
         />
         <Stat
-          tone={deaths.length ? 'bad' : 'good'}
+          tone={deaths.length ? 'bad' : late ? 'neutral' : 'good'}
           label={t.survival}
-          value={deaths.length ? t.diedAt(mmss(deaths[0].death.t)) : t.aliveToEnd}
-          sub={t.resultIn(me.pull.success, mmss(me.pull.durationMs))}
+          value={deaths.length ? t.diedAt(mmss(deaths[0].death.t)) : late ? t.diedAt(mmss(late.t)) : t.aliveToEnd}
+          sub={!deaths.length && late ? t.afterCutoff : t.resultIn(me.pull.success, mmss(me.pull.durationMs))}
         />
         <Stat
           tone={!hasBossRules(me.pull) ? 'neutral' : mechCount === 0 ? 'good' : mechCount <= 2 ? 'warn' : 'bad'}
@@ -181,7 +182,7 @@ function SoloPull({ me, nightPulls, onOpenPerf }: { me: Sample; nightPulls: Pull
         />
       </StatGrid>
 
-      <FixList losses={ls} healer={healer} who="tops" fine={(r?.findings ?? []).filter((f) => f.count === 0 && f.id !== 'cooldowns').map((f) => trLoc(f.title))} seek={seek} />
+      <FixList losses={ls} healer={healer} who="tops" fine={fineChecks(r, ls)} seek={seek} />
 
       <Mechanics me={me} bench={bench} seek={seek} />
     </div>
@@ -227,7 +228,7 @@ function Mechanics({ me, bench, seek }: { me: Sample; bench: BenchView | null; s
       <h4>
         <ShieldAlert size={16} strokeWidth={1.5} className="inline-icon" aria-hidden /> {t.mechanics}
       </h4>
-      {fails.length === 0 && deaths.length === 0 && <p className="muted small">{hasBossRules(me.pull) ? t.noMistakes : t.bossNoRules}</p>}
+      {fails.length === 0 && deaths.length === 0 && <p className="muted small">{!hasBossRules(me.pull) ? t.bossNoRules : lateDeath(me) ? t.noMistakesLate : t.noMistakes}</p>}
       {deaths.map(({ death: d }) => (
         <div key={d.t} className="solo-mech">
           <Skull size={16} strokeWidth={1.5} className="bad" aria-hidden />
@@ -255,14 +256,14 @@ function Mechanics({ me, bench, seek }: { me: Sample; bench: BenchView | null; s
           <At t={d.t} seek={seek} />
         </div>
       ))}
-      {fails.map(({ mechanic: m, player: p, times }) => {
+      {fails.map(({ mechanic: m, player: p, mistakes, hits, times }) => {
         const rp = playerReplay(m, me.player.guid);
         const k = `mech:${m.key}`;
         return (
         <div key={m.key} className="solo-mech">
           {m.spellId != null ? <SpellIcon spellId={m.spellId} size={18} /> : <ShieldAlert size={16} strokeWidth={1.5} aria-hidden />}
           <div>
-            <strong>{m.name}</strong> <span className="muted small">{trLoc(p.message) || t.errors(p.count)}</span>
+            <strong>{m.name}</strong> <span className="muted small">{hits != null ? t.errorsHits(mistakes, hits) : trLoc(p.message) || t.errors(mistakes)}</span>
             {trLoc(m.tip) && (
               <p className="muted small">
                 <Clamp>

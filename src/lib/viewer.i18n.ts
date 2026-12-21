@@ -12,6 +12,9 @@ export const viewerMsg = defineMessages(
     badgeTitle: 'Link de visualização: as análises vêm do app de quem compartilhou e atualizam sozinhas. Nada pode ser mudado daqui.',
     empty: 'Nenhuma análise compartilhada ainda.',
     pickNight: 'Escolha uma noite na barra lateral.',
+    loadingNights: 'Carregando as noites…',
+    openingNight: (title: string) => `Abrindo ${title}…`,
+    nightGone: 'a noite deste link não está mais aqui.',
   },
   {
     home: 'Home',
@@ -24,5 +27,8 @@ export const viewerMsg = defineMessages(
     badgeTitle: "Viewing link: the analyses come from the sharer's app and update on their own. Nothing can be changed from here.",
     empty: 'No shared analyses yet.',
     pickNight: 'Pick a night in the sidebar.',
+    loadingNights: 'Loading the nights…',
+    openingNight: (title: string) => `Opening ${title}…`,
+    nightGone: 'the night in this link is no longer here.',
   },
 );

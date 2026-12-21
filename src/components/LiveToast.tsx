@@ -72,3 +72,27 @@ export function LiveToast({ pull: p, discord, onOpen, onClose }: { pull: Pull; d
     </div>
   );
 }
+
+/**
+ * Aviso no canto quando algo ficou pronto e a pessoa está em outra tela (a análise que ela pediu ou uma
+ * noite nova no link de visualização): abrir é escolha dela. Fica até ela responder.
+ */
+export function ReadyToast({ kind, title, onOpen, onClose }: { kind: 'analysis' | 'night'; title: string; onOpen: () => void; onClose: () => void }) {
+  const t = useMessages(liveToastMsg);
+  return (
+    <div className="live-toast" role="status">
+      <div className="live-toast-row">
+        <div className="live-toast-body">
+          <strong>{t.ready[kind]}</strong>
+          <span className="small muted">{title}</span>
+        </div>
+        <button className="btn sm" onClick={onOpen}>
+          {t.open}
+        </button>
+        <button className="icon-btn sm" onClick={onClose} aria-label={t.close}>
+          <X size={14} strokeWidth={1.5} aria-hidden />
+        </button>
+      </div>
+    </div>
+  );
+}

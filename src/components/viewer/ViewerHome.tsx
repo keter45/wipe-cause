@@ -2,9 +2,9 @@
 // resumo do boss na noite, passando de try em try. Pouco texto: ícones de boss e de habilidade,
 // barras e marcas.
 //
-// Quem manda no try mostrado é este componente (`viewedId`). "Acompanhando" = mostra sempre o último
-// try e anda sozinho quando chega um novo; ir para um try anterior para de acompanhar e aparece o
-// botão do try novo; voltar ao último volta a acompanhar.
+// O pull mostrado vem do App (`viewedId`), que também o põe no endereço da página. null = acompanhando:
+// mostra sempre o último pull e anda sozinho quando chega um novo; ir para um anterior para de
+// acompanhar e aparece o botão do pull novo; voltar ao último volta a acompanhar.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Radio, SlidersHorizontal, Star, User, Users } from 'lucide-react';
@@ -13,12 +13,13 @@ import { PullProgress } from '../ui/PullProgress';
 import type { Pull } from '../../types';
 import type { PullTab } from '../PullView';
 import type { LiveStatus } from '../../lib/api';
-import { analyzePull, lowestBossHp } from '../../lib/verdict';
+import { analyzePull, lowestBossHp, pullMistakes } from '../../lib/verdict';
 import { bossKey, summarizeNight } from '../../lib/night';
+import { homePulls, homeTarget } from '../../lib/follow';
+import { filterRoster, nightRoster, type RosterPlayer } from '../../lib/players';
 import { phaseCountOf, progressLabel, pullProgress, reachedPhase } from '../../lib/phases';
 import { mechanicSpellId } from '../../lib/spells';
 import { wipeCallText } from '../../lib/wipeCall';
-import { raidOnly } from '../../lib/content';
 import { classColor, longDuration, mmss, ROLE_LABEL, shortName } from '../../lib/format';
 import { setMode, setSoloCharacter } from '../../lib/mode';
 import { BossIcon, BossName, PlayerName } from '../Names';
@@ -43,43 +44,27 @@ import {
 } from '../../lib/viewerPrefs';
 import { Bar } from '../ui/Bar';
 
-const PRESET_ORDER: readonly ViewerPreset[] = ['essential', 'personal', 'healer', 'staff'];
-const ROLE_ORDER: Record<string, number> = { tank: 0, healer: 1, dps: 2 };
+const PRESET_ORDER: readonly ViewerPreset[] = ['essential', 'healer', 'staff'];
 
 interface Props {
   pulls: Pull[];
   live: LiveStatus;
-  /** try lembrado ao voltar da análise completa */
-  initialPullId?: number | null;
+  /** pull escolhido (também pelo endereço da página); null = acompanha o último */
+  viewedId: number | null;
+  /** `stepping`: passando de pull em pull (setas), não uma escolha que o voltar desfaz */
+  onView: (id: number | null, stepping?: boolean) => void;
   /** abre a análise completa do try (opcionalmente já na aba pedida) */
   onOpenPull: (id: number, tab?: PullTab) => void;
 }
 
-export function ViewerHome({ pulls: all, live, initialPullId, onOpenPull }: Props) {
+export function ViewerHome({ pulls: all, live, viewedId, onView, onOpenPull }: Props) {
   const t = useMessages(viewerHomeMsg);
   const prefs = useViewerPrefs();
   const [customOpen, setCustomOpen] = useState(false);
   const [whoOpen, setWhoOpen] = useState(false);
-  const pulls = useMemo(() => {
-    const raid = raidOnly(all);
-    return (raid.length ? raid : all).slice().sort((a, b) => a.startMs - b.startMs);
-  }, [all]);
+  const pulls = useMemo(() => homePulls(all), [all]);
   const last = pulls[pulls.length - 1];
-  const [viewedId, setViewedId] = useState<number | null>(() => {
-    if (initialPullId != null && pulls.some((p) => p.id === initialPullId)) return initialPullId;
-    return last?.id ?? null;
-  });
-  const [following, setFollowing] = useState(() => viewedId == null || viewedId === last?.id);
-
-  // chegou try novo: quem acompanha vai para ele; o try visto sumiu (outra noite): volta ao último
-  useEffect(() => {
-    if (!last) return;
-    if (following || !pulls.some((p) => p.id === viewedId)) {
-      setViewedId(last.id);
-      setFollowing(true);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [last?.id, pulls.length]);
+  const following = homeTarget(pulls, viewedId) == null;
 
   const viewed = pulls.find((p) => p.id === viewedId) ?? last;
 
@@ -100,19 +85,18 @@ export function ViewerHome({ pulls: all, live, initialPullId, onOpenPull }: Prop
     return [...m.values()];
   }, [pulls]);
 
-  function view(id: number) {
-    setViewedId(id);
-    setFollowing(id === last?.id);
-  }
+  const view = (id: number, stepping = false) => onView(homeTarget(pulls, id), stepping);
   const index = viewed ? bossPulls.findIndex((p) => p.id === viewed.id) : -1;
   const step = (d: -1 | 1) => {
     const p = bossPulls[index + d];
-    if (p) view(p.id);
+    if (p) view(p.id, true);
   };
 
   // ← → passam de try (fora de campos de texto)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // o replay já usou a tecla (as setas andam na luta), e atalho do navegador (Alt+←) não é nosso
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
       const el = e.target;
       if (el instanceof Element && el.closest('input, textarea, select, [contenteditable]')) return;
       if (e.key === 'ArrowLeft') step(-1);
@@ -122,12 +106,11 @@ export function ViewerHome({ pulls: all, live, initialPullId, onOpenPull }: Prop
     return () => window.removeEventListener('keydown', onKey);
   });
 
+  const roster = useMemo(() => nightRoster(pulls), [pulls]);
+
   if (!viewed) return <p className="muted viewer-home-empty">{t.loading}</p>;
   const newer = !following && last && last.id !== viewed.id ? last : null;
-  const roster = viewed.players
-    .slice()
-    .sort((a, b) => (ROLE_ORDER[a.role ?? 'dps'] ?? 2) - (ROLE_ORDER[b.role ?? 'dps'] ?? 2) || shortName(a.name).localeCompare(shortName(b.name)));
-  const mePlayer = prefs.me ? viewed.players.find((p) => p.name === prefs.me) ?? null : null;
+  const mePlayer = prefs.me ? roster.find((p) => p.name === prefs.me) ?? null : null;
   const openSolo = (playerName: string) => {
     setMode('solo');
     setSoloCharacter(playerName);
@@ -163,7 +146,7 @@ export function ViewerHome({ pulls: all, live, initialPullId, onOpenPull }: Prop
         )}
         {newer && (
           <button className="btn sm" onClick={() => view(newer.id)}>
-            {t.newTry(newer.pullNumber)}
+            {(live.active ? t.newTry : t.lastTry)(newer.pullNumber)}
           </button>
         )}
         <nav className="vh-nav" aria-label={t.tries}>
@@ -180,6 +163,28 @@ export function ViewerHome({ pulls: all, live, initialPullId, onOpenPull }: Prop
       <TryStrip pulls={bossPulls} viewedId={viewed.id} onView={view} />
 
       <div className="vh-toolbar">
+        <Popover
+          open={whoOpen}
+          onClose={() => setWhoOpen(false)}
+          label={t.pickCharacter}
+          trigger={
+            <button className="btn sm vh-who-btn" aria-expanded={whoOpen} aria-haspopup="dialog" onClick={() => setWhoOpen((o) => !o)} title={prefs.me ? t.changeCharacter : t.whoPrompt}>
+              <User size={14} strokeWidth={1.75} aria-hidden />
+              <span style={mePlayer ? { color: classColor(mePlayer.class), fontWeight: 600 } : undefined}>{prefs.me ? shortName(prefs.me) : t.pickCharacter}</span>
+              <ChevronDown size={13} strokeWidth={1.75} aria-hidden />
+            </button>
+          }
+        >
+          <WhoPicker
+            roster={roster}
+            me={prefs.me}
+            onPick={(name) => {
+              setViewerMe(name);
+              if (name) setSoloCharacter(name); // o foco Solo abre já nele
+              setWhoOpen(false);
+            }}
+          />
+        </Popover>
         <div className="segmented sm" role="radiogroup" aria-label={t.viewAria}>
           {PRESET_ORDER.map((key) => {
             const active = prefs.preset === key;
@@ -196,59 +201,6 @@ export function ViewerHome({ pulls: all, live, initialPullId, onOpenPull }: Prop
             );
           })}
         </div>
-        <Popover
-          open={whoOpen}
-          onClose={() => setWhoOpen(false)}
-          label={t.whoAria}
-          trigger={
-            <button
-              className={`btn sm ghost vh-who-btn ${prefs.me ? 'has-me' : ''}`}
-              aria-expanded={whoOpen}
-              onClick={() => setWhoOpen((o) => !o)}
-              title={t.whoAria}
-            >
-              {prefs.me ? <User size={14} strokeWidth={1.75} aria-hidden /> : <Users size={14} strokeWidth={1.75} aria-hidden />}
-              <span style={mePlayer ? { color: classColor(mePlayer.class), fontWeight: 600 } : undefined}>
-                {prefs.me ? shortName(prefs.me) : t.allStaff}
-              </span>
-              <ChevronDown size={13} strokeWidth={1.75} aria-hidden />
-            </button>
-          }
-        >
-          <div className="vh-who-pop">
-            <button
-              className={`vh-who-item ${prefs.me == null ? 'active' : ''}`}
-              onClick={() => {
-                setViewerMe(null);
-                setWhoOpen(false);
-              }}
-            >
-              <Users size={14} strokeWidth={1.75} aria-hidden />
-              <span>{t.allFullView}</span>
-            </button>
-            <div className="vh-who-sep" aria-hidden />
-            <div className="vh-who-list">
-              {roster.map((p) => {
-                const active = prefs.me === p.name;
-                return (
-                  <button
-                    key={p.guid}
-                    className={`vh-who-item ${active ? 'active' : ''}`}
-                    onClick={() => {
-                      setViewerMe(p.name);
-                      setWhoOpen(false);
-                    }}
-                  >
-                    <span className="vh-who-name" style={{ color: classColor(p.class) }}>
-                      {shortName(p.name)}
-                    </span>
-                    {p.role && <span className="muted small">{ROLE_LABEL[p.role] ?? p.role}</span>}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </Popover>
         <Popover
           open={customOpen}
           onClose={() => setCustomOpen(false)}
@@ -267,7 +219,7 @@ export function ViewerHome({ pulls: all, live, initialPullId, onOpenPull }: Prop
           <div className="vh-custom-pop">
             <p className="vh-custom-title small muted">{t.customizeTitle}</p>
             <div className="vh-custom-list">
-              {VIEWER_SECTIONS.map((sec) => (
+              {VIEWER_SECTIONS.filter((sec) => sec !== 'me' || prefs.me).map((sec) => (
                 <label key={sec} className="vh-custom-row">
                   <input type="checkbox" checked={prefs.sections[sec]} onChange={() => toggleViewerSection(sec)} />
                   <span>{t.sections[sec]}</span>
@@ -302,9 +254,50 @@ export function ViewerHome({ pulls: all, live, initialPullId, onOpenPull }: Prop
   );
 }
 
+/** A lista de quem jogou na noite: digitar filtra, Enter escolhe o primeiro. */
+function WhoPicker({ roster, me, onPick }: { roster: RosterPlayer[]; me: string | null; onPick: (name: string | null) => void }) {
+  const t = useMessages(viewerHomeMsg);
+  const [query, setQuery] = useState('');
+  const shown = filterRoster(roster, query);
+  return (
+    <div className="vh-who-pop">
+      <input
+        className="text-input"
+        value={query}
+        placeholder={t.findCharacter}
+        aria-label={t.findCharacter}
+        onChange={(e) => setQuery(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && query.trim() && shown[0]) onPick(shown[0].name);
+        }}
+      />
+      <div className="vh-who-list">
+        {shown.map((p) => (
+          <button key={p.name} className={`vh-who-item ${me === p.name ? 'active' : ''}`} aria-pressed={me === p.name} onClick={() => onPick(p.name)}>
+            <span className="vh-who-name" style={{ color: classColor(p.class) }}>
+              {shortName(p.name)}
+            </span>
+            {p.role && <span className="muted small">{ROLE_LABEL[p.role] ?? p.role}</span>}
+          </button>
+        ))}
+        {shown.length === 0 && <p className="muted small vh-who-none">{t.noCharacter}</p>}
+      </div>
+      {me && (
+        <>
+          <div className="vh-who-sep" aria-hidden />
+          <button className="vh-who-item" onClick={() => onPick(null)}>
+            <span className="vh-who-all">
+              <Users size={14} strokeWidth={1.75} aria-hidden /> {t.allShort}
+            </span>
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
 
 /**
- * O replay completo do try visto, num card embaixo. Só carrega (relê o pull no PC de quem
+ * O replay completo do pull visto, num card embaixo. Só carrega (relê o pull no PC de quem
  * compartilha, ~1,5 MB pelo túnel) quando o card aparece na tela ou alguém aperta um ▶.
  */
 /** Pedido de um ▶ do início: o do replay e o try em que foi feito. */
@@ -496,21 +489,7 @@ function TryReport({
   }, [pull]);
 
   // erros que pesaram, um por habilidade: quantos jogadores e quantas vezes
-  const mistakes = useMemo(() => {
-    const seen = new Set<number>();
-    const out: { spellId: number; name: string; people: number; times: number; at: number | null }[] = [];
-    for (const f of verdict.findings) {
-      if (f.spellId == null || seen.has(f.spellId) || (f.severity !== 'wipe' && f.severity !== 'major')) continue;
-      seen.add(f.spellId);
-      const m = pull.mechanics.find((x) => x.spellId === f.spellId && x.failures > 0);
-      const blamed = m ? m.players.filter((x) => !x.credit) : [];
-      const byDeath = verdict.decisiveDeaths.filter((d) => d.killingBlow?.spellId === f.spellId);
-      const people = blamed.length || new Set(byDeath.map((d) => d.guid)).size;
-      const times = m ? m.failures : byDeath.length;
-      out.push({ spellId: f.spellId, name: m?.name ?? byDeath[0]?.killingBlow?.spellName ?? '', people, times, at: findingMoment(f, pull, verdict.decisiveDeaths) });
-    }
-    return out.slice(0, 5);
-  }, [pull, verdict]);
+  const mistakes = useMemo(() => pullMistakes(pull, verdict).map((m) => ({ ...m, at: findingMoment(m.finding, pull, verdict.decisiveDeaths) })), [pull, verdict]);
   const maxTimes = Math.max(1, ...mistakes.map((m) => m.times));
 
   return (
@@ -527,7 +506,7 @@ function TryReport({
       </div>
       <PullProgress pull={pull} among={bossPulls} large />
 
-      {sections.me && (
+      {sections.me && meName && (
         <MyTryCard pull={pull} meName={meName} onPick={onPickMe} onClear={onClearMe} onOpenSolo={onOpenSolo} onPlay={onPlay} />
       )}
 
@@ -566,7 +545,7 @@ function TryReport({
             </button>
           </div>
           <div className="vh-timeline" role="list" aria-label={t.deathsAria}>
-            {pull.cutoffT != null && <span className="vh-cut" style={{ left: `${(pull.cutoffT / span) * 100}%` }} title={t.wipeCall} />}
+            {pull.cutoffT != null && <span className="vh-cut" style={{ left: `${(pull.cutoffT / span) * 100}%` }} title={pull.wipeCall ? t.legendCall : t.legendCut} />}
             {deaths.map((d, i) => {
               const big = decisive.has(`${d.guid}:${d.t}`);
               const lane = lanes[i];
@@ -587,12 +566,12 @@ function TryReport({
               </span>
               {deaths.length > verdict.decisiveDeaths.length && (
                 <span className="vh-legend-item">
-                  <span className="vh-legend-dot" /> {t.legendAfter}
+                  <span className="vh-legend-dot" /> {t.legendOther}
                 </span>
               )}
               {pull.cutoffT != null && (
                 <span className="vh-legend-item">
-                  <span className="vh-legend-cut" /> {t.legendCut}
+                  <span className="vh-legend-cut" /> {pull.wipeCall ? t.legendCall : t.legendCut}
                 </span>
               )}
             </span>

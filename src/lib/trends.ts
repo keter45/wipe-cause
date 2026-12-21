@@ -9,7 +9,7 @@ import { bossKey, summarizeNight, type NightSummary, REGULAR_SHARE } from './nig
 import { raidOnly } from './content';
 import { mechanicSpellId } from './spells';
 import { scorePull } from './score';
-import { mistakes, PERSONAL_BLAME } from './blame';
+import { PERSONAL_BLAME, playerMistakes } from './blame';
 import { DAMAGE_KINDS, unusedAtDeath } from './bossMetrics';
 import { difficultyRank, raidOrder } from './raids';
 import { deathKey, massDeathKeys } from './massDeaths';
@@ -453,7 +453,7 @@ function boardOf(parts: ProgPart[], minShare: number): Board {
       for (const mp of m.players) {
         if (mp.credit) continue;
         const a = acc.get(mp.guid);
-        if (a) a.mechErrors += m.kind === 'stack_limit' ? 1 : mistakes(mp);
+        if (a) a.mechErrors += playerMistakes(m, mp);
       }
     }
     // tempo vivo: até a primeira morte que conta; o fim é a call de wipe (se houver) ou o pull inteiro

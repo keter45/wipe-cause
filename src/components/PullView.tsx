@@ -10,9 +10,9 @@ import { PullProgress } from './ui/PullProgress';
 import { useViewerPrefs } from '../lib/viewerPrefs';
 import type { Pull } from '../types';
 import { classColor, clockOf, mmss, pct, shortName } from '../lib/format';
-import { analyzePull, lowestBossHpAtEnd } from '../lib/verdict';
-import { bossHeader } from '../lib/bossHeader';
-import { reachedPhase } from '../lib/phases';
+import { analyzePull, findingMechanic } from '../lib/verdict';
+import { playerMistakes } from '../lib/blame';
+import { bossHeader, headerProgress } from '../lib/bossHeader';
 import { isPtr } from '../lib/raids';
 import { tierScopeMsg } from '../lib/tierScope';
 import { TierStatusBadge } from './TierPicker';
@@ -188,14 +188,10 @@ function PullViewInner({ pull, wclCode, povs, nightPulls, onRulesChanged, live =
   const ptr = isPtr(pull.encounterId, pull.startMs);
   const head = bossHeader(pull);
   // número grande: num boss de várias fases, o progresso da fase (como na lista de pulls e no Warcraft
-  // Logs, a vida somada dos bosses dela) e todos os bosses embaixo; sem fases, a vida do principal
-  const progress = lowestBossHpAtEnd(pull);
-  const phase = pull.success ? null : reachedPhase({ ...pull, cutoffT: null });
-  const big =
-    phase && progress != null
-      ? { label: phase.short, title: phase.name, hp: progress as number | null, isProgress: true }
-      : head.main && { label: head.main.name, title: head.main.name, hp: head.main.hp, isProgress: false };
-  const small = phase && progress != null ? [...(head.main ? [head.main] : []), ...head.others] : head.others;
+  // Logs, a vida somada dos bosses dela) e todos os bosses embaixo; sem fases, a vida do principal.
+  // A mesma leitura da lista e do Início: a do corte, quando há; a do fim do pull vai na linha dos fatos
+  const { big, small, atEnd: end } = headerProgress(pull, head);
+  const atEnd = end ? t.bossAtEnd(end) : null;
   const call = wipeCallText(pull);
   // com call de wipe, o gatilho do título é o que levou a ela
   const callTrigger = call ? pull.wipeCall?.trigger : undefined;
@@ -285,13 +281,13 @@ function PullViewInner({ pull, wclCode, povs, nightPulls, onRulesChanged, live =
               <span title={call.detail} className={call.possible ? '' : 'wipe-call'}>
                 {' · '}
                 {call.short}
-                {!pull.success && t.bossAtEnd(pct(lowestBossHpAtEnd(pull)))}
+                {atEnd}
               </span>
             ) : (
               pull.cutoffT != null && (
                 <span title={t.cutoffTitle}>
                   {t.analyzedUntil(mmss(pull.cutoffT))}
-                  {!pull.success && t.bossAtEnd(pct(lowestBossHpAtEnd(pull)))}
+                  {atEnd}
                 </span>
               )
             )}
@@ -301,12 +297,10 @@ function PullViewInner({ pull, wclCode, povs, nightPulls, onRulesChanged, live =
           <div className={`pull-outcome-big ${pull.success ? 'kill' : 'wipe'}`}>{pull.success ? 'Kill' : 'Wipe'}</div>
           <div className="muted small">
             {t.deathsN(deathCount)}
-            {/* "boss em X%" só quando o número grande embaixo não é ele */}
-            {!pull.success && progress != null && !big?.isProgress && (big?.hp == null || Math.abs(progress - big.hp) >= 0.05) && <> · {t.bossAt(pct(progress))}</>}
           </div>
           {big && (
             <div className="boss-main" role="img" aria-label={t.bossHpAria(big.title, pct(big.hp))}>
-              <span className={big.isProgress ? 'boss-main-name phase' : 'boss-main-name'} title={big.title}>
+              <span className={big.isPhase ? 'boss-main-name phase' : 'boss-main-name'} title={big.title}>
                 {big.label}
               </span>
               <b className="boss-main-pct tabular">{pct(big.hp)}</b>
@@ -573,9 +567,12 @@ type Who = { key: string; name: string; cls: string | null; x: string };
 function whoOf(f: FindingT, pull: Pull, decisive: Pull['deaths']): Who[] {
   if (f.spellId == null) return [];
   const cls = (guid: string) => pull.players.find((p) => p.guid === guid)?.class ?? null;
-  const m = pull.mechanics.find((x) => x.spellId === f.spellId && x.failures > 0);
+  const m = findingMechanic(f, pull);
   const blamed = m ? m.players.filter((x) => !x.credit) : [];
-  if (blamed.length) return [...blamed].sort((a, b) => b.count - a.count).map((x) => ({ key: x.guid, name: shortName(x.name), cls: cls(x.guid), x: `${x.incidents ?? x.count}×` }));
+  if (m && blamed.length) {
+    const n = (x: (typeof blamed)[number]) => (m.kind === 'stack_limit' ? x.count : playerMistakes(m, x));
+    return [...blamed].sort((a, b) => n(b) - n(a)).map((x) => ({ key: x.guid, name: shortName(x.name), cls: cls(x.guid), x: m.kind === 'stack_limit' ? `${x.count} stacks` : `${n(x)}×` }));
+  }
   const ds = decisive.filter((d) => d.killingBlow?.spellId === f.spellId);
   return ds.length >= 2 ? ds.map((d) => ({ key: `${d.guid}:${d.t}`, name: shortName(d.name), cls: d.class ?? cls(d.guid), x: mmss(d.t) })) : [];
 }
@@ -587,7 +584,7 @@ function whoOf(f: FindingT, pull: Pull, decisive: Pull['deaths']): Who[] {
  */
 export function findingMoment(f: FindingT, pull: Pull, decisive: Pull['deaths']): number | null {
   if (f.spellId == null) return null;
-  const m = pull.mechanics.find((x) => x.spellId === f.spellId && x.failures > 0);
+  const m = findingMechanic(f, pull);
   const first = (ts: (number | null | undefined)[]) => {
     const ok = ts.filter((x): x is number => typeof x === 'number' && Number.isFinite(x));
     return ok.length ? Math.min(...ok) : null;

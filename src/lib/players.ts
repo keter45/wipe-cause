@@ -88,3 +88,31 @@ export function namesRegex(pc: PlayerClasses): RegExp | null {
   if (!pc.names.length) return null;
   return new RegExp(`(?<![\\p{L}\\p{N}])(${pc.names.map(escape).join('|')})(?![\\p{L}\\p{N}])`, 'gu');
 }
+
+export interface RosterPlayer {
+  /** nome completo ("Fulano-Azralon-US") */
+  name: string;
+  class: string | null;
+  role: string | null;
+}
+
+const ROLE_ORDER: Record<string, number> = { tank: 0, healer: 1, dps: 2 };
+
+/** Quem jogou na noite, por função e nome: também quem ficou de fora do pull que está na tela. */
+export function nightRoster(pulls: readonly Pull[]): RosterPlayer[] {
+  const by = new Map<string, RosterPlayer>();
+  // o último pull de cada um decide a função (quem trocou de spec no meio da noite)
+  for (const p of pulls) for (const x of p.players) by.set(x.name, { name: x.name, class: x.class ?? null, role: x.role ?? null });
+  const order = (r: RosterPlayer) => ROLE_ORDER[r.role ?? 'dps'] ?? 2;
+  return [...by.values()].sort((a, b) => order(a) - order(b) || shortName(a.name).localeCompare(shortName(b.name)));
+}
+
+const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+/** Filtra pelo nome, sem ligar para acento ou maiúscula; quem começa com o texto vem primeiro. */
+export function filterRoster(roster: readonly RosterPlayer[], query: string): RosterPlayer[] {
+  const q = plain(query.trim());
+  if (!q) return [...roster];
+  const hits = roster.filter((p) => plain(p.name).includes(q));
+  return [...hits.filter((p) => plain(p.name).startsWith(q)), ...hits.filter((p) => !plain(p.name).startsWith(q))];
+}

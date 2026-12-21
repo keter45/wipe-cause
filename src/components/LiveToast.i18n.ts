@@ -8,6 +8,8 @@ export const liveToastMsg = defineMessages(
     noteKill: 'Anotação (opcional)',
     noteWipe: 'Motivo do wipe ou anotação…',
     noteAria: 'Anotação do pull',
+    ready: { analysis: 'Análise pronta', night: 'Noite nova' },
+    open: 'Abrir',
   },
   {
     trigger: 'Trigger:',
@@ -16,5 +18,7 @@ export const liveToastMsg = defineMessages(
     noteKill: 'Note (optional)',
     noteWipe: 'Reason for the wipe or a note…',
     noteAria: 'Pull note',
+    ready: { analysis: 'Analysis ready', night: 'New night' },
+    open: 'Open',
   },
 );
