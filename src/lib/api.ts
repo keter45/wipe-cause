@@ -473,6 +473,8 @@ export interface HistoryEntry {
   pinned: boolean;
   size: number;
   logExists: boolean;
+  /** noite da guilda no site: os ids das partes dela (docs/designs/raid-turn.md) */
+  parts?: string[];
 }
 
 /** Dev no navegador: `?demoHistory=1` mostra um histórico de exemplo (só visual). */

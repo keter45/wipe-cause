@@ -10,6 +10,7 @@ import { decodeReplay, decodeReport, indexReplayPack } from './guildCodec';
 import { decompressZstd } from './guildZstd';
 import { viewerGuild } from './backend';
 import { KEYS } from './storage';
+import { groupParts, mergeEntries, mergeReports, type ListedNight, type ListedPart } from './nightParts';
 import type { LogReport, Pull } from '../types';
 
 /** A chave do link (`#k=`): sai da barra de endereço e fica guardada na aba. */
@@ -58,39 +59,61 @@ let currentReport: Promise<LogReport> | null = null;
 /** Noites que têm pack único de replays (`WCK1`), conhecido pela `history_list`. */
 const packedNights = new Set<string>();
 let listLoaded = false;
-/** Cache em memória do pack da noite aberta: os demais pulls da noite abrem com 0 requests extras. */
-let packNight = '';
-let currentPack: Promise<Map<string, Uint8Array> | null> | null = null;
+type Pack = Map<string, Uint8Array> | null;
+/** Cache em memória dos packs da noite aberta, um por parte: os demais pulls abrem com 0 requests extras. */
+const packs = new Map<string, Promise<Pack>>();
+/** A parte de cada pull da noite aberta (o replay fica nos arquivos dela). */
+let partOfPull = new Map<string, string>();
 
-interface Listed {
-  id: string;
-  title: string;
-  raidStartMs: number | null;
-  savedAt: number;
-  publishedAt: number;
-  packed?: boolean;
-}
+/** As raides da lista: cada uma com as partes em que foi publicada (docs/designs/raid-turn.md). */
+let runs = new Map<string, ListedPart[]>();
 
-async function listNights(): Promise<Listed[]> {
-  const list = await call<Listed[]>('history_list');
+async function listNights(): Promise<ListedNight[]> {
+  const list = await call<ListedPart[]>('history_list');
   packedNights.clear();
   for (const e of list) if (e.packed) packedNights.add(e.id);
+  runs = groupParts(list);
   listLoaded = true;
-  return list;
+  return [...runs].map(([run, parts]) => mergeEntries(run, parts));
 }
 
-function loadPack(night: string): Promise<Map<string, Uint8Array> | null> {
-  if (listLoaded && !packedNights.has(night)) return Promise.resolve(null);
-  if (packNight !== night || !currentPack) {
-    packNight = night;
-    currentPack = call<Map<string, Uint8Array>>('fight_replays', { night }, indexReplayPack).catch((err) => {
+/** Os ids das partes de uma noite, pelo id dela ou de qualquer parte. */
+async function partsOf(night: string): Promise<string[]> {
+  if (!listLoaded) await listNights().catch(() => []);
+  for (const [run, parts] of runs) if (run === night || parts.some((p) => p.id === night)) return parts.map((p) => p.id);
+  return [night];
+}
+
+function loadPack(part: string): Promise<Pack> {
+  if (listLoaded && !packedNights.has(part)) return Promise.resolve(null);
+  let pack = packs.get(part);
+  if (!pack) {
+    pack = call<Map<string, Uint8Array>>('fight_replays', { night: part }, indexReplayPack).catch((err) => {
       if (err instanceof GuildError && err.code === 'no_replay') return null;
       // erro transitório: limpa para tentar de novo
-      if (packNight === night) currentPack = null;
+      packs.delete(part);
       throw err;
     });
+    packs.set(part, pack);
   }
-  return currentPack;
+  return pack;
+}
+
+/** A análise da noite: a das partes, juntas. */
+async function loadNight(night: string, again = true): Promise<LogReport> {
+  const parts = await partsOf(night);
+  let reports: LogReport[];
+  try {
+    reports = await Promise.all(parts.map((id) => call<LogReport>('history_load', { id }, decodeReport)));
+  } catch (e) {
+    // uma parte saiu do site depois que a lista foi lida (outro envio a substituiu): lê a lista de novo
+    if (!again || !(e instanceof GuildError) || e.code !== 'gone') throw e;
+    listLoaded = false;
+    return loadNight(night, false);
+  }
+  if (currentNight === night)
+    partOfPull = new Map(reports.flatMap((r, i) => r.pulls.filter((p) => p.logFile && p.logOffset != null).map((p) => [pullName(p.logFile!, p.logOffset!), parts[i]] as const)));
+  return mergeReports(reports);
 }
 
 /** Uma por vez em `n` filas: a Evolução de muitas noites não baixa todas as análises juntas. */
@@ -112,7 +135,8 @@ async function trends() {
   const list = await listNights();
   const { idbGet, idbSet } = await import('../web/store');
   const { compact } = await import('../web/history');
-  const out = await inQueues(list, 3, async (e) => {
+  const parts = [...runs].flatMap(([run, ps]) => ps.map((e) => ({ run, e })));
+  const reports = await inQueues(parts, 3, async ({ run, e }) => {
     const key = `guild-trend:${viewerGuild}:${e.id}:${e.publishedAt}`;
     let report = await idbGet<LogReport>(key).catch(() => undefined);
     if (!report) {
@@ -122,21 +146,27 @@ async function trends() {
       });
       await idbSet(key, report).catch(() => {});
     }
-    return { id: e.id, title: e.title, raidStartMs: e.raidStartMs, report };
+    return { run, report };
   });
+  const out = list.map((n) => ({ id: n.id, title: n.title, raidStartMs: n.raidStartMs, report: mergeReports(reports.filter((r) => r.run === n.id).map((r) => r.report)) }));
   return out.sort((a, b) => (a.raidStartMs ?? 0) - (b.raidStartMs ?? 0));
 }
 
 /** O replay de um pull: lê do pack WCK1 da noite (se houver) ou do blob individual; mescla por cima do pull. */
 async function replay(path: string, offset: number) {
   const name = pullName(path, offset);
-  const pack = await loadPack(currentNight);
+  const report = await currentReport?.catch(() => null);
+  const night = partOfPull.get(name) ?? currentNight;
+  const pack = await loadPack(night);
   const packed = pack?.get(name);
   const part = packed
     ? decodeReplay(decompressZstd(packed))
-    : await call<Partial<Pull>>('fight_replay', { night: currentNight, pull: name }, decodeReplay);
-  const pull = (await currentReport?.catch(() => null))?.pulls.find((p) => p.logFile === path && p.logOffset === offset);
-  return pull ? withReplay(pull, part) : (part as Pull);
+    : await call<Partial<Pull>>('fight_replay', { night, pull: name }, decodeReplay);
+  const pull = report?.pulls.find((p) => p.logFile === path && p.logOffset === offset);
+  if (!pull) return part as Pull;
+  // o replay traz o número do pull no log dele: na noite juntada vale o da noite
+  const { id, pullNumber, pullNumberAll } = pull;
+  return { ...withReplay(pull, part), id, pullNumber, pullNumberAll };
 }
 
 /** O que muda alguma coisa: na guilda é só para ver. */
@@ -147,12 +177,12 @@ export async function guildViewInvoke<T>(cmd: string, args: Record<string, unkno
     case 'history_list':
       return (await listNights()) as T;
     case 'history_load':
-      currentNight = String(args.id ?? '');
-      if (packNight !== currentNight) {
-        packNight = '';
-        currentPack = null;
+      if (String(args.id ?? '') !== currentNight) {
+        packs.clear();
+        partOfPull = new Map();
       }
-      currentReport = call<LogReport>('history_load', { id: currentNight }, decodeReport);
+      currentNight = String(args.id ?? '');
+      currentReport = loadNight(currentNight);
       return currentReport as Promise<T>;
     case 'fight_replay':
       return (await replay(String(args.path ?? ''), Number(args.offset))) as T;

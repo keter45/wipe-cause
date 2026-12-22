@@ -23,3 +23,15 @@ CREATE TABLE IF NOT EXISTS nights (
   published_at INTEGER NOT NULL,
   PRIMARY KEY (guild_id, night_id)
 );
+
+-- Envios em andamento (docs/designs/raid-turn.md): de quem é a noite até o commit, e os arquivos a
+-- limpar se ele não vier.
+CREATE TABLE IF NOT EXISTS uploads (
+  guild_id INTEGER NOT NULL,
+  night_id TEXT NOT NULL,
+  user_id INTEGER NOT NULL,
+  user_name TEXT NOT NULL,
+  started_at INTEGER NOT NULL,
+  parts TEXT NOT NULL DEFAULT '[]',
+  PRIMARY KEY (guild_id, night_id)
+);

@@ -18,7 +18,7 @@ export function GuildBulkPublish({ guild, published, onDone }: { guild: GuildInf
   const [history, setHistory] = useState<HistoryEntry[] | null>(null);
   const [chosen, setChosen] = useState<Set<string> | null>(null);
   const [progress, setProgress] = useState<Progress | null>(null);
-  const [result, setResult] = useState<{ n: number; failed: number; conflicts: string[] } | null>(null);
+  const [result, setResult] = useState<{ n: number; failed: number; conflicts: string[]; covered: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -27,7 +27,9 @@ export function GuildBulkPublish({ guild, published, onDone }: { guild: GuildInf
       .catch(() => setHistory([]));
   }, []);
 
-  const pending = useMemo(() => (history ? pendingNights(history, published) : []), [history, published]);
+  // noites cujos pulls já estão no site em outra parte da mesma raide: não faltam mais
+  const [covered, setCovered] = useState<Set<string>>(new Set());
+  const pending = useMemo(() => (history ? pendingNights(history, published).filter((e) => !covered.has(e.id)) : []), [history, published, covered]);
   // começa com todas escolhidas; some da escolha o que já foi publicado
   const picked = pending.filter((e) => !chosen || chosen.has(e.id));
 
@@ -40,12 +42,14 @@ export function GuildBulkPublish({ guild, published, onDone }: { guild: GuildInf
     let failed = 0;
     let done = 0;
     const conflicts: string[] = [];
+    const already: string[] = [];
     for (const [i, e] of list.entries()) {
       setProgress({ i: i + 1, n: list.length, step: null });
       try {
         const r = await publishNight(e, guild, (step) => setProgress({ i: i + 1, n: list.length, step }));
         failed += r.failedReplays;
-        done++;
+        if (r.covered) already.push(e.id);
+        else done++;
         // pausa curta entre noites para evitar rajada contínua de requisições no Cloudflare
         if (i + 1 < list.length) await new Promise((resolve) => setTimeout(resolve, 400));
       } catch (err) {
@@ -60,7 +64,8 @@ export function GuildBulkPublish({ guild, published, onDone }: { guild: GuildInf
       }
     }
     setProgress(null);
-    setResult({ n: done, failed, conflicts });
+    setResult({ n: done, failed, conflicts, covered: already.length });
+    if (already.length) setCovered((c) => new Set([...c, ...already]));
     setChosen(null);
     onDone();
   }
@@ -120,7 +125,8 @@ export function GuildBulkPublish({ guild, published, onDone }: { guild: GuildInf
           </div>
         </>
       )}
-      {result && !progress && <p className="small ok-text">{t.bulkDone(result.n, result.failed)}</p>}
+      {result && !progress && (result.n > 0 || !result.covered) && <p className="small ok-text">{t.bulkDone(result.n, result.failed)}</p>}
+      {result && !progress && result.covered > 0 && <p className="small muted">{t.bulkCovered(result.covered)}</p>}
       {result && !progress && result.conflicts.length > 0 && (
         <p className="small muted">
           {t.bulkConflicts(result.conflicts.length)} {result.conflicts.join(', ')}

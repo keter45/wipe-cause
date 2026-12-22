@@ -9,6 +9,9 @@
 Convenção: títulos do template em inglês; o resto, em português. Complementa
 [guild-share.md](guild-share.md).
 
+> **Mudou depois:** a mesma raide pode ter várias partes no site, e conflito passou a ser só o de
+> pulls repetidos. Ver [raid-turn.md](raid-turn.md).
+
 ## Overview
 
 Com o ao vivo ligado e a pessoa na guilda (login do Warcraft Logs), cada pull analisado vai para o

@@ -12,6 +12,9 @@
 
 Convenção: títulos do template em inglês; o resto, em português.
 
+> **Mudou depois:** a mesma raide pode ter várias partes no site, e conflito passou a ser só o de
+> pulls repetidos. Ver [raid-turn.md](raid-turn.md).
+
 ## Overview
 
 Quem tem o log (ou o login do Warcraft Logs) analisa a noite como hoje e clica em **Publicar para a

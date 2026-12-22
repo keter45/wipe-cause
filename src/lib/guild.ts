@@ -13,6 +13,7 @@ import { KEYS } from './storage';
 import { entryId } from '../web/history';
 import { encodeReplay, encodeReport, MAX_REPLAY_PACK_BYTES, medianMaxHp, packReplays, replayPart, roundNumbers, withReplay } from './guildCodec';
 import { compressZstd, decompressZstd, isZstd } from './guildZstd';
+import { hasRaid, partEntry, partInfo, partKeys, withoutPulls } from './nightParts';
 import type { LogReport } from '../types';
 
 export { replayPart, roundNumbers, withReplay };
@@ -253,14 +254,26 @@ export interface Conflict {
 
 export const conflictOf = (e: unknown): Conflict | null => (e instanceof GuildError && e.code === 'conflict' ? ((e.detail.conflict as Conflict | undefined) ?? null) : null);
 
-/** O conflito já visível na lista da guilda (antes de publicar): outra pessoa, o mesmo dia e um boss em comum, ou o mesmo id. */
-export function findConflict(nights: PublishedNight[], user: number, entry: HistoryEntry, report: LogReport): Conflict | null {
-  const day = raidDay(entry.raidStartMs);
-  const bosses = nightBosses(report);
-  const n = nights.find(
-    (x) => x.publisherId !== user && (x.id === entry.id || (!!day && x.raidDay === day && (x.bosses ?? []).some((b) => bosses.includes(b)))),
-  );
-  return n ? { night: n.id, by: n.publishedBy, pulls: n.pulls, kills: n.kills, bestHp: n.bestHp, bestPhase: n.bestPhase ?? null, publishedAt: n.publishedAt } : null;
+/** O que identifica a noite para o servidor: o dia, os bosses, os pulls e o grupo. */
+const nightKey = async (entry: HistoryEntry, r: LogReport) => ({ raidDay: raidDay(entry.raidStartMs), bosses: nightBosses(r), ...(await partKeys(r)) });
+
+interface Begun {
+  /** pulls que já estão no site em outra parte da mesma raide */
+  covered?: string[];
+  /** o site tem esta noite com mais pulls do que esta análise */
+  behind?: boolean;
+  /** esta noite já está no site, publicada por esta pessoa */
+  exists?: boolean;
+}
+
+/** O conflito antes de publicar: pergunta ao servidor, sem gravar nada. */
+export async function checkConflict(entry: HistoryEntry, report: LogReport, guild: number): Promise<Conflict | null> {
+  try {
+    await api(`/api/g/${guild}/begin`, { body: { night: entry.id, size: 1, ...(await nightKey(entry, report)) }, headers: authHeader(await ensureSession()) });
+    return null;
+  } catch (e) {
+    return conflictOf(e);
+  }
 }
 
 export type PublishStep = { stage: 'replays'; done: number; total: number } | { stage: 'upload'; sent: number; total: number };
@@ -270,6 +283,8 @@ export interface PublishResult {
   failedReplays: number;
   /** replays que ficaram no site (os enviados e os mantidos) */
   onSite: string[];
+  /** nada foi enviado: os pulls já estavam no site, em outra noite da mesma raide */
+  covered?: boolean;
 }
 
 export interface PublishOptions {
@@ -282,14 +297,21 @@ export interface PublishOptions {
 /** Publica a noite do histórico: análise, versão da Evolução e o replay completo de cada pull. */
 export async function publishNight(entry: HistoryEntry, guild: GuildInfo, onStep: (s: PublishStep) => void, opts: PublishOptions = {}): Promise<PublishResult> {
   const session = await ensureSession();
-  const full = await historyLoad(entry.id);
-  const report = publicReport(full);
-  const already = new Set(opts.published ?? []);
-  const key = { raidDay: raidDay(entry.raidStartMs), bosses: nightBosses(full), replace: opts.replace };
+  const loaded = await historyLoad(entry.id);
+  const whole = { ...(await nightKey(entry, loaded)), replace: opts.replace };
   const h = authHeader(session);
   const base = `/api/g/${guild.id}`;
   // o conflito com a versão de outra pessoa sai antes de reler os replays (sem gravar nada)
-  await api(`${base}/begin`, { body: { night: entry.id, size: 1, ...key }, headers: h });
+  const { covered = [], exists, behind } = await api<Begun>(`${base}/begin`, { body: { night: entry.id, size: 1, ...whole }, headers: h });
+  if (behind) return { key: (await guildStatus(guild.id)).key ?? '', failedReplays: 0, onSite: opts.published ?? [], covered: true };
+  // o que já está em outra parte da raide não vai de novo: esta noite vira só o que falta
+  const full = withoutPulls(loaded, covered);
+  if (!hasRaid(full)) return { key: (await guildStatus(guild.id)).key ?? '', failedReplays: 0, onSite: [], covered: true };
+  const part = covered.length ? partEntry(entry, full) : entry;
+  const key = covered.length ? { ...(await nightKey(part, full)), replace: opts.replace } : whole;
+  const report = publicReport(full);
+  // sem a noite no site (saiu, ou outro log a substituiu), os replays de antes também não estão lá
+  const already = new Set(exists === false ? [] : (opts.published ?? []));
 
   // o replay completo é relido do log (ou do WCL) no PC de quem publica: o visitante não tem o log
   const maxHp = medianMaxHp(full);
@@ -318,7 +340,7 @@ export async function publishNight(entry: HistoryEntry, guild: GuildInfo, onStep
     ...(usePack ? [{ part: 'replays', bytes: packReplays(replays) }] : replays.map((r) => ({ part: `p/${r.name}`, bytes: r.bytes }))),
   ];
   const total = files.reduce((s, f) => s + f.bytes.byteLength, 0);
-  await api(`${base}/begin`, { body: { night: entry.id, size: total, ...key }, headers: h });
+  await api(`${base}/begin`, { body: { night: entry.id, size: total, parts: files.map((f) => f.part), ...key }, headers: h });
 
   let sent = 0;
   onStep({ stage: 'upload', sent, total });
@@ -331,11 +353,11 @@ export async function publishNight(entry: HistoryEntry, guild: GuildInfo, onStep
     if (files.length > 2 && i + 1 < files.length) await sleep(150);
   }
 
-  const { logPath, ...rest } = entry;
+  const { logPath, ...rest } = part;
   const res = await api<{ key: string }>(`${base}/commit`, {
     body: {
       night: entry.id,
-      entry: { ...rest, logPath: publicPath(logPath) },
+      entry: { ...rest, ...partInfo(full), logPath: publicPath(logPath) },
       pulls: usePack ? [] : replays.map((r) => r.name),
       packed: usePack,
       keepPack: !usePack && already.size > 0,
@@ -355,6 +377,8 @@ export async function publishNight(entry: HistoryEntry, guild: GuildInfo, onStep
 export interface PublishedNight extends HistoryEntry {
   raidDay?: string | null;
   bosses?: string[];
+  /** a raide de que a noite é uma parte */
+  run?: string;
   publishedBy: string;
   publishedAt: number;
   publisherId: number;

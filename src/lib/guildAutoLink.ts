@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { hasBackend, inDesktop, openExternal, readOnly } from './api';
 import { defaultGuild, ensureSession, forgetSession, GuildError, guildLink, guildStatus, type GuildInfo, type GuildSession, type GuildStatus } from './guild';
+import { countRuns } from './nightParts';
 import { KEYS } from './storage';
 
 export interface ActiveGuildLink {
@@ -99,7 +100,7 @@ export async function findActiveGuildLink(deps: AutoLinkDeps = {}): Promise<Acti
           serverName: st.guild?.serverName || g.serverName,
           key: st.key,
           url: makeLink(g.id, st.key),
-          nightsCount: st.nights.length,
+          nightsCount: countRuns(st.nights),
           lastPublishedAt,
         };
       }

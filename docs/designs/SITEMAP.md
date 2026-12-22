@@ -30,6 +30,7 @@ Quando usar o fluxo: seção "Fluxo de feature" do
 | [mechanic-customization.md](mechanic-customization.md) | Implemented | 2026-12-16 | @keter45 | `src/`, `crates/wipe-core`, `encounters/`, `scripts/boss-new.mjs` | Mecânicas do jeito da guilda: cinco níveis (Causa, Grave, Leve, Só dados, Escondida) que valem na hora e no histórico, apelido por mecânica e tela Mecânicas do boss |
 | [raid-tiers.md](raid-tiers.md) | Implemented | 2026-12-19 | @keter45 | `data/raids.json`, `src/`, `scripts/`, `encounters/` | Tier como escopo do app: registro dos tiers e raides, seletor na lateral, Tier com várias raides, divisória e selo de PTR, `raid:new` (preparo para The Worldcore) |
 | [performance-redesign.md](performance-redesign.md) | Implemented | 2026-12-19 | @keter45 | `src/` | Desempenho em três níveis: placar com barras contra a referência, uma lista só do que corrigir pelo custo e o detalhe em abas (Onde perdeu dano, Cooldowns, Abertura, Casts, Guia da spec) |
+| [raid-turn.md](raid-turn.md) | Approved | 2026-12-21 | @keter45 | `functions/`, `src/`, `src-tauri/` | Várias pessoas com o app na mesma raide: um responsável por noite no Discord e no site, com reservas que assumem, e a noite do site em partes, sem perder replays |
 
 Status: Proposed → Approved → Implemented → Superseded by `<design>`.
 
