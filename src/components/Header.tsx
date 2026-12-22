@@ -20,6 +20,7 @@ import { Popover } from './Popover';
 import { LiveBadge, LiveButton } from './LiveControls';
 import { CutoffStepper } from './CutoffStepper';
 import { useSetup } from '../lib/setup';
+import { leaveDiscord, useTurns } from '../lib/raidTurn';
 import { setMode, useMode } from '../lib/mode';
 import { useMessages } from '../i18n';
 import { headerMsg } from './Header.i18n';
@@ -141,15 +142,20 @@ function DiscordAutoButton() {
   const t = useMessages(headerMsg);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { discord } = useTurns();
   const cfg = status?.discord;
   if (!cfg?.webhook) return null;
   const on = cfg.auto !== false;
+  // com mais gente no ao vivo, só um app manda para o canal (docs/designs/raid-turn.md)
+  const other = on && discord.role === 'reserve' ? discord.by : null;
   async function toggle() {
     setBusy(true);
     setError(null);
     try {
       await discordSetConfig({ ...cfg!, auto: !on });
       await reload();
+      // pausou: quem está de reserva assume já
+      if (on) void leaveDiscord();
     } catch (e) {
       setError(String(e));
     } finally {
@@ -166,12 +172,10 @@ function DiscordAutoButton() {
       onClick={toggle}
       title={
         error ??
-        (on
-          ? t.discordOn
-          : t.discordOff)
+        (other ? t.otherSendsTitle(other) : on ? t.discordOn : t.discordOff)
       }
     >
-      <Icon {...ICON} /> <span className="topbar-label">Discord</span> <span className="small live-state">{error ? t.error : on ? t.automatic : t.paused}</span>
+      <Icon {...ICON} /> <span className="topbar-label">Discord</span> <span className="small live-state">{error ? t.error : other ? t.otherSends(other) : on ? t.automatic : t.paused}</span>
     </button>
   );
 }

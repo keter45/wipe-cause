@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Check, Cloud, Copy, ExternalLink, RefreshCw, Trash2 } from 'lucide-react';
+import { Check, Cloud, Copy, ExternalLink, RefreshCw, SlidersHorizontal, Trash2 } from 'lucide-react';
 import { useMessages } from '../../i18n';
 import { guildMsg } from '../../lib/guild.i18n';
-import { defaultGuild, ensureSession, guildDeleteNight, guildLink, guildNewKey, guildSetWcrCloud, guildStatus, type GuildInfo, type GuildSession, type GuildStatus } from '../../lib/guild';
+import { defaultGuild, ensureSession, guildDeleteNight, guildLink, guildNewKey, guildSetWcrCloud, guildStatus, guildUsePrefs, type GuildInfo, type GuildSession, type GuildStatus } from '../../lib/guild';
 import { wcrCloudMsg } from './WcrCloudForm.i18n';
 import { copyText } from '../../lib/share';
 import { inDesktop, openExternal } from '../../lib/api';
@@ -124,6 +124,23 @@ export function GuildForm({ loggedIn, onCount }: { loggedIn: boolean; onCount?: 
             <strong>{t.autoLive}</strong>
           </label>
           <p className="small muted">{t.autoLiveHint}</p>
+        </section>
+      )}
+
+      {st?.prefsBy && guild && (
+        <section className="set-sub">
+          <p className="guild-prefs small">
+            <SlidersHorizontal size={14} strokeWidth={1.5} aria-hidden />
+            <span className="grow">
+              {t.prefsOf} <strong>{t.prefsFrom(st.prefsBy.name)}</strong>
+            </span>
+            {st.admin && (
+              <button className="btn ghost sm" disabled={busy} onClick={() => void run(() => guildUsePrefs(guild.id))}>
+                {t.prefsUse}
+              </button>
+            )}
+          </p>
+          <p className="small muted">{t.prefsHint}</p>
         </section>
       )}
 

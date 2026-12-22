@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Check, CircleAlert, Cloud, CloudOff, CloudUpload, Copy, Eye, LoaderCircle, Settings, Users, X } from 'lucide-react';
+import { Check, CircleAlert, CloudUpload, Copy, Eye, Settings, Users, X } from 'lucide-react';
+import { GuildLiveChip } from './GuildLiveChip';
 import { Popover } from './Popover';
 import { useMessages } from '../i18n';
 import { guildMsg } from '../lib/guild.i18n';
 import { checkConflict, conflictOf, defaultGuild, ensureSession, guildLink, guildStatus, publishNight, type Conflict, type GuildInfo, type GuildSession, type PublishedNight, type PublishStep } from '../lib/guild';
 import type { ActiveGuildLink } from '../lib/guildAutoLink';
-import { liveDeclined, resolveLive, retryLive, useGuildAutoLive, useGuildLive, type GuildLiveState } from '../lib/guildLive';
+import { liveDeclined, resolveLive, useGuildAutoLive, useGuildLive } from '../lib/guildLive';
 import { sameLog, type HistoryEntry } from '../lib/api';
 import { copyText } from '../lib/share';
 import { useSetup } from '../lib/setup';
@@ -15,8 +16,6 @@ import type { LogReport } from '../types';
 const ICON = { size: 16, strokeWidth: 1.5, 'aria-hidden': true } as const;
 
 const dateOf = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: '2-digit', month: '2-digit' });
-
-const timeOf = (ms: number) => new Date(ms).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 
 /** Melhor try de uma versão: as kills, senão a fase e a vida do boss. */
 const bestOf = (v: { kills: number | null; bestHp: number | null; bestPhase?: string | null }) =>
@@ -231,24 +230,6 @@ export function GuildPublishButton({ report, history, liveNight = false }: { rep
         </>
       )}
     </Popover>
-  );
-}
-
-/** Na noite do ao vivo: o estado do envio sozinho no lugar do botão (erro = tentar de novo). */
-function GuildLiveChip({ report, live }: { report: LogReport; live: GuildLiveState | null }) {
-  const t = useMessages(guildMsg);
-  if (live?.state === 'error')
-    return (
-      <button className="btn ghost guild-live bad" title={live.error} onClick={() => void retryLive(report)}>
-        <CloudOff {...ICON} />
-        <span className="topbar-label">{t.liveFailed}</span> · {t.liveRetry}
-      </button>
-    );
-  return (
-    <span className="set-chip guild-live" role="status" title={t.liveTitle}>
-      {live?.state === 'sending' ? <LoaderCircle size={14} strokeWidth={1.5} aria-hidden className="spin" /> : <Cloud size={14} strokeWidth={1.5} aria-hidden />}
-      <span className="topbar-label">{live?.state === 'sending' ? t.liveSending : live?.state === 'sent' ? t.liveOn(timeOf(live.at)) : t.settingsTitle}</span>
-    </span>
   );
 }
 

@@ -129,9 +129,14 @@ export async function api<T>(
     decode?: (buf: Uint8Array) => T;
     /** só testes: substitui o atraso base do retry (ms) */
     retryBaseMs?: number;
+    /** desiste depois disso, sem tentar de novo */
+    timeoutMs?: number;
+    /** termina o pedido mesmo com a página fechando */
+    keepalive?: boolean;
   } = {},
 ): Promise<T> {
   const baseMs = init.retryBaseMs ?? RETRY_BASE_MS;
+  const retries = init.timeoutMs ? 0 : MAX_RETRIES;
   for (let attempt = 0; ; attempt++) {
     let r: Response;
     try {
@@ -140,9 +145,11 @@ export async function api<T>(
         method: init.method ?? 'POST',
         headers: { ...(init.raw ? {} : { 'content-type': 'application/json' }), ...init.headers },
         body: rawBody ?? (init.body === undefined ? undefined : JSON.stringify(init.body)),
+        signal: init.timeoutMs ? AbortSignal.timeout(init.timeoutMs) : undefined,
+        keepalive: init.keepalive,
       });
     } catch {
-      if (attempt < MAX_RETRIES) {
+      if (attempt < retries) {
         await sleep(retryDelayMs(attempt, null, baseMs));
         continue;
       }
@@ -160,7 +167,7 @@ export async function api<T>(
     }
     const b = (await r.json().catch(() => null)) as ({ error?: string; daily?: boolean } & Record<string, unknown>) | null;
     // limite diário do KV não resolve com retry; rate limit de rajada e 502/503/504 sim
-    if (RETRYABLE_STATUS.has(r.status) && !b?.daily && attempt < MAX_RETRIES) {
+    if (RETRYABLE_STATUS.has(r.status) && !b?.daily && attempt < retries) {
       await sleep(retryDelayMs(attempt, r.headers.get('retry-after'), baseMs));
       continue;
     }
@@ -258,6 +265,8 @@ export const conflictOf = (e: unknown): Conflict | null => (e instanceof GuildEr
 const nightKey = async (entry: HistoryEntry, r: LogReport) => ({ raidDay: raidDay(entry.raidStartMs), bosses: nightBosses(r), ...(await partKeys(r)) });
 
 interface Begun {
+  /** o id desta noite no site: outro quando a do mesmo report do WCL é de outra pessoa */
+  night?: string;
   /** pulls que já estão no site em outra parte da mesma raide */
   covered?: string[];
   /** o site tem esta noite com mais pulls do que esta análise */
@@ -287,7 +296,18 @@ export interface PublishResult {
   covered?: boolean;
 }
 
+/** O que prova a vez de publicar no site (raidTurn.ts): o servidor recusa quem a perdeu. */
+export interface TurnProof {
+  day: string;
+  slot: number;
+  epoch: number;
+  device: string;
+  pull: number;
+}
+
 export interface PublishOptions {
+  /** envio sozinho do ao vivo: a vez, e como confirmar no meio do envio que ela não trocou de mão */
+  turn?: { proof: TurnProof; still: () => Promise<boolean> } | null;
   /** replays já no site: não são relidos nem enviados de novo (o envio por pull do ao vivo) */
   published?: string[];
   /** a noite de outra pessoa que esta substitui (a escolha do conflito) */
@@ -296,19 +316,34 @@ export interface PublishOptions {
 
 /** Publica a noite do histórico: análise, versão da Evolução e o replay completo de cada pull. */
 export async function publishNight(entry: HistoryEntry, guild: GuildInfo, onStep: (s: PublishStep) => void, opts: PublishOptions = {}): Promise<PublishResult> {
+  const { turn } = opts;
+  if (!turn) return sendNight(entry, guild, onStep, opts, () => false);
+  // cada pergunta também diz ao servidor que o envio continua (sem sinal, outro app assume)
+  let lost = false;
+  const beat = setInterval(() => void turn.still().then((mine) => (lost ||= !mine)), 60_000);
+  try {
+    return await sendNight(entry, guild, onStep, opts, () => lost);
+  } finally {
+    clearInterval(beat);
+  }
+}
+
+/** `lost`: outro app assumiu no meio do envio. */
+async function sendNight(entry: HistoryEntry, guild: GuildInfo, onStep: (s: PublishStep) => void, opts: PublishOptions, lost: () => boolean): Promise<PublishResult> {
   const session = await ensureSession();
   const loaded = await historyLoad(entry.id);
-  const whole = { ...(await nightKey(entry, loaded)), replace: opts.replace };
+  const turn = opts.turn?.proof ?? null;
+  const whole = { ...(await nightKey(entry, loaded)), replace: opts.replace, turn };
   const h = authHeader(session);
   const base = `/api/g/${guild.id}`;
   // o conflito com a versão de outra pessoa sai antes de reler os replays (sem gravar nada)
-  const { covered = [], exists, behind } = await api<Begun>(`${base}/begin`, { body: { night: entry.id, size: 1, ...whole }, headers: h });
+  const { covered = [], exists, behind, night = entry.id } = await api<Begun>(`${base}/begin`, { body: { night: entry.id, size: 1, ...whole }, headers: h });
   if (behind) return { key: (await guildStatus(guild.id)).key ?? '', failedReplays: 0, onSite: opts.published ?? [], covered: true };
   // o que já está em outra parte da raide não vai de novo: esta noite vira só o que falta
   const full = withoutPulls(loaded, covered);
   if (!hasRaid(full)) return { key: (await guildStatus(guild.id)).key ?? '', failedReplays: 0, onSite: [], covered: true };
   const part = covered.length ? partEntry(entry, full) : entry;
-  const key = covered.length ? { ...(await nightKey(part, full)), replace: opts.replace } : whole;
+  const key = covered.length ? { ...(await nightKey(part, full)), replace: opts.replace, turn } : whole;
   const report = publicReport(full);
   // sem a noite no site (saiu, ou outro log a substituiu), os replays de antes também não estão lá
   const already = new Set(exists === false ? [] : (opts.published ?? []));
@@ -318,6 +353,9 @@ export async function publishNight(entry: HistoryEntry, guild: GuildInfo, onStep
   const pulls = full.pulls.filter((p) => p.logFile && p.logOffset != null && !already.has(pullName(p.logFile, p.logOffset)));
   const replays: { name: string; bytes: Uint8Array }[] = [];
   const failed: string[] = [];
+  const checkTurn = async (ask = false) => {
+    if (opts.turn && (lost() || (ask && !(await opts.turn.still())))) throw new GuildError('turn', errorText('turn', {}));
+  };
   onStep({ stage: 'replays', done: 0, total: pulls.length });
   for (const [i, p] of pulls.entries()) {
     try {
@@ -328,6 +366,7 @@ export async function publishNight(entry: HistoryEntry, guild: GuildInfo, onStep
       failed.push(pullName(p.logFile!, p.logOffset!));
     }
     onStep({ stage: 'replays', done: i + 1, total: pulls.length });
+    await checkTurn();
   }
 
   // quando sobe a noite toda com 2+ replays novos (e cabe no limite de chave do KV), empacota todos
@@ -335,19 +374,21 @@ export async function publishNight(entry: HistoryEntry, guild: GuildInfo, onStep
   const replayBytes = replays.reduce((s, r) => s + r.bytes.byteLength, 0);
   const usePack = replays.length >= 2 && already.size === 0 && replayBytes <= MAX_REPLAY_PACK_BYTES;
   const files: { part: string; bytes: Uint8Array }[] = [
-    // a versão da Evolução não vai mais: o site a calcula da análise (docs/designs/guild-share.md)
-    { part: 'report', bytes: await compressZstd(encodeReport(report), 12) },
     ...(usePack ? [{ part: 'replays', bytes: packReplays(replays) }] : replays.map((r) => ({ part: `p/${r.name}`, bytes: r.bytes }))),
+    // a análise vai por último, para quem perdeu a vez não gravar por cima da que está no site.
+    // A versão da Evolução não vai mais: o site a calcula da análise (docs/designs/guild-share.md)
+    { part: 'report', bytes: await compressZstd(encodeReport(report), 12) },
   ];
   const total = files.reduce((s, f) => s + f.bytes.byteLength, 0);
-  await api(`${base}/begin`, { body: { night: entry.id, size: total, parts: files.map((f) => f.part), ...key }, headers: h });
+  await api(`${base}/begin`, { body: { night, size: total, parts: files.map((f) => f.part), ...key }, headers: h });
 
   let sent = 0;
   onStep({ stage: 'upload', sent, total });
   // envio sequencial evita rajadas simultâneas que disparam rate limit do Cloudflare no mass upload
   for (let i = 0; i < files.length; i++) {
     const f = files[i];
-    await api(`${base}/blob?night=${entry.id}&part=${encodeURIComponent(f.part)}`, { method: 'PUT', raw: f.bytes, headers: h });
+    await checkTurn(f.part === 'report');
+    await api(`${base}/blob?night=${night}&part=${encodeURIComponent(f.part)}`, { method: 'PUT', raw: f.bytes, headers: h });
     sent += f.bytes.byteLength;
     onStep({ stage: 'upload', sent, total });
     if (files.length > 2 && i + 1 < files.length) await sleep(150);
@@ -356,7 +397,7 @@ export async function publishNight(entry: HistoryEntry, guild: GuildInfo, onStep
   const { logPath, ...rest } = part;
   const res = await api<{ key: string }>(`${base}/commit`, {
     body: {
-      night: entry.id,
+      night,
       entry: { ...rest, ...partInfo(full), logPath: publicPath(logPath) },
       pulls: usePack ? [] : replays.map((r) => r.name),
       packed: usePack,
@@ -400,6 +441,8 @@ export interface GuildStatus {
   used: number;
   quota: number;
   wcrCloud?: GuildWcrCloudStatus;
+  /** de quem são os ajustes de tela que quem vê recebe */
+  prefsBy?: { id: number; name: string; officer: boolean } | null;
   nights: PublishedNight[];
 }
 
@@ -415,6 +458,9 @@ export function pendingNights(history: HistoryEntry[], published: PublishedNight
 export const guildStatus = async (guild: number) => api<GuildStatus>(`/api/g/${guild}/status`, { headers: authHeader(await ensureSession()) });
 export const guildDeleteNight = async (guild: number, night: string) => api(`/api/g/${guild}/n/${night}`, { method: 'DELETE', headers: authHeader(await ensureSession()) });
 export const guildNewKey = async (guild: number) => (await api<{ key: string }>(`/api/g/${guild}/key`, { headers: authHeader(await ensureSession()) })).key;
+/** Oficial: os ajustes de tela deste app passam a valer no site. */
+export const guildUsePrefs = async (guild: number) =>
+  api(`/api/g/${guild}/prefs`, { body: { prefs: store() ? collectSharedPrefs(store()!) : {} }, headers: authHeader(await ensureSession()) });
 export const guildSetWcrCloud = async (
   guild: number,
   user: string,

@@ -71,6 +71,8 @@ As análises publicadas para a guilda ([design](designs/guild-share.md)) precisa
 4. No Warcraft Logs, no cliente do login do site, acrescente o redirect `https://wipe-cause.pages.dev/oauth.html`.
 5. No GitHub, os segredos `CLOUDFLARE_API_TOKEN` (permissão Cloudflare Pages: Edit) e `CLOUDFLARE_ACCOUNT_ID`, e a variável `CLOUDFLARE_PAGES_PROJECT=wipe-cause`. A partir daí o workflow do site publica no Cloudflare, e o GitHub Pages vira um redirecionamento que guarda o caminho, a busca e o hash (`scripts/pages-redirect.mjs`).
 
+Tabela nova no `schema.sql`: rode o passo 2 de novo **antes** de enviar à `main` (o envio publica a API). Os testes da disputa rodam também no D1 local: `WRANGLER=<pasta do pacote wrangler> npx vitest run functions/lib/turn.test.ts`.
+
 Para testar no PC: `npx wrangler d1 execute wipe-cause --local --file functions/schema.sql`, o site com `WEB_BASE=/` e `npx wrangler pages dev dist-web --binding SESSION_SECRET=teste` (porta 8788). O `WCL_API` troca a API do WCL que a sessão consulta, o `WCR_API` a API de nuvem do Warcraft Recorder (testes), e o `GUILD_QUOTA_BYTES` o limite de cada guilda (padrão 1 GB). No app em debug, `WIPE_GUILD_SITE` troca o site das guildas; no site em desenvolvimento, `VITE_GUILD_SITE`. `VITE_WCR_CLOUD_API` é a URL da API de nuvem do Warcraft Recorder que o site chama (em produção, o proxy de `workers/wcr-proxy`).
 
 Para testar o ao vivo sem estar em raid: `node scripts/simulate-live.mjs <log antigo> <pasta Logs> [pulls=3] [segundos por pull=8]` escreve alguns pulls de um log real, aos poucos, num `WoWCombatLog` novo.

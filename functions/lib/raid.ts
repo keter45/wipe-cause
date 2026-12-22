@@ -38,7 +38,7 @@ export interface NightMeta {
 }
 
 /** Partes da mesma raide: o log novo começa no máximo isto depois do fim (ou antes do começo) do outro. */
-const RAID_GAP_MS = 6 * 3_600_000;
+export const RAID_GAP_MS = 6 * 3_600_000;
 
 const split = (key: string) => {
   const i = key.lastIndexOf(':');
@@ -59,7 +59,7 @@ const span = (keys: string[]) => {
 };
 
 /** Pelo menos metade do menor grupo em comum. */
-function sameGroup(a: string[], b: string[]) {
+export function sameGroup(a: string[], b: string[]) {
   const small = a.length <= b.length ? a : b;
   const big = new Set(small === a ? b : a);
   return small.length > 0 && small.filter((x) => big.has(x)).length * 2 >= small.length;
@@ -91,8 +91,11 @@ export interface Relation {
   behind: boolean;
 }
 
-/** A noite que chega diante das que a guilda já tem. */
-export function relate(nights: NightRow[], user: number, b: NightKey): Relation {
+/**
+ * A noite que chega diante das que a guilda já tem. `auto`: o ao vivo de quem tem a vez (entrega B), que
+ * manda só o que o site não tem, em vez de perguntar.
+ */
+export function relate(nights: NightRow[], user: number, b: NightKey, auto = false): Relation {
   const out: Relation = { conflicts: [], drop: [], parts: [], covered: [], behind: false };
   let published: string[] = [];
   for (const n of nights) {
@@ -111,7 +114,7 @@ export function relate(nights: NightRow[], user: number, b: NightKey): Relation 
       const start = b.pullKeys?.length ? span(b.pullKeys)[0] : b.startMs;
       const covers = both != null ? both === e.pullKeys!.length : !!e.raidStartMs && !!start && samePullStart(e.raidStartMs, start);
       (covers ? out.drop : out.parts).push(n);
-    } else (both === 0 ? out.parts : out.conflicts).push(n);
+    } else (both === 0 || (auto && both != null) ? out.parts : out.conflicts).push(n);
   }
   const kept = out.parts.flatMap((n) => metaOf(n).pullKeys ?? []);
   out.covered = shared(b.pullKeys ?? [], kept);

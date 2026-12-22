@@ -451,6 +451,8 @@ export interface DiscordConfig {
 export const discordGetConfig = () => invoke<DiscordConfig>('discord_get_config');
 export const discordSetConfig = (config: DiscordConfig) => invoke<void>('discord_set_config', { config });
 /** `webhook` = testar outro destino antes de salvar; sem ele usa o salvo. */
+/** Hash do canal do webhook salvo (dois webhooks do mesmo canal dão o mesmo); só no app. */
+export const discordChannel = () => invoke<string>('discord_channel');
 export const discordPost = (payload: unknown, webhook?: string) => invoke<void>('discord_post', { payload, webhook: webhook ?? null });
 
 // ---------------------------------------------------------------------------

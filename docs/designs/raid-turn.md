@@ -1,7 +1,7 @@
 # Um responsável por noite: várias pessoas com o app na mesma raide
 
 * **Author:** @keter45
-* **Status:** Approved
+* **Status:** Implemented
 * **Date:** 2026-12-21. Veio da pergunta do desenvolvedor: "duas pessoas diferentes estão usando o
   app para a mesma noite, como lidamos com concorrência?".
 
@@ -183,7 +183,7 @@ webhook nunca sai do PC.
 CREATE TABLE IF NOT EXISTS turns (
   guild_id INTEGER NOT NULL,
   job TEXT NOT NULL,          -- 'site' ou 'discord:<hash>'
-  day TEXT NOT NULL,          -- data UTC do começo menos 12 h, igual em qualquer fuso
+  day TEXT NOT NULL,          -- data UTC do primeiro pull menos 12 h, igual em qualquer fuso
   slot INTEGER NOT NULL,      -- 0, 1... raides diferentes no mesmo dia (split)
   roster TEXT NOT NULL,       -- hashes dos nomes do grupo
   epoch INTEGER NOT NULL,     -- cresce a cada troca de mão
@@ -191,17 +191,24 @@ CREATE TABLE IF NOT EXISTS turns (
   device TEXT NOT NULL,       -- id aleatório do app: a mesma conta em dois PCs são dois
   name TEXT NOT NULL,
   source TEXT NOT NULL,       -- 'log' ou 'wcl'
+  taken_at INTEGER NOT NULL,  -- quando a pessoa pegou a vez (hora do servidor)
+  last_pull INTEGER NOT NULL, -- o pull mais novo que alguém pediu
   started_pull INTEGER,       -- último pull que o responsável começou (ms)
   done_pull INTEGER,          -- último pull entregue (ms)
   started_at INTEGER,         -- hora do servidor
   done_at INTEGER,
   waiting_pull INTEGER,       -- pull que um reserva está esperando
   waiting_since INTEGER,      -- hora do servidor
+  missed TEXT NOT NULL DEFAULT '[]', -- pulls que o responsável não entregou e pulou
+  busy TEXT,                  -- envio de quem perdeu a vez no meio: {p, at, u, d}
   recap_pull INTEGER,         -- o resumo da noite já saiu até este pull
   reserves TEXT NOT NULL DEFAULT '[]', -- quem espera, com a última vez visto
   PRIMARY KEY (guild_id, job, day, slot)
 );
 ```
+
+A raide de um pedido é achada pelo grupo parecido e por pulls a menos de 6 h (`last_pull`), não pelo `day`:
+uma raide que cruza a virada do dia continua com a mesma linha.
 
 **A rota.** `POST /api/g/<guilda>/turn`, com a sessão de membro:
 
@@ -210,8 +217,22 @@ CREATE TABLE IF NOT EXISTS turns (
 | `take` | Pull novo analisado, e de novo logo antes de enviar | `holder` com o `epoch`, ou `reserve` com quem envia, se o pull já saiu e quando perguntar de novo |
 | `done` | O Discord aceitou a mensagem (no site, o próprio `commit` marca) | `ok` |
 | `claim` | Clique em **Assumir** | `holder` com `epoch` novo |
-| `leave` | Ao vivo desligado ou app fechando | Se ficou algum reserva visto nos últimos 15 min |
+| `leave` | Ao vivo desligado ou app fechando | Se ficou alguém (responsável ou reserva) visto nos últimos 15 min |
+| `fail` | O envio ao Discord falhou | `ok`; o pull fica para o primeiro reserva que o pedir |
 | `recap` | 30 min sem pull, ou `leave` sem reservas | `holder` se o resumo ainda não saiu |
+| `look` | Ao abrir o painel do topo | Quem envia, sem pedir a vez |
+
+O `done` vale mesmo de quem já perdeu a vez, porque a mensagem saiu. Cada `take` do responsável conta
+como sinal: num envio longo ao site, o app repete o pedido a cada minuto, e os 4 min recomeçam.
+
+**Pull pulado, no Discord.** "Já saiu" vale para o último pull entregue e os anteriores, menos os que estão
+em `missed`: os que falharam e os que o responsável deixou para trás ao pedir um mais novo (o app reabriu,
+ou ele não envia aquele tipo). Um reserva que pede um deles assume na hora. No site não há pulados: cada
+envio leva a noite inteira.
+
+**Assumir no meio de um envio.** O pull que o anterior já tinha começado fica em `busy`. Quem assumiu espera
+a entrega dele, a desistência (a pergunta logo antes de enviar responde que a vez trocou) ou os 4 min, e
+confere a cada 5 s. Sem isso o pull sairia dobrado.
 
 **Quem ganha, na ordem.** Antes de tudo: se o pull pedido já foi entregue (`done_pull`), a resposta é
 "já saiu", para qualquer um.
@@ -219,24 +240,34 @@ CREATE TABLE IF NOT EXISTS turns (
 1. Ninguém tem a vez: quem pediu. Dois pedidos juntos tentam criar o mesmo `slot`; a chave primária
    deixa passar um, e o outro relê e vira reserva.
 2. O responsável segue pelo Warcraft Logs e quem pediu tem o log no PC: troca. O log chega primeiro e
-   traz o que o WCL não dá.
-3. O responsável não começou o pull pedido em 90 s, ou começou e não entregou em 4 min: troca.
+   traz o que o WCL não dá. Se o responsável já começou esse pull, ele termina antes.
+3. O pull pedido foi pulado, ou o responsável não começou o pull pedido em 90 s, ou começou e não entregou em 4 min: troca.
 4. Nos outros casos, reserva.
 
 Toda troca é `UPDATE … SET epoch = epoch + 1 WHERE epoch = <o que foi lido>`; se `meta.changes` for 0,
-outro assumiu antes. Os prazos contam pela hora do servidor, então o relógio dos PCs só precisa
+outro assumiu antes. A troca também não vale se um sinal ou uma entrega do responsável chegou depois da
+leitura. Os prazos contam pela hora do servidor, então o relógio dos PCs só precisa
 concordar no início do pull, dentro dos 20 s.
 
 **No app.** `src/lib/raidTurn.ts` guarda, por serviço, a fila de pulls ainda não entregues:
 
-- **Reserva** pergunta de novo a cada 90 s. Se o pull saiu, tira da fila. Se assumiu, manda na ordem os que
+- **Reserva** pergunta de novo quando o servidor diz (em até 45 s). Se o pull saiu, tira da fila. Se assumiu, manda na ordem os que
   faltam.
 - **Discord:** `postToDiscord` e `useNightRecap` passam pela vez. O app só pede a vez dos tipos que ele
   envia: com "wipes" desligado, não disputa os wipes. No resumo por 30 min sem pull, o reserva espera
   90 s a mais, para sair o do responsável, que tem a noite mais completa.
 - **Site:** `publishLive` só publica com a vez, e manda o `epoch` no `commit`. O servidor recusa um
-  `epoch` antigo com `409 turn`, e o app vira reserva sem mostrar erro.
-- **Limpeza:** cada `take` apaga da guilda as linhas de mais de 2 dias.
+  `epoch` antigo com `409 turn`, e o app vira reserva sem mostrar erro. O `commit` confere a vez de novo na
+  mesma transação que grava a noite. A análise é o último arquivo a subir, com a vez conferida logo
+  antes, para quem a perdeu não gravar por cima da que está no site.
+- **A parte de quem continua:** com a vez, as noites de outras pessoas não viram conflito (menos as de
+  versões antigas do app, que não dizem os pulls): o `begin`
+  devolve o que já está no site, e o app manda só o resto. Se o id já é de outra pessoa (o mesmo report do
+  WCL), o `begin` devolve o id novo da parte, sempre o mesmo para a mesma pessoa.
+- **Pausar** o Discord ou desligar **Publicar sozinho no ao vivo** também passa a vez.
+- **Ajustes de tela:** quem definiu fica em `_by`, dentro do `prefs` da guilda, e não vai para quem vê. A
+  rota `prefs` (só oficiais) é o **Usar os meus**.
+- **Limpeza:** a primeira linha de uma raide nova apaga da guilda as de mais de 2 dias.
 
 **O canal.** Um comando novo no Rust, `discord_channel`, faz o `GET` do webhook salvo e devolve só o
 hash do `channel_id`. O valor fica guardado até o webhook mudar.
@@ -281,7 +312,7 @@ Quem envia nesta raide
 
 - **Hierarquia:** o nome em negrito é o principal; o serviço, com ícone, e a hora ficam em segundo
   plano; os reservas são uma linha de apoio.
-- **Assumir** só aparece na linha de outra pessoa. Age na hora, sem confirmação, porque não apaga nada
+- **Assumir** só aparece na linha que não é sua. Age na hora, sem confirmação, porque não apaga nada
   e o outro pode assumir de volta.
 - **Vazio:** antes do primeiro pull, "Começa no próximo pull".
 - **Acessibilidade:** o estado nunca depende só da cor; o topo é `role="status"` e só anuncia troca de
@@ -291,8 +322,8 @@ Quem envia nesta raide
 
 Configurações → Guilda: "Publicar sozinho no ao vivo" ganha a frase "Com mais gente no ao vivo, um app
 envia e os outros ficam de reserva". Conforme a questão 2, entra a linha **Ajustes da tela: de Fulano**
-com **Usar os meus** para oficiais. No site, a noite em partes mostra "Publicada por Fulano e
-Beltrano".
+com **Usar os meus** para oficiais. Quem
+publicou cada parte aparece na lista de noites dessa tela.
 
 ## Alternatives Considered
 
@@ -364,11 +395,25 @@ Beltrano".
 - **Medir:** o tempo entre o fim do pull e o `done` em dois PCs, para confirmar os 90 s e os 4 min da
   questão 3.
 
+## Limites conhecidos da entrega B
+
+- **Assumir** fica no indicador da guilda, que só aparece na noite do ao vivo, com **Publicar sozinho no ao
+  vivo** ligado e o login do Warcraft Logs. Num conflito volta o botão de publicar, e numa falha o
+  indicador é o **Tentar de novo**. Sem ele, o botão Discord ainda diz quem envia.
+- Fechar o app tenta avisar o servidor na saída, sem garantia. Se o aviso não chega, valem os 90 s.
+- Quem sai antes conta com quem ficou para o resumo da noite. Se quem ficou tem o resumo desligado, ele
+  não sai.
+- Um kill vai em várias mensagens. Se uma falha no meio, conta como não entregue, e um reserva manda todas de
+  novo.
+- Se o Discord recebeu a mensagem e o aviso ao servidor falhou duas vezes, um reserva pode repetir o pull.
+- O ensaio com dois apps e um canal de teste, a medida dos 90 s e dos 4 min e a conta de gravações no D1
+  ainda dependem de uma raide com duas pessoas.
+
 ## Limites conhecidos da entrega A
 
 - Dois envios que terminam no mesmo instante, com ids diferentes, ainda podem gerar duas noites ou
-  repetir pull, até a entrega B.
+  repetir pull, quando um deles é enviado à mão. Os do ao vivo passam pela vez.
 - Dois PCs da mesma conta enviando a mesma noite ao mesmo tempo: a análise do atrasado pode ficar no
-  site até o próximo envio do outro. A entrega B separa os PCs.
+  site até o próximo envio do outro. No ao vivo, a vez separa os PCs.
 - Noites publicadas por versões antigas do app não dizem os pulls. Se duas se repetem em parte, a lista
   soma os repetidos; a noite aberta não, porque a junção tira os pulls iguais.
