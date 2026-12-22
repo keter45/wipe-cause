@@ -2,7 +2,7 @@
 // elemento visual e um botão, e o opcional numa linha. Com os três prontos, vira uma linha de status.
 
 import { useState, type ReactNode } from 'react';
-import { AlertTriangle, Bot, Check, FileText, FolderOpen, Lock, LogIn, MessageSquare } from 'lucide-react';
+import { AlertTriangle, Bot, Check, FileText, FolderOpen, Gauge, Lock, LogIn, MessageSquare, Trophy, Users } from 'lucide-react';
 import type { LogsScan } from '../lib/api';
 import { useSetup } from '../lib/setup';
 import { wclLogin } from '../lib/wclApi';
@@ -66,16 +66,17 @@ export function FirstRun({ scan, acl, way, onChooseFolder, onContinueFolder, onO
   if (done.folder && done.wcl && acl !== 'unknown') {
     return (
       <div className="first-run-strip" role="status">
-        {folderChip}
-        {aclChip}
         {wclChip}
+        {aclChip}
+        {folderChip}
         {acl === 'off' && <GamePath />}
       </div>
     );
   }
 
-  // só o botão do primeiro passo pendente é primário
-  const primary = !done.folder ? 'folder' : !done.wcl ? 'wcl' : null;
+  // só o botão do primeiro passo pendente é primário; o login vem antes de tudo, e os outros passos
+  // continuam livres para quem não quiser entrar
+  const primary = !done.wcl ? 'wcl' : !done.folder ? 'folder' : null;
 
   return (
     <>
@@ -85,7 +86,23 @@ export function FirstRun({ scan, acl, way, onChooseFolder, onContinueFolder, onO
           <span className="set-chip todo">{t.essential}</span>
         </header>
         <ol className="first-run-steps">
-          <Step n={1} done={done.acl} title={t.gameTitle} status={aclChip}>
+          <Step n={1} done={done.wcl} lead title={t.wclTitle} status={done.wcl ? wclChip : null}>
+            {!done.wcl && (
+              <>
+                <ul className="first-run-gains">
+                  <li><Users size={16} strokeWidth={1.75} aria-hidden /> {t.wclNights}</li>
+                  <li><Trophy size={16} strokeWidth={1.75} aria-hidden /> {t.wclTops}</li>
+                  <li><Gauge size={16} strokeWidth={1.75} aria-hidden /> {t.wclParses}</li>
+                </ul>
+                <button className={`btn ${primary === 'wcl' ? 'primary' : 'ghost'} first-run-login`} onClick={signIn} disabled={busy}>
+                  <LogIn size={22} strokeWidth={2} aria-hidden /> {busy ? t.wclWaiting : t.wclSignIn}
+                </button>
+                {wclError && <p className="bad small" role="alert">{wclError}</p>}
+              </>
+            )}
+          </Step>
+
+          <Step n={2} done={done.acl} title={t.gameTitle} status={aclChip}>
             {!done.acl && (
               <>
                 <GamePath />
@@ -96,7 +113,7 @@ export function FirstRun({ scan, acl, way, onChooseFolder, onContinueFolder, onO
             )}
           </Step>
 
-          <Step n={2} done={done.folder} title={t.folderTitle} status={done.folder ? folderChip : null}>
+          <Step n={3} done={done.folder} title={t.folderTitle} status={done.folder ? folderChip : null}>
             {!done.folder && (
               <>
                 <p className="first-run-path" aria-label={t.folderPathLabel}>
@@ -128,20 +145,6 @@ export function FirstRun({ scan, acl, way, onChooseFolder, onContinueFolder, onO
                   </button>
                 </div>
                 {way === 'drop' && <p className="muted small">{t.dropNote}</p>}
-              </>
-            )}
-          </Step>
-
-          <Step n={3} done={done.wcl} title={t.wclTitle} status={done.wcl ? wclChip : null}>
-            {!done.wcl && (
-              <>
-                <p className="muted small">{t.wclWhy}</p>
-                <div className="logs-setup-actions">
-                  <button className={`btn ${primary === 'wcl' ? 'primary' : 'ghost'}`} onClick={signIn} disabled={busy}>
-                    <LogIn size={16} strokeWidth={2} aria-hidden /> {busy ? t.wclWaiting : t.wclSignIn}
-                  </button>
-                </div>
-                {wclError && <p className="bad small">{wclError}</p>}
               </>
             )}
           </Step>
@@ -182,10 +185,10 @@ function GamePath() {
   );
 }
 
-function Step({ n, done, title, status, children }: { n: number; done: boolean; title: string; status: ReactNode; children: ReactNode }) {
+function Step({ n, done, lead, title, status, children }: { n: number; done: boolean; /** o passo em destaque, enquanto falta */ lead?: boolean; title: string; status: ReactNode; children: ReactNode }) {
   const t = useMessages(firstRunMsg);
   return (
-    <li className={`first-run-step ${done ? 'done' : ''}`}>
+    <li className={`first-run-step ${done ? 'done' : lead ? 'lead' : ''}`}>
       <span className="first-run-num" aria-hidden>
         {done ? <Check size={16} strokeWidth={2.5} /> : n}
       </span>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { ChevronDown, CircleAlert, Crosshair, Eye, ExternalLink, Link2, MessageSquare, MessageSquareOff, RotateCw, Unlink, User, Users, Video } from 'lucide-react';
+import { ChevronDown, CircleAlert, Crosshair, Eye, ExternalLink, Link2, Menu, MessageSquare, MessageSquareOff, RotateCw, Unlink, User, Users, Video, X } from 'lucide-react';
+import type { NavDrawer } from '../lib/navDrawer';
 import { GuildBadge, GuildPublishButton } from './GuildPublish';
 import { inWeb, viewerGuild } from '../lib/backend';
 import { fullAppUrl, type ActiveGuildLink } from '../lib/guildAutoLink';
@@ -28,6 +29,8 @@ import { Hint } from './ui/Hint';
 const ICON = { size: 16, strokeWidth: 1.5, 'aria-hidden': true } as const;
 
 interface Props {
+  /** telas estreitas: o botão que abre a lateral */
+  nav?: NavDrawer;
   /** link de visualização: a marca leva ao início (no celular é a única navegação) */
   onHome?: () => void;
   report: LogReport | null;
@@ -68,6 +71,11 @@ export function Header(props: Props) {
   const g = useMessages(guildMsg);
   return (
     <header className="topbar">
+      {props.nav && (
+        <button ref={props.nav.button} className="icon-btn nav-toggle" aria-expanded={props.nav.open} aria-controls="sidebar" aria-label={props.nav.open ? t.closeNav : t.openNav} onClick={props.nav.toggle}>
+          {props.nav.open ? <X size={20} strokeWidth={1.75} aria-hidden /> : <Menu size={20} strokeWidth={1.75} aria-hidden />}
+        </button>
+      )}
       {props.onHome ? (
         <button className="brand brand-home" title={v.home} aria-label={v.home} onClick={props.onHome}>
           <Crosshair size={18} strokeWidth={2} className="brand-mark" aria-hidden />

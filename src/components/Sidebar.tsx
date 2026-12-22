@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { ChevronDown, FileX, Heart, Pin, PinOff, Plus, RefreshCw, Settings, Trash, TrendingUp, Trophy } from 'lucide-react';
 import type { LogReport, Pull } from '../types';
 import { hasBackend, historyLoad, readOnly, readReportFile, sameLog, type HistoryEntry, inDesktop } from '../lib/api';
@@ -18,6 +18,8 @@ import { entryTier, isPtrEntry, tierLabel, tierScopeMsg } from '../lib/tierScope
 import type { Tier } from '../lib/raids';
 
 interface Props extends PullListProps {
+  /** telas estreitas: a lateral é uma gaveta (lib/navDrawer) */
+  drawer?: Ref<HTMLElement>;
   history: HistoryEntry[];
   report: LogReport | null;
   busy: boolean;
@@ -126,7 +128,7 @@ export function Sidebar(props: Props) {
   );
 
   return (
-    <aside className="sidebar" aria-label={t.aria}>
+    <aside className="sidebar" id="sidebar" ref={props.drawer} aria-label={t.aria}>
       <div className="sidebar-top">
         {readOnly ? (
           props.onHome && (

@@ -38,6 +38,7 @@ import { liveStatus, logFolderSupported, sharePrefsSet, type LiveStatus, type Wc
 import { collectSharedPrefs } from './lib/sharedPrefs';
 import { matchVideos } from './lib/wcr';
 import { isNight } from './lib/nightParts';
+import { closing, useNavDrawer } from './lib/navDrawer';
 import { basePage, historyStep, parseRoute, routeHash, routeUrl, type Mover, type Page, type Route } from './lib/viewRoute';
 import { followsLive, homePulls, homeTarget, latestRaid } from './lib/follow';
 import { raidOnly } from './lib/content';
@@ -717,12 +718,14 @@ export default function App() {
     return () => window.removeEventListener('popstate', pop);
   }, []);
   const solo = useMode() === 'solo';
+  const nav = useNavDrawer();
   const classes = useMemo(() => playerClasses(report?.pulls ?? []), [report]);
   return (
     <SetupContext.Provider value={{ status: setup.status, reload: setup.reload, openSettings }}>
     <PlayerClassesContext.Provider value={classes}>
     <div className={`app${readOnly ? ' is-viewer' : ''}`} key={locale}>
       <Header
+        nav={readOnly ? undefined : nav}
         report={report}
         busy={status.kind === 'loading'}
         deathCutoff={deathCutoff}
@@ -771,37 +774,39 @@ export default function App() {
         <div className="error">Regras de boss com erro: {report.ruleErrors.join('; ')}</div>
       )}
 
-      <div className="layout">
+      <div className={`layout${nav.open ? ' nav-open' : ''}`}>
         <Sidebar
+          drawer={nav.drawer}
           history={history}
           report={report}
           busy={status.kind === 'loading'}
-          onNew={() => setPage('browse')}
+          onNew={closing(nav, () => setPage('browse'))}
           page={browsing ? 'browse' : page}
-          onTrends={() => setPage('trends')}
-          onTier={solo ? undefined : () => setPage('tier')}
+          onTrends={closing(nav, () => setPage('trends'))}
+          onTier={solo ? undefined : closing(nav, () => setPage('tier'))}
           onHome={readOnly ? () => setPage('home') : undefined}
-          onSettings={() => openSettings()}
-          onDonate={() => setPage('donate')}
+          onSettings={closing(nav, () => openSettings())}
+          onDonate={closing(nav, () => setPage('donate'))}
           appVersion={updater.version}
           updateState={updateState}
           onCheckUpdates={() => updater.checkNow(true)}
-          onOpenJson={showReport}
-          onOpenEntry={openEntry}
+          onOpenJson={closing(nav, showReport)}
+          onOpenEntry={closing(nav, openEntry)}
           onTogglePin={togglePin}
           onDelete={deleteEntry}
           onDeleteUnpinned={deleteUnpinned}
           pulls={pulls}
           selected={selected}
-          onSelect={selectPull}
+          onSelect={closing(nav, selectPull)}
           // fora da análise (evolução, configurações) nenhum pull ou resumo fica destacado
           summary={page === 'analysis' ? summary : ''}
-          onSummary={(k) => {
+          onSummary={closing(nav, (k: string) => {
             setPage('analysis');
             setSummary(k);
-          }}
+          })}
         />
-        <main className="content" key={prefsVersion}>
+        <div className="nav-backdrop" onClick={nav.close} aria-hidden />
+        <main className="content" key={prefsVersion} inert={nav.open}>
           {page === 'home' && readOnly ? (
             report ? (
               <ViewerHome

@@ -27,16 +27,19 @@ function render(scan: LogsScan, acl: Acl, way: FolderWay, user: string | null) {
     </SetupContext.Provider>,
   );
 }
-const primaries = (html: string) => html.match(/class="btn primary"/g)?.length ?? 0;
+const primaries = (html: string) => html.match(/class="btn primary[" ]/g)?.length ?? 0;
 
 describe('primeira visita no site', () => {
-  it('nada pronto (Chrome): os 3 passos, um primário só (a pasta), o opcional embaixo', () => {
+  it('nada pronto (Chrome): os 3 passos, o login do Warcraft Logs primeiro e o único primário, o opcional embaixo', () => {
     const html = render(noFolder, 'unknown', 'pick', null);
     expect(html).toContain(t.title);
     expect(html.match(/class="first-run-step /g)).toHaveLength(3);
-    expect(html).toContain(`btn primary">`);
     expect(primaries(html)).toBe(1);
-    expect(html).toMatch(new RegExp(`btn primary">.*?${t.chooseFolder}`));
+    expect(html).toMatch(new RegExp(`btn primary first-run-login">.*?${t.wclSignIn}`));
+    expect(html.indexOf(t.wclTitle)).toBeLessThan(html.indexOf(t.gameTitle));
+    expect(html).toContain('first-run-step lead');
+    // dá para seguir sem entrar
+    expect(html).toContain(t.chooseFolder);
     expect(html).toContain(t.optional);
     expect(html).not.toContain(t.dropTarget);
   });
@@ -47,15 +50,23 @@ describe('primeira visita no site', () => {
     expect(html).not.toContain(t.chooseFolder);
   });
 
-  it('com a pasta: o passo 2 recolhe com o número de logs e o primário passa para o Warcraft Logs', () => {
+  it('com a pasta: o passo dela recolhe com o número de logs e o login segue como o primário', () => {
     const html = render(folder, 'on', 'pick', null);
     expect(html.match(/first-run-step done/g)).toHaveLength(2);
     expect(html).toContain(t.folderReady(1));
     expect(primaries(html)).toBe(1);
-    expect(html).toMatch(new RegExp(`btn primary">.*?${t.wclSignIn}`));
+    expect(html).toMatch(new RegExp(`btn primary first-run-login">.*?${t.wclSignIn}`));
   });
 
-  it('a pasta pedindo permissão de novo: o passo 2 mostra Continuar', () => {
+  it('depois do login, o passo recolhe com o nome e o primário passa para a pasta', () => {
+    const html = render(noFolder, 'unknown', 'pick', 'Vine');
+    expect(html).toContain(t.wclReady('Vine'));
+    expect(html).not.toContain('first-run-login');
+    expect(primaries(html)).toBe(1);
+    expect(html).toMatch(new RegExp(`btn primary">.*?${t.chooseFolder}`));
+  });
+
+  it('a pasta pedindo permissão de novo: o passo dela mostra Continuar', () => {
     const html = render({ ...folder, access: 'prompt', files: [] }, 'unknown', 'pick', null);
     expect(html).toContain(t.continueFolder('Logs'));
   });

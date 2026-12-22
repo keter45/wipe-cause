@@ -40,7 +40,7 @@ export function LogBrowser({ history, busy, onAnalyze, onAnalyzeAll, onOpenFile,
   const [error, setError] = useState<string | null>(null);
   const setup = useSetup();
   const guild = useGuild();
-  // site: o Advanced Combat Logging no log mais novo da pasta (passo 1 do FirstRun)
+  // site: o Advanced Combat Logging no log mais novo da pasta (passo 2 do FirstRun)
   const [acl, setAcl] = useState<Acl>('unknown');
   useEffect(() => {
     if (!inWeb || !scan?.dir || scan.access === 'prompt') return setAcl('unknown');
