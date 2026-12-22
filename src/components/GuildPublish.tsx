@@ -3,7 +3,7 @@ import { Check, CircleAlert, Cloud, CloudOff, CloudUpload, Copy, Eye, LoaderCirc
 import { Popover } from './Popover';
 import { useMessages } from '../i18n';
 import { guildMsg } from '../lib/guild.i18n';
-import { conflictOf, defaultGuild, ensureSession, findConflict, guildLink, guildStatus, publishNight, type Conflict, type GuildInfo, type GuildSession, type PublishedNight, type PublishStep } from '../lib/guild';
+import { checkConflict, conflictOf, defaultGuild, ensureSession, guildLink, guildStatus, publishNight, type Conflict, type GuildInfo, type GuildSession, type PublishedNight, type PublishStep } from '../lib/guild';
 import type { ActiveGuildLink } from '../lib/guildAutoLink';
 import { liveDeclined, resolveLive, retryLive, useGuildAutoLive, useGuildLive, type GuildLiveState } from '../lib/guildLive';
 import { sameLog, type HistoryEntry } from '../lib/api';
@@ -35,7 +35,7 @@ export function GuildPublishButton({ report, history, liveNight = false }: { rep
   const [guild, setGuild] = useState<GuildInfo | null>(null);
   const [published, setPublished] = useState<PublishedNight | null>(null);
   const [step, setStep] = useState<PublishStep | null>(null);
-  const [done, setDone] = useState<{ key: string; failed: number } | null>(null);
+  const [done, setDone] = useState<{ key: string; failed: number; covered?: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [found, setFound] = useState<Conflict | null>(null);
@@ -72,9 +72,11 @@ export function GuildPublishButton({ report, history, liveNight = false }: { rep
       .then((st) => {
         if (!alive) return;
         setPublished(st.nights.find((n) => n.id === entry.id && n.publisherId === st.user) ?? null);
-        setFound(findConflict(st.nights, st.user, entry, report));
       })
       .catch(() => alive && setPublished(null));
+    void checkConflict(entry, report, guild.id)
+      .then((c) => alive && setFound(c))
+      .catch(() => {});
     return () => {
       alive = false;
     };
@@ -96,7 +98,7 @@ export function GuildPublishButton({ report, history, liveNight = false }: { rep
     setCopied(false);
     try {
       const r = await publishNight(entry, guild, setStep, { replace });
-      setDone({ key: r.key, failed: r.failedReplays });
+      setDone({ key: r.key, failed: r.failedReplays, covered: r.covered });
       setFound(null);
       // substituiu (ou publicou a noite do ao vivo): o envio sozinho segue com os replays que estão no site
       if (replace || liveNight) resolveLive(entry.id, { replaced: r.onSite });
@@ -198,7 +200,7 @@ export function GuildPublishButton({ report, history, liveNight = false }: { rep
           {done && (
             <>
               <p className="small ok-text">
-                <Check size={14} strokeWidth={2} aria-hidden /> {t.done(guild?.name ?? '')}
+                <Check size={14} strokeWidth={2} aria-hidden /> {done.covered ? t.covered : t.done(guild?.name ?? '')}
               </p>
               {done.failed > 0 && <p className="small muted">{t.replaysFailed(done.failed)}</p>}
               <p className="small muted">{t.linkHint}</p>

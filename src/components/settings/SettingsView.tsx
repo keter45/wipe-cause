@@ -21,6 +21,7 @@ import { WebWcrFolderForm } from './WebWcrFolderForm';
 import { ShareForm } from './ShareForm';
 import { GuildForm } from './GuildForm';
 import { defaultGuild, ensureSession, guildStatus } from '../../lib/guild';
+import { countRuns } from '../../lib/nightParts';
 import { guildMsg } from '../../lib/guild.i18n';
 import { shareFormMsg } from './ShareForm.i18n';
 import { LOCALES, messagesOf, setLocale, systemLocale, useLocaleChoice, useMessages, type LocaleChoice } from '../../i18n';
@@ -118,7 +119,7 @@ export function SettingsView({ focus, report, appVersion, updateState, onCheckUp
         const g = defaultGuild(s);
         return g ? guildStatus(g.id) : null;
       })
-      .then((st) => live && st && setGuildNights(st.nights.length))
+      .then((st) => live && st && setGuildNights(countRuns(st.nights)))
       .catch(() => {});
     return () => {
       live = false;

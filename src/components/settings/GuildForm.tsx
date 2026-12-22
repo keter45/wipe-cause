@@ -10,6 +10,7 @@ import { BossIcon } from '../Names';
 import { GuildBulkPublish } from './GuildBulkPublish';
 import { setAutoLive, useGuildAutoLive } from '../../lib/guildLive';
 import { Bar } from '../ui/Bar';
+import { countRuns, groupParts } from '../../lib/nightParts';
 
 const dateOf = (ms: number | null) => (ms ? new Date(ms).toLocaleDateString(undefined, { day: '2-digit', month: '2-digit', year: '2-digit' }) : '');
 
@@ -40,7 +41,7 @@ export function GuildForm({ loggedIn, onCount }: { loggedIn: boolean; onCount?: 
     guildStatus(g.id)
       .then((s) => {
         setSt(s);
-        onCount?.(s.nights.length);
+        onCount?.(countRuns(s.nights));
       })
       .catch((e) => setError(String(e)));
   };
@@ -64,6 +65,7 @@ export function GuildForm({ loggedIn, onCount }: { loggedIn: boolean; onCount?: 
   if (session && !session.guilds.length) return <p className="small bad">{t.noGuild}</p>;
 
   const link = guild && st?.key ? guildLink(guild.id, st.key) : null;
+  const runs = groupParts(st?.nights ?? []);
   const open = () => link && (inDesktop ? openExternal(link) : window.open(link, '_blank', 'noopener'));
 
   return (
@@ -147,22 +149,26 @@ export function GuildForm({ loggedIn, onCount }: { loggedIn: boolean; onCount?: 
             </span>
           </h4>
           <ul className="guild-nights">
-            {st.nights.map((n) => (
+            {st.nights.map((n) => {
+              const parts = runs.get(n.run ?? n.id) ?? [];
+              return (
               <li key={n.id}>
                 {n.encounterId ? <BossIcon encounterId={n.encounterId} size={20} /> : null}
                 <span className="grow">
                   <strong>{n.title}</strong>{' '}
                   <span className="muted small tabular">
-                    {dateOf(n.raidStartMs)} · {t.by(n.publishedBy)} · {t.size(n.size)}
+                    {dateOf(n.raidStartMs)}
+                    {parts.length > 1 && ` · ${t.part(parts.indexOf(n) + 1, parts.length)}`} · {t.by(n.publishedBy)} · {t.size(n.size)}
                   </span>
                 </span>
                 {(st.admin || n.publisherId === st.user) && (
-                  <button className="btn ghost sm" disabled={busy} onClick={() => window.confirm(t.removeConfirm) && void run(() => guildDeleteNight(guild!.id, n.id))}>
+                  <button className="btn ghost sm" disabled={busy} onClick={() => window.confirm(parts.length > 1 ? t.removePartConfirm : t.removeConfirm) && void run(() => guildDeleteNight(guild!.id, n.id))}>
                     <Trash2 size={14} strokeWidth={1.5} aria-hidden /> {t.remove}
                   </button>
                 )}
               </li>
-            ))}
+              );
+            })}
           </ul>
         </section>
       )}

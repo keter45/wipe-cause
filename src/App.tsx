@@ -37,6 +37,7 @@ import { Sidebar } from './components/Sidebar';
 import { liveStatus, logFolderSupported, sharePrefsSet, type LiveStatus, type WcrScan, type WcrVideo } from './lib/api';
 import { collectSharedPrefs } from './lib/sharedPrefs';
 import { matchVideos } from './lib/wcr';
+import { isNight } from './lib/nightParts';
 import { closing, useNavDrawer } from './lib/navDrawer';
 import { basePage, historyStep, parseRoute, routeHash, routeUrl, type Mover, type Page, type Route } from './lib/viewRoute';
 import { followsLive, homePulls, homeTarget, latestRaid } from './lib/follow';
@@ -291,7 +292,7 @@ export default function App() {
         if (newest && !open) {
           // a noite do endereço, se veio uma; senão a última raide
           const want = pendingRoute.current;
-          const linked = want ? h.find((x) => x.id === want.night) : undefined;
+          const linked = want ? h.find((x) => isNight(x, want.night)) : undefined;
           if (want && !linked) dropLinkedNight();
           if (await v.openEntry(linked ?? newest, linked && want ? goOf(want) : {}, 'auto')) pendingRoute.current = null;
           if (alive && want && !linked) setStatus(nightGone());
@@ -623,7 +624,7 @@ export default function App() {
     const want = pendingRoute.current;
     void (async () => {
       if (want) {
-        const e = (await historyList().catch(() => [])).find((x) => x.id === want.night);
+        const e = (await historyList().catch(() => [])).find((x) => isNight(x, want.night));
         const opened = e ? await openEntry(e, goOf(want), 'auto') : false;
         pendingRoute.current = null;
         if (opened) return;
@@ -695,7 +696,7 @@ export default function App() {
   const onPop = useRef<() => void>(() => {});
   onPop.current = () => {
     const to = urlRoute();
-    const night = to.night ? history.find((e) => e.id === to.night) : to.page === 'home' ? latestRaid(history) : null;
+    const night = to.night ? history.find((e) => isNight(e, to.night)) : to.page === 'home' ? latestRaid(history) : null;
     if (to.night && !night) setStatus(nightGone());
     else if (night) void openEntry(night, goOf(to), 'step');
     else {

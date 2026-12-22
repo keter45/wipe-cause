@@ -327,11 +327,14 @@ describe('a mesma noite de duas pessoas', () => {
     expect((await begin(member, 'bbb2', { raidDay: '2026-12-01' })).status).toBe(200);
   });
 
-  it('a mesma pessoa no mesmo dia: a noite nova fica no lugar da anterior', async () => {
+  it('a mesma pessoa no mesmo dia: a noite nova só fica no lugar da que começou no mesmo pull', async () => {
     const gm = (await login('tokGm')).session;
-    await publishDay(gm, 'aaa1');
-    expect((await publishDay(gm, 'ccc3')).status).toBe(200);
+    const at = (min: number) => ({ entry: { title: 'x', raidStartMs: 1_796_000_000_000 + min * 60_000 } });
+    await publishDay(gm, 'aaa1', at(0));
+    expect((await publishDay(gm, 'ccc3', at(0))).status).toBe(200);
     expect(await nights()).toEqual([['ccc3', 'Gm']]);
+    expect((await publishDay(gm, 'ddd4', at(90))).status).toBe(200);
+    expect((await nights()).map(([id]: string[]) => id).sort()).toEqual(['ccc3', 'ddd4']);
   });
 
   it('o envio por pull manda só o replay novo e mantém os publicados', async () => {
