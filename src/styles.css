@@ -11078,6 +11078,97 @@ button.vh-stat:hover {
   background: var(--panel-2);
 }
 
+/* telas estreitas: a lateral é uma gaveta por cima do conteúdo, aberta pelo botão do topo (lib/navDrawer) */
+.nav-toggle,
+.nav-backdrop {
+  display: none;
+}
+@media (max-width: 760px) {
+  .app:not(.is-viewer) .nav-toggle {
+    display: inline-grid;
+    width: 40px;
+    height: 40px;
+    margin-left: -8px;
+    color: var(--text);
+  }
+  .app:not(.is-viewer) .topbar {
+    gap: 8px;
+    padding: 0 12px;
+  }
+  /* com uma noite aberta, o topo tem duas linhas: a noite em cima, as ações dela embaixo */
+  .app:not(.is-viewer) .topbar:has(> .log-group) {
+    flex-wrap: wrap;
+    align-content: center;
+    height: auto;
+    padding-block: 8px;
+  }
+  .app:not(.is-viewer) .topbar > .log-group {
+    flex: 1 1 0;
+  }
+  .app:not(.is-viewer) .topbar > .log-group > .popover-anchor {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .app:not(.is-viewer) .topbar .log-chip {
+    width: 100%;
+  }
+  .app:not(.is-viewer) .topbar > .log-group ~ .topbar-spacer {
+    flex: 0 0 100%;
+  }
+  .app:not(.is-viewer) .topbar > .topbar-group:last-child {
+    margin-left: auto;
+  }
+  /* "configurar" some como os outros rótulos: o nome do botão fica no aria-label */
+  .app:not(.is-viewer) .topbar .btn > .small.muted {
+    display: none;
+  }
+  /* os painéis abrem embaixo do topo inteiro: ancorados no botão, saíam da tela */
+  .app:not(.is-viewer) .topbar {
+    position: relative;
+  }
+  .app:not(.is-viewer) .topbar .popover-anchor {
+    position: static;
+  }
+  .app:not(.is-viewer) .topbar .popover {
+    left: 12px;
+    right: 12px;
+    width: auto;
+  }
+  .app:not(.is-viewer) .night-menu {
+    min-width: 0;
+  }
+  .app:not(.is-viewer) .content {
+    padding: 16px 14px 40px;
+  }
+  .layout {
+    position: relative;
+  }
+  .sidebar {
+    position: absolute;
+    inset: 0 auto 0 0;
+    z-index: 18;
+    width: min(320px, 86vw);
+    visibility: hidden;
+    transform: translateX(-100%);
+    transition:
+      transform 200ms var(--ease-out),
+      visibility 200ms;
+  }
+  .nav-open .sidebar {
+    visibility: visible;
+    transform: none;
+    /* visível na hora: sem isso, o foco não entra na gaveta que ainda está abrindo */
+    transition: transform 200ms var(--ease-out);
+  }
+  .nav-open .nav-backdrop {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 17;
+    background: rgb(0 0 0 / 0.55);
+  }
+}
+
 /* link de visualização no celular (o link vai pelo Discord): só o início, em uma coluna */
 @media (max-width: 760px) {
   .app.is-viewer .sidebar,
@@ -12922,6 +13013,43 @@ button.vh-stat:hover {
 }
 .first-run-step.done h3 {
   margin: 5px 0;
+}
+/* o passo do Warcraft Logs, enquanto falta: o maior alvo da tela */
+.first-run-step.lead {
+  padding: 22px 14px 24px;
+  background: color-mix(in srgb, var(--accent) 9%, var(--panel-2));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.first-run-step.lead h3 {
+  margin: 1px 0 12px;
+  font-size: var(--text-xl);
+}
+.first-run-gains {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 0 0 18px;
+  padding: 0;
+  list-style: none;
+}
+.first-run-gains li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.first-run-gains svg {
+  flex: none;
+  color: var(--accent);
+}
+.btn.first-run-login {
+  justify-content: center;
+  gap: 12px;
+  width: min(100%, 520px);
+  height: auto;
+  min-height: 64px;
+  padding: 12px 28px;
+  font-size: var(--text-lg);
+  white-space: normal;
 }
 .first-run-path {
   display: flex;

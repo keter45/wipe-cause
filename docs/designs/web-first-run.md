@@ -10,6 +10,14 @@
 
 Convenção: títulos do template em inglês; o resto, em português.
 
+> **Mudou em 2026-12-21, a pedido do desenvolvedor:** o login do Warcraft Logs virou o passo 1, com
+> fundo em destaque, o que ele traz em três itens com ícone e o maior botão da tela; combat log e pasta
+> são os passos 2 e 3 (a numeração abaixo é a de antes). Referências: NN/g,
+> [Homepage Design](https://www.nngroup.com/articles/homepage-design-principles/) (o que importa mais
+> fica maior e com mais contraste, com economia) e Baymard,
+> [Button Design](https://baymard.com/blog/button-design) (o botão principal em destaque e separado dos
+> outros). Continua um primário só, e dá para usar o site sem entrar.
+
 ## Overview
 
 Na primeira visita, a Nova análise do site troca o parágrafo de entrada e o cartão "Abra o combat
