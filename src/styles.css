@@ -12917,8 +12917,57 @@ button.vh-stat:hover {
 .guild-live {
   gap: 6px;
 }
-.guild-live.bad {
+.btn.guild-live.bad {
   color: var(--wipe);
+}
+.btn.guild-live.other {
+  color: var(--muted);
+}
+.btn.guild-live.waiting {
+  color: var(--warn);
+}
+.turn-label {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* quem envia nesta raide (docs/designs/raid-turn.md): serviço, nome, hora e Assumir em colunas */
+.turn-panel:focus {
+  outline: none;
+}
+.turn-rows {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  column-gap: 12px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.turn-rows li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  min-height: 40px;
+}
+.turn-job,
+.turn-reserves,
+.guild-prefs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.guild-prefs .grow {
+  flex: 1;
+}
+.turn-who {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.popover .turn-reserves {
+  margin: 8px 0 0;
 }
 .guild-conflict .warn-icon {
   color: var(--warn);

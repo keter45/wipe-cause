@@ -4,6 +4,8 @@
 use crate::settings;
 use base64::Engine;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::sync::Mutex;
 use std::time::Duration;
 use tauri::AppHandle;
 use wipe_core::i18n::pick;
@@ -81,6 +83,38 @@ fn send_error(e: ureq::Error) -> String {
         }
         e => pick(format!("Sem conexão com o Discord: {e}"), format!("No connection to Discord: {e}")),
     }
+}
+
+/// O último canal lido, com o webhook de que ele veio: só pergunta de novo se o webhook mudar.
+static CHANNEL: Mutex<Option<(String, String)>> = Mutex::new(None);
+
+/// 16 hex do SHA-256 do `channel_id`: o servidor da guilda compara canais sem saber qual é.
+fn channel_hash(channel_id: &str) -> String {
+    Sha256::digest(channel_id.as_bytes()).iter().take(8).map(|b| format!("{b:02x}")).collect()
+}
+
+/// O canal do webhook salvo, como hash (docs/designs/raid-turn.md): dois webhooks do mesmo canal contam
+/// como um. O `GET` do webhook não pede login, e o endereço dele não sai deste PC.
+#[tauri::command]
+pub async fn discord_channel(app: AppHandle) -> Result<String, String> {
+    let url = resolve_webhook(&app, None)?;
+    if let Some((from, hash)) = CHANNEL.lock().map_err(|e| e.to_string())?.as_ref() {
+        if *from == url {
+            return Ok(hash.clone());
+        }
+    }
+    let hash = tauri::async_runtime::spawn_blocking({
+        let url = url.clone();
+        move || {
+            let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(5)).build();
+            let v: serde_json::Value = agent.get(&url).call().map_err(send_error)?.into_json().map_err(|e| e.to_string())?;
+            v["channel_id"].as_str().map(channel_hash).ok_or_else(|| pick("O Discord não disse qual é o canal do webhook.", "Discord didn't say which channel the webhook is for."))
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    *CHANNEL.lock().map_err(|e| e.to_string())? = Some((url, hash.clone()));
+    Ok(hash)
 }
 
 /// Envia a mensagem (JSON do webhook: content/embeds).
@@ -190,6 +224,15 @@ mod tests {
         assert!(valid_webhook("https://discordapp.com/api/webhooks/123/abc"));
         assert!(!valid_webhook("https://example.com/api/webhooks/123/abc"));
         assert!(!valid_webhook("http://discord.com/api/webhooks/123/abc"));
+    }
+
+    #[test]
+    fn channel_hash_is_short_and_stable() {
+        let h = channel_hash("123456789012345678");
+        assert_eq!(h.len(), 16);
+        assert!(h.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()));
+        assert_eq!(h, channel_hash("123456789012345678"));
+        assert_ne!(h, channel_hash("123456789012345679"));
     }
 
     #[test]

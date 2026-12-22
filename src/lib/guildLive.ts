@@ -5,7 +5,8 @@
 
 import { useSyncExternalStore } from 'react';
 import { historyList, sameLog, type HistoryEntry } from './api';
-import { conflictOf, defaultGuild, ensureSession, publishNight, savedSession, type Conflict, type GuildInfo } from './guild';
+import { conflictOf, defaultGuild, ensureSession, GuildError, publishNight, savedSession, type Conflict, type GuildInfo, type PublishOptions } from './guild';
+import { askTurn, leaveTurn, newestPull, setSiteClaim, turnDone, type TurnPull } from './raidTurn';
 import { realLocalStorage } from './viewerStorage';
 import { KEYS } from './storage';
 import type { LogReport } from '../types';
@@ -23,6 +24,8 @@ const store = () => realLocalStorage ?? (typeof localStorage !== 'undefined' ? l
 export const autoLiveOn = () => store()?.getItem(KEYS.guildAutoLive) !== '0';
 export function setAutoLive(on: boolean) {
   store()?.setItem(KEYS.guildAutoLive, on ? '1' : '0');
+  // desligou no meio da raide: quem está de reserva assume já
+  if (!on) void leaveLive();
   emit();
 }
 
@@ -42,7 +45,13 @@ const onSite = new Map<string, string[]>();
 const declined = new Set<string>();
 
 let pending: LogReport | null = null;
-let running = false;
+let running: Promise<void> | null = null;
+/** Outro app está com a vez do site: a análise mais nova espera aqui até ele publicar, ou até a vez vir. */
+let waiting: { report: LogReport; timer: ReturnType<typeof setTimeout> } | null = null;
+function stopWaiting() {
+  if (waiting) clearTimeout(waiting.timer);
+  waiting = null;
+}
 
 export interface LiveDeps {
   list: () => Promise<HistoryEntry[]>;
@@ -64,7 +73,8 @@ let deps = defaults;
 export function setLiveDeps(d: Partial<LiveDeps> | null) {
   deps = d ? { ...defaults, ...d } : defaults;
   pending = null;
-  running = false;
+  running = null;
+  stopWaiting();
   onSite.clear();
   declined.clear();
   state = { state: 'idle' };
@@ -73,20 +83,41 @@ export function setLiveDeps(d: Partial<LiveDeps> | null) {
 /** Chamado a cada reanálise do ao vivo com pull novo da raide. */
 export function publishLive(report: LogReport): Promise<void> {
   if (!autoLiveOn()) return Promise.resolve();
+  stopWaiting();
   pending = report;
-  return running ? Promise.resolve() : drain();
+  if (running) return Promise.resolve();
+  return (running = drain().finally(() => (running = null)));
 }
 
 async function drain() {
-  running = true;
-  try {
-    for (let r = pending; r; r = pending) {
-      pending = null;
-      await once(r);
-    }
-  } finally {
-    running = false;
+  for (let r = pending; r; r = pending) {
+    pending = null;
+    await once(r);
   }
+}
+
+// clicou em Assumir: o que estava esperando vai agora
+setSiteClaim(() => {
+  if (waiting) void publishLive(waiting.report);
+});
+
+/** Fim do ao vivo: termina o envio em andamento e passa a vez do site. */
+export async function leaveLive() {
+  stopWaiting();
+  await running;
+  stopWaiting();
+  await leaveTurn('site');
+}
+
+/** Pede a vez do site. null = não é deste app: já saiu, ou espera o responsável. */
+async function siteTurn(report: LogReport, pull: TurnPull): Promise<PublishOptions['turn'] | null> {
+  const a = await askTurn('site', pull);
+  if (a.go === 'send') return a.proof ? { proof: a.proof, still: async () => (await askTurn('site', pull).catch(() => a)).go === 'send' } : undefined;
+  // chegou análise mais nova enquanto perguntava: é ela que pede a vez em seguida
+  stopWaiting();
+  if (a.go === 'wait' && !pending) waiting = { report, timer: setTimeout(() => void publishLive(report), a.ms) };
+  if (state.state === 'sending' || state.state === 'error') set({ state: 'idle' });
+  return null;
 }
 
 async function once(report: LogReport) {
@@ -96,12 +127,23 @@ async function once(report: LogReport) {
   if (!entry || declined.has(entry.id)) return;
   // conflito em aberto: espera a escolha no botão Guilda
   if (state.state === 'conflict' && state.night === entry.id) return;
-  set({ state: 'sending', night: entry.id, file: report.file });
   try {
-    const r = await deps.publish(entry, guild, () => {}, { published: onSite.get(entry.id) });
+    const pull = await newestPull(report);
+    const turn = pull ? await siteTurn(report, pull) : undefined;
+    if (turn === null) return;
+    set({ state: 'sending', night: entry.id, file: report.file });
+    const r = await deps.publish(entry, guild, () => {}, { published: onSite.get(entry.id), turn });
+    // nada foi gravado (os pulls já estavam no site): quem marca a entrega é o app
+    if (pull && turn) await turnDone('site', pull, !!r.covered);
     onSite.set(entry.id, r.onSite);
     set({ state: 'sent', night: entry.id, file: report.file, at: Date.now() });
   } catch (e) {
+    // outro app assumiu no meio: pergunta de novo, e agora é reserva
+    if (e instanceof GuildError && e.code === 'turn') {
+      set({ state: 'idle' });
+      pending ??= report;
+      return;
+    }
     const conflict = conflictOf(e);
     if (conflict) set({ state: 'conflict', night: entry.id, file: report.file, conflict });
     else set({ state: 'error', night: entry.id, file: report.file, error: String(e) });

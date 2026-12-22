@@ -10,7 +10,7 @@ Convenção: títulos do template em inglês; o resto, em português. Complement
 [guild-share.md](guild-share.md).
 
 > **Mudou depois:** a mesma raide pode ter várias partes no site, e conflito passou a ser só o de
-> pulls repetidos. Ver [raid-turn.md](raid-turn.md).
+> pulls repetidos, e com várias pessoas no ao vivo só uma publica por vez. Ver [raid-turn.md](raid-turn.md).
 
 ## Overview
 

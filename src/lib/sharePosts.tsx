@@ -175,8 +175,9 @@ export async function postClip(post: SharePost, classes: PlayerClasses = EMPTY_C
 /**
  * Manda os posts ao webhook, um por mensagem, na ordem. O clipe vai junto do cartão se o Discord
  * estiver com o clipe ligado; se não der para desenhar, vai só o cartão.
+ * `confirm` é chamado logo antes da primeira mensagem, com a imagem pronta; `false` = não mandar nada.
  */
-export async function sendPosts(input: SharePost[], classes: PlayerClasses) {
+export async function sendPosts(input: SharePost[], classes: PlayerClasses, confirm?: () => Promise<boolean>) {
   // página alta: cortada em imagens que o Discord mostra legíveis
   const posts: SharePost[] = [];
   for (const p of input) posts.push(...(p.split ? await p.split().catch(() => [p]) : [p]));
@@ -191,6 +192,7 @@ export async function sendPosts(input: SharePost[], classes: PlayerClasses) {
     const fallback = link && post.view?.kind === 'tier' ? msg().tierLink(`${link}#tier`) : undefined;
     // a mesma tela em várias imagens seguidas (1/4, 2/4...): o link da guilda vai só na primeira
     const view = i > 0 && sameView(posts[i - 1].view, post.view) ? null : post.view;
+    if (i === 0 && confirm && !(await confirm())) return;
     await sendToDiscord({ title: post.title, tone: post.tone, view, fallback }, { png: { dataUrl: png, name }, clip: clip ?? undefined });
   }
 }

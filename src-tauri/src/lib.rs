@@ -191,6 +191,7 @@ pub fn run() {
             live::live_status,
             discord::discord_get_config,
             discord::discord_set_config,
+            discord::discord_channel,
             discord::discord_post,
             discord::discord_post_files,
             save_file,

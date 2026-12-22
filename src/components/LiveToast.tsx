@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { CircleCheck, Users, X } from 'lucide-react';
 import type { Pull } from '../types';
 import { mechanicSpellId } from '../lib/spells';
 import { useNote } from '../lib/notes';
@@ -9,6 +9,7 @@ import { BossName } from './Names';
 import { useMessages } from '../i18n';
 import { liveToastMsg } from './LiveToast.i18n';
 import { pullTitle } from '../lib/discord';
+import type { TurnNotice } from '../lib/raidTurn';
 
 /** Tempo na tela: dá para ler entre um pull e outro sem ficar no caminho. */
 const SHOW_MS = 20_000;
@@ -89,6 +90,33 @@ export function ReadyToast({ kind, title, onOpen, onClose }: { kind: 'analysis' 
         <button className="btn sm" onClick={onOpen}>
           {t.open}
         </button>
+        <button className="icon-btn sm" onClick={onClose} aria-label={t.close}>
+          <X size={14} strokeWidth={1.5} aria-hidden />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** A vez de enviar trocou de app sem a pessoa pedir (docs/designs/raid-turn.md): diz o que mudou e por quê. */
+export function TurnToast({ notice: n, onClose }: { notice: TurnNotice; onClose: () => void }) {
+  const t = useMessages(liveToastMsg);
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const id = window.setTimeout(() => close.current(), SHOW_MS);
+    return () => window.clearTimeout(id);
+  }, [n]);
+  const took = n.kind === 'took';
+  const Icon = took ? CircleCheck : Users;
+  return (
+    <div className="live-toast" role="status">
+      <div className="live-toast-row">
+        <Icon size={18} strokeWidth={1.75} aria-hidden className={took ? 'ok-text' : 'muted'} />
+        <div className="live-toast-body">
+          <strong>{took ? t.tookTitle : t.lostTitle(n.by)}</strong>
+          <span className="small muted">{took ? t.took[n.why](n.from, n.n) : t.lost(new Date(n.at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }))}</span>
+        </div>
         <button className="icon-btn sm" onClick={onClose} aria-label={t.close}>
           <X size={14} strokeWidth={1.5} aria-hidden />
         </button>

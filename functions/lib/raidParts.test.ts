@@ -1,30 +1,13 @@
 // A noite em partes e as disputas do envio (docs/designs/raid-turn.md, entrega A). Roda no banco em
 // memória dos testes e num SQLite de verdade com o `schema.sql`: a disputa é decidida pelo SQL.
 
-import { readFileSync } from 'node:fs';
-import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { handle, signSession, type Env, type Rank } from './api';
-import { d1, memoryBlobs, memoryDb, type D1Database, type D1Statement, type Db } from './stores';
+import { memoryBlobs, memoryDb, type Db } from './stores';
+import { sqliteDb } from './testDb';
 
 const G = 1001;
 const SECRET = 'segredo-de-teste';
-
-function sqliteDb(): Db {
-  const db = new DatabaseSync(':memory:');
-  db.exec(readFileSync('functions/schema.sql', 'utf8'));
-  const prepare = (sql: string): D1Statement => {
-    let args: SQLInputValue[] = [];
-    const st: D1Statement = {
-      bind: (...v: unknown[]) => ((args = v as SQLInputValue[]), st),
-      first: async <T>() => (db.prepare(sql).get(...args) as T | undefined) ?? null,
-      all: async <T>() => ({ results: db.prepare(sql).all(...args) as T[] }),
-      run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...args).changes) } }),
-    };
-    return st;
-  };
-  return d1({ prepare } as D1Database);
-}
 
 const T0 = Date.UTC(2026, 11, 2, 23, 30);
 const MIN = 60_000;

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { publishLive } from './lib/guildLive';
+import { leaveLive, publishLive } from './lib/guildLive';
+import { dismissNotice, queuePosts, turnPulls, useTurns } from './lib/raidTurn';
 import { ChevronRight, Crosshair, LoaderCircle, Settings } from 'lucide-react';
 import type { LogReport, Pull } from './types';
 import { analyzeLog, historyDelete, historyDeleteUnpinned, historyList, historyLoad, historySetPinned, discordGetConfig, hasBackend, parseWclCode, pickLogFile, rememberFile, sameLog, sourceName, setBackendLocale, type HistoryEntry, inDesktop, inWeb, rememberDroppedFile, rememberDroppedFolder, WCL_SOURCE, canEdit, readOnly } from './lib/api';
@@ -20,7 +21,7 @@ import { useLive } from './lib/live';
 import { savedGuildId } from './lib/guildNights';
 import { useAutoLive } from './lib/autoLive';
 import { postPullImage, useNightRecap } from './lib/discordLive';
-import { LiveToast, ReadyToast } from './components/LiveToast';
+import { LiveToast, ReadyToast, TurnToast } from './components/LiveToast';
 import { TrendsView } from './components/TrendsView';
 import { TierView } from './components/TierView';
 import { DonateView } from './components/DonateView';
@@ -176,6 +177,13 @@ export default function App() {
   }, []);
   // resumo da noite no Discord quando a raid acaba (ao vivo desligado ou 30 min sem pull)
   const trackNight = useNightRecap(live.status.active);
+  const { notice } = useTurns();
+  // desligou o ao vivo: outro app da raide continua publicando no site
+  const wasLive = useRef(false);
+  useEffect(() => {
+    if (wasLive.current && !live.status.active) void leaveLive();
+    wasLive.current = live.status.active;
+  }, [live.status.active]);
   // dev no navegador: ?demoLive=1 mostra o botão e o aviso do modo ao vivo (só visual)
   useEffect(() => {
     if (demoLive && report && !liveToast) setLiveToast({ pull: report.pulls[report.pulls.length - 1], discord: messagesOf(appMsg).sentToDiscord });
@@ -207,27 +215,31 @@ export default function App() {
     // Discord e guilda sozinhos a cada pull: só no app (no site, o ao vivo é só a tela;
     // docs/designs/web-logs-folder.md)
     if (!inDesktop) return;
-    trackNight(r.pulls);
-    postToDiscord(freshRaid, r.pulls);
+    trackNight(r);
+    void postToDiscord(freshRaid, r);
     // o pull novo vai sozinho para o site da guilda (docs/designs/guild-live-publish.md); ele sai do
     // histórico: sem salvar, iria a versão anterior da noite
     if (!r.saveError) void publishLive(r);
   }
 
-  /** Envia os pulls novos para o Discord, conforme a configuração (wipes e/ou kills). */
-  /** Pulls novos no Discord, como imagem: wipe = motivo do wipe; kill = resumo do boss. */
-  async function postToDiscord(fresh: Pull[], all: Pull[]) {
+  /**
+   * Pulls novos no Discord, como imagem, conforme a configuração (wipes e/ou kills): wipe = motivo do
+   * wipe; kill = resumo do boss. Com mais gente no ao vivo, sai de um app só (lib/raidTurn.ts).
+   */
+  async function postToDiscord(fresh: Pull[], r: LogReport) {
     const cfg = await discordGetConfig().catch(() => null);
     if (!cfg?.webhook || cfg.auto === false) return;
-    for (const p of fresh) {
-      if (p.success ? !cfg.onKill : !cfg.onWipe) continue;
-      try {
-        await postPullImage(p, all);
-        setLiveToast((t) => (t && t.pull.startMs === p.startMs ? { ...t, discord: messagesOf(appMsg).sentToDiscord } : t));
-      } catch (e) {
-        setLiveToast((t) => (t && t.pull.startMs === p.startMs ? { ...t, discord: `Discord: ${e}` } : t));
-      }
-    }
+    const wanted = fresh.filter((p) => (p.success ? cfg.onKill : cfg.onWipe));
+    const turns = await turnPulls(r, wanted);
+    const say = (p: Pull, discord: string) => setLiveToast((t) => (t && t.pull.startMs === p.startMs ? { ...t, discord } : t));
+    await queuePosts(
+      wanted.map((p, i) => ({
+        pull: turns[i],
+        send: (confirm) => postPullImage(p, r.pulls, confirm),
+        onSent: () => say(p, messagesOf(appMsg).sentToDiscord),
+        onError: (e) => say(p, `Discord: ${e}`),
+      })),
+    );
   }
   // dev no navegador: ?demoUpdate=1 mostra o aviso de versão nova (só visual)
   const updateState: UpdateState = demoUpdate ? { kind: 'available', version: '0.4.0', notes: messagesOf(appMsg).demoNotes } : updater.state;
@@ -902,7 +914,8 @@ export default function App() {
           ) : (
             <p className="muted">{messagesOf(appMsg).noPulls}</p>
           )}
-          {ready && !liveToast && (
+          {notice && !liveToast && <TurnToast key={notice.kind} notice={notice} onClose={dismissNotice} />}
+          {ready && !liveToast && !notice && (
             <ReadyToast
               kind={ready.kind}
               title={ready.title}
