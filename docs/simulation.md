@@ -168,12 +168,12 @@ gasta; usos perdidos de cooldown × dano dele). "Robô para a raide" no resumo d
 fila (`botRaid.ts`); a aba Jogadores mostra o % de quem tem simulação salva. A Evolução ainda não mostra (o `perNightTitle` de `TrendsView.i18n.ts` já cita o %, mas nenhuma tela o usa). O pull
 simulado é achado pelo começo (até 20s de diferença, o `SAME_PULL_MS` de `samePull.ts`: o log local e o Warcraft Logs diferem em ms).
 
-**Robô × tops:** nesta seção o robô é o certo. Quando os tops (ou a nossa rotação em YAML) fazem
+**Robô × tops:** nesta seção o robô é o certo. Quando os tops fazem
 diferente, mostramos uma nota ao lado (ex.: "Os top logs também usam X aqui."), e o player decide.
 Feito assim: cada achado olha a referência dos tops da spec (`decisionRefFor`) e ganha uma nota quando
 os tops gastam o proc com o que o player usou, também deixam o proc acabar, seguram o cooldown ou
 não alinham com aquilo. E a seção "Onde os top logs fazem diferente do robô" lista, independente do
-player, quem gasta cada proc, tempo segurado (diferença de 3s+) e alinhamentos que só um dos dois tem.
+player, quem gasta cada proc, tempo segurado (diferença de 3s+, quando um dos dois usa quase na hora) e alinhamentos que só um dos dois tem.
 
 ## 6. De onde vem o SimC *(decidido por nós)*
 
