@@ -1,5 +1,8 @@
 :root {
   --viz-series: #3987e5;
+  /* no :root: os gráficos também são desenhados fora da tela (Compartilhar, Discord) */
+  --viz-grid: var(--border);
+  --viz-axis: #898781;
   --bg: #131115;
   --panel: #1b181e;
   --panel-2: #241f28;
@@ -1598,8 +1601,6 @@ ul.plain {
 
 /* resumo da noite */
 .night {
-  --viz-grid: var(--border);
-  --viz-axis: #898781;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -8104,7 +8105,7 @@ button.out-band-n:hover {
   font-size: var(--text-xs);
   color: var(--muted);
 }
-.share-legend span {
+.share-legend > span[class^='lg-'] {
   display: inline-block;
   width: 9px;
   height: 9px;
