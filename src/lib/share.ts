@@ -12,6 +12,7 @@ import { getLocale, messagesOf } from '../i18n';
 import { shareLibMsg } from './share.i18n';
 import { bytesToB64, dataUrlB64, utf8ToB64 } from './bytes';
 import { DISCORD_COLORS, DISCORD_USERNAME } from './discordConst';
+import { inlineSvgStyles } from './svgStyles';
 import { withGuildLink, type PostView } from './discordLink';
 
 /** Renderiza `node` fora da tela e devolve o elemento pronto (e como desmontar). */
@@ -102,6 +103,7 @@ export async function measureParts(node: ReactElement): Promise<{ total: number;
 export async function cardPng(node: ReactElement): Promise<string> {
   const { el, done } = await mount(node);
   try {
+    inlineSvgStyles(el);
     return await withFrameFallback(() => toPng(el, { pixelRatio: 2, cacheBust: true }));
   } finally {
     done();

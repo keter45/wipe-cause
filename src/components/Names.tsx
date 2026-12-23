@@ -6,13 +6,17 @@ import { EagerIcons, SpellName } from './SpellIcon';
 /** Ícone do boss (arte do Warcraft Logs pelo ID do encontro). */
 export const bossIconUrl = (encounterId: number) => `https://assets.rpglogs.com/img/warcraft/bosses/${encounterId}-icon.jpg`;
 
-/** Ícone do boss; sem arte (403) fica um quadrado neutro do mesmo tamanho. */
+/**
+ * Ícone do boss; sem arte (403) fica um quadrado neutro do mesmo tamanho. Sem `crossOrigin`, de propósito:
+ * o servidor só manda o cabeçalho de CORS a quem pede com `Origin`, e o mapa do replay (`<image>` do SVG)
+ * pede sem. A resposta dele fica um ano no cache e um `<img>` com CORS no mesmo endereço passa a falhar.
+ */
 export function BossIcon({ encounterId, size = 18 }: { encounterId: number | null | undefined; size?: number }) {
   const eager = useContext(EagerIcons);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<number | null>(null);
   return (
     <span className="spell-icon boss-icon" style={{ width: size, height: size }} aria-hidden>
-      {encounterId != null && !failed && (
+      {encounterId != null && failed !== encounterId && (
         <img
           src={bossIconUrl(encounterId)}
           alt=""
@@ -20,8 +24,7 @@ export function BossIcon({ encounterId, size = 18 }: { encounterId: number | nul
           height={size}
           loading={eager ? 'eager' : 'lazy'}
           decoding="async"
-          crossOrigin="anonymous"
-          onError={() => setFailed(true)}
+          onError={() => setFailed(encounterId)}
         />
       )}
     </span>

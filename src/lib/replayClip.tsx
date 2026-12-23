@@ -24,6 +24,7 @@ import { clipLibMsg } from './replayClip.i18n';
 import { EagerIcons } from '../components/SpellIcon';
 import { ReplayView, type MapView, type Playback } from '../components/ReplayView';
 import { clipSpan } from './clipSpan';
+import { svgStyleOf } from './svgStyles';
 
 export { clipSpan };
 
@@ -544,35 +545,14 @@ async function webpOf(canvas: HTMLCanvasElement, quality: number): Promise<Uint8
   return new Uint8Array(await blob.arrayBuffer());
 }
 
-/** Estilos que o SVG precisa levar junto (vêm do CSS do app; fora dele o SVG não os tem). */
-const SVG_PROPS = [
-  'fill',
-  'fill-opacity',
-  'fill-rule',
-  'stroke',
-  'stroke-width',
-  'stroke-opacity',
-  'stroke-dasharray',
-  'stroke-linecap',
-  'stroke-linejoin',
-  'opacity',
-  'filter',
-  'font-size',
-  'font-weight',
-  'font-family',
-  'paint-order',
-  'text-anchor',
-  'dominant-baseline',
-  'visibility',
-  'display',
-];
-
 /** Imagem (ícone do Wowhead, arena do boss) embutida como data URL, uma vez por endereço. */
 function embed(url: string, cache: Map<string, Promise<string>>): Promise<string> {
   if (url.startsWith('data:')) return Promise.resolve(url);
   let p = cache.get(url);
   if (!p) {
+    // o mapa do replay já pode ter deixado no cache o ícone do boss sem CORS (ver BossIcon): busca de novo
     p = fetch(url)
+      .catch(() => fetch(url, { cache: 'reload' }))
       .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status)))))
       .then((b) => new Promise<string>((ok) => {
         const fr = new FileReader();
@@ -594,8 +574,7 @@ async function svgImage(svg: SVGSVGElement, w: number, h: number, cache: Map<str
   const src = [svg, ...svg.querySelectorAll('*')];
   const dst = [copy, ...copy.querySelectorAll('*')];
   for (let i = 0; i < src.length; i++) {
-    const cs = getComputedStyle(src[i]);
-    (dst[i] as SVGElement).setAttribute('style', SVG_PROPS.map((p) => `${p}:${cs.getPropertyValue(p)}`).join(';'));
+    (dst[i] as SVGElement).setAttribute('style', svgStyleOf(src[i]));
   }
   // o title vira texto solto em alguns leitores de SVG
   copy.querySelectorAll('title').forEach((t) => t.remove());
