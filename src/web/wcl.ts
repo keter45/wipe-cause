@@ -7,7 +7,8 @@ import type { LogReport, Pull } from '../types';
 import { messagesOf } from '../i18n';
 import { webMsg } from './web.i18n';
 import { call } from './engine';
-import { idbDelPrefix, idbGet, idbSet, lsGet, lsSet } from './store';
+import { idbDelPrefix, idbGet, idbKeys, idbSet, lsGet, lsSet } from './store';
+import { queue, runPool, WORKERS } from './wclPool';
 import type { Summary } from './history';
 import { b64url } from '../lib/bytes';
 
@@ -83,7 +84,7 @@ const PROFILE_QUERY = 'query { userData { currentUser { id name guilds { id name
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 async function fetchProfile(token: string): Promise<WclUser> {
-  const data = await postGraphql(USER_API, token, PROFILE_QUERY, {});
+  const data = await inTurn(() => postGraphql(USER_API, token, PROFILE_QUERY, {}));
   const u = data.userData.currentUser;
   return {
     id: u.id,
@@ -196,6 +197,9 @@ function httpError(code: number, body: string): string {
 
 const UNAUTHORIZED = 'wcl-unauthorized';
 
+/** Consultas ao mesmo tempo, somando tudo o que a página pede (importação, replay, telas). */
+const inTurn = queue(WORKERS);
+
 /** POST GraphQL; devolve o texto da resposta (os eventos vão crus para o worker ler). */
 async function post(url: string, token: string, query: string, variables: unknown): Promise<string> {
   let res: Response;
@@ -219,7 +223,9 @@ function dataOf(text: string): any {
 const postGraphql = async (url: string, token: string, query: string, variables: unknown) => dataOf(await post(url, token, query, variables));
 
 /** Com o login do usuário (vê os reports das guildas dele); sem login, com o client cadastrado. */
-async function apiText(query: string, variables: unknown): Promise<string> {
+const apiText = (query: string, variables: unknown): Promise<string> => inTurn(() => ask(query, variables));
+
+async function ask(query: string, variables: unknown): Promise<string> {
   const token = await userToken();
   if (token) {
     try {
@@ -291,7 +297,8 @@ export function fightSettled([start, end]: [number, number], fightEnd: number, n
   return end - start - fightEnd > SETTLED_AFTER_MS || now - end > REPORT_IDLE_MS;
 }
 
-const eventsKey = (code: string, fight: number) => `wcl-events:${code}:v5:${fight}`;
+/** O fim do fight entra na chave: um fight guardado pela metade, se crescer no report, é baixado de novo. */
+const eventsKey = (code: string, fight: { id: number; endTime: number }) => `wcl-events:${code}:v5:${fight.id}:${fight.endTime}`;
 
 /** Marca os reports como usados agora e apaga os eventos dos mais antigos. */
 async function pruneEvents(codes: string[]) {
@@ -314,44 +321,67 @@ interface Fight {
   endTime: number;
 }
 
+/** A próxima página de uma resposta. O instante tem de avançar: parado, a mesma página seria pedida para sempre. */
+function nextPage(next: number | null | undefined, from: number): number | null {
+  if (next != null && next <= from) throw m().wclSamePage;
+  return next ?? null;
+}
+
 /** Junta páginas de eventos enxutos (cada uma um array JSON) num array só. */
 const joinPages = (pages: string[]) => `[${pages.map((p) => p.slice(1, -1)).filter(Boolean).join(',')}]`;
 
+/** Um fight a trazer do IndexedDB ou da API. */
+interface Wanted {
+  code: string;
+  fight: Omit<Fight, 'report'>;
+  span: [number, number];
+  /** abre o fight na sessão do núcleo, antes dos eventos */
+  begin: () => Promise<unknown>;
+}
+
 /**
- * Eventos de um fight para o núcleo no worker (depois do `begin`): do IndexedDB, se já foram
- * baixados; senão da API, em fatias de tempo baixadas ao mesmo tempo (cada uma página a página)
- * e passadas ao núcleo na ordem, guardando quando o fight não muda mais. O mesmo que
- * `download_slices` em wcl_source.rs.
+ * Eventos dos fights para o núcleo no worker, na ordem: do IndexedDB, se já foram baixados; senão da
+ * API, em fatias de tempo (cada uma página a página), guardando os que não mudam mais. Os próximos
+ * fights descem enquanto o núcleo trabalha (`runPool`). O mesmo que `feed` em wcl_source.rs.
  */
-async function feedFight(sid: number, code: string, f: { id: number; startTime: number; endTime: number }, span: [number, number], onPage?: (pages: number) => void) {
-  const key = eventsKey(code, f.id);
-  const cached = await idbGet<string>(key).catch(() => undefined);
-  if (cached) return call('wclPushSlim', [sid, cached]);
-  const [slices, filter] = await Promise.all([call<string>('wclSlices', [f.startTime, f.endTime]).then((s) => JSON.parse(s) as [number, number][]), call<string>('wclFilter', [])]);
-  let pages = 0;
-  let failed = false;
-  const slice = async ([start, end]: [number, number], i: number) => {
-    const out: string[] = [];
-    const cut = i < slices.length - 1 ? end : null;
-    let from: number | null = start;
-    while (from != null && !failed) {
-      try {
-        const text = await apiText(EVENTS_QUERY, { code, fight: f.id, start: from, end, filter });
-        const r = await call<{ errors?: string[]; next?: number | null; slim?: string }>('wclSlimResponse', [text, cut]);
-        if (r.errors?.length) throw m().wclQuery(r.errors.join('; '));
-        from = r.next ?? null;
-        out.push(r.slim ?? '[]');
-        onPage?.(++pages);
-      } catch (e) {
-        failed = true;
-        throw e;
-      }
-    }
-    return out;
+async function feedFights(sid: number, wanted: Wanted[], onPage?: (fight: number) => void, onDone?: (fight: number) => void) {
+  const keys = wanted.map(({ code, fight: f }) => eventsKey(code, f));
+  const there = new Set<string>();
+  for (const code of new Set(wanted.map((w) => w.code))) for (const k of await idbKeys(`wcl-events:${code}:v5:`).catch(() => [])) there.add(k);
+  const slices = await Promise.all(wanted.map(async (w) => JSON.parse(await call<string>('wclSlices', [w.fight.startTime, w.fight.endTime])) as [number, number][]));
+  const filter = await call<string>('wclFilter', []);
+  const save = async (i: number, pages: string[]) => {
+    if (fightSettled(wanted[i].span, wanted[i].fight.endTime, Date.now())) await idbSet(keys[i], joinPages(pages)).catch(() => {});
   };
-  const all = joinPages((await Promise.all(slices.map(slice))).flat());
-  await call('wclPushSlim', [sid, all]);
-  if (fightSettled(span, f.endTime, Date.now())) await idbSet(key, all).catch(() => {});
+  const fights = wanted.map((w, i) => ({
+    starts: slices[i].map((s) => s[0]),
+    // ~10 mil eventos (uma página) a cada 18 s de raid
+    stored: there.has(keys[i]) ? 1 + Math.floor((w.fight.endTime - w.fight.startTime) / 18_000) : 0,
+  }));
+  await runPool<string>(fights, {
+    load: async (i) => (await idbGet<string>(keys[i]).catch(() => undefined)) || null,
+    fetch: async (i, s, from) => {
+      const end = slices[i][s][1];
+      const text = await apiText(EVENTS_QUERY, { code: wanted[i].code, fight: wanted[i].fight.id, start: from, end, filter });
+      const r = await call<{ errors?: string[]; next?: number | null; slim?: string }>('wclSlimResponse', [text, s < slices[i].length - 1 ? end : null]);
+      if (r.errors?.length) throw m().wclQuery(r.errors.join('; '));
+      return { page: r.slim ?? '[]', next: nextPage(r.next, from) };
+    },
+    onPage,
+    ready: async (i, pages, stored) => {
+      await wanted[i].begin();
+      // página a página: entre uma e outra o worker lê as respostas que chegam, e os downloads seguem
+      for (const p of pages) await call('wclPushSlim', [sid, p]);
+      if (!stored) await save(i, pages);
+      onDone?.(i);
+    },
+    unused: save,
+  });
+}
+
+/** Com `localStorage['wipe-cause:web:wcl-timing'] = '1'`, cada importação escreve uma linha no console. */
+function logTiming(since: number, fights: number, pages: number) {
+  if (lsGet('wcl-timing')) console.info(`wcl-timing total=${((performance.now() - since) / 1000).toFixed(2)}s fights=${fights} pages=${pages}`);
 }
 
 /**
@@ -359,6 +389,7 @@ async function feedFight(sid: number, code: string, f: { id: number; startTime: 
  * no worker, fight a fight. Fights já baixados (e que não mudam mais) saem do IndexedDB.
  */
 export async function analyzeReports(codes: string[], deathCutoff: number, tzHours: number, tunings: string, progress: (done: number, total: number) => void): Promise<{ report: LogReport; summary: Summary; size: number }> {
+  const since = performance.now();
   const sid = await call<number>('wclNew', [deathCutoff, tzHours, tunings]);
   try {
     const spans: [number, number][] = [];
@@ -371,15 +402,28 @@ export async function analyzeReports(codes: string[], deathCutoff: number, tzHou
     }
     const fights = JSON.parse(await call<string>('wclFights', [sid])) as Fight[];
     const total = Math.max(fights.length * 100, 1);
-    for (const [i, f] of fights.entries()) {
-      const done = i * 100;
-      progress(done, total);
-      await call('wclBeginFight', [sid, f.report, f.id]);
-      await feedFight(sid, codes[f.report], f, spans[f.report], (pages) => progress(done + Math.min(pages * 8, 95), total));
-    }
+    let pages = 0;
+    // 0 a 100 por fight; a soma só cresce
+    const done = fights.map(() => 0);
+    const show = (i?: number, value = 0) => {
+      if (i != null) done[i] = value;
+      progress(done.reduce((a, b) => a + b, 0), total);
+    };
+    show();
+    const wanted = fights.map((f) => ({ code: codes[f.report], fight: f, span: spans[f.report], begin: () => call('wclBeginFight', [sid, f.report, f.id]) }));
+    await feedFights(
+      sid,
+      wanted,
+      (i) => {
+        pages++;
+        show(i, Math.min(done[i] + 8, 95));
+      },
+      (i) => show(i, 100),
+    );
     await pruneEvents(codes);
     progress(total, total);
     const text = await call<string>('wclFinish', [sid, `wcl:${codes.join(',')}`]);
+    logTiming(since, fights.length, pages);
     return { ...(JSON.parse(text) as { report: LogReport; summary: Summary }), size: text.length };
   } catch (e) {
     await call('wclDrop', [sid]).catch(() => {});
@@ -399,8 +443,7 @@ export async function replayFight(code: string, fightId: number, tzHours: number
     await call('wclAddReport', [sid, JSON.stringify(report)]);
     const fight = (report.fights ?? []).find((f: { id: number }) => f.id === fightId);
     if (!fight) throw m().fightNotFound(code, fightId);
-    await call('wclBeginReplay', [sid, 0, fightId]);
-    await feedFight(sid, code, fight, [report.startTime ?? 0, report.endTime ?? 0]);
+    await feedFights(sid, [{ code, fight, span: [report.startTime ?? 0, report.endTime ?? 0], begin: () => call('wclBeginReplay', [sid, 0, fightId]) }]);
     await pruneEvents([code]);
     return JSON.parse(await call<string>('wclReplay', [sid]));
   } catch (e) {

@@ -8,6 +8,7 @@
 
 use crate::analysis::{finalize, FinishedPull, PullBuilder};
 use crate::data::GameData;
+use crate::local_pulls::LocalPull;
 use crate::report::{GearItem, LogReport, Setup, SetupStats, StartAura};
 use crate::rules::RuleBook;
 use crate::timestamp::format_timestamp;
@@ -74,6 +75,32 @@ const SAME_PULL_MS: i64 = 20_000;
 /// não entra: o mesmo pull não tem duas, mas o log e o WCL podem escrever ids diferentes.
 pub fn covered_by(pulls: &[crate::Pull], encounter_id: u32, abs_start: i64) -> bool {
     pulls.iter().any(|p| p.encounter_id == encounter_id && (p.start_ms - abs_start).abs() < SAME_PULL_MS)
+}
+
+/// Os fights a baixar: os que `covered` não acha nos logs do PC, sem os wipes curtos (a análise
+/// descarta: nem baixa).
+pub fn missing_fights(fights: &[WclFight], covered: impl Fn(u32, i64) -> bool) -> Vec<WclFight> {
+    fights.iter().filter(|f| !is_short_wipe(f) && !covered(f.encounter_id, f.abs_start)).cloned().collect()
+}
+
+/// `missing_fights` antes de analisar os logs do PC (`logs`: os pulls de cada um, na ordem em que
+/// serão analisados; `night`: de quando a quando um pull conta). `None`: um pull sem fim pode mudar a
+/// resposta, e só a análise dos logs diz.
+pub fn missing_before_analysis(fights: &[WclFight], logs: &[Vec<LocalPull>], night: (i64, i64)) -> Option<Vec<WclFight>> {
+    let near = |pulls: &[LocalPull], encounter_id: u32, at: i64, within: i64| pulls.iter().any(|p| p.encounter_id == encounter_id && (p.start_ms - at).abs() < within);
+    // um pull também tira os de logs seguintes perto dele, que tirariam outros: soma as tolerâncias
+    let reach = SAME_PULL_MS * (logs.len() as i64 + 1);
+    let mut known: Vec<LocalPull> = Vec::new();
+    for log in logs {
+        let in_night: Vec<LocalPull> = log.iter().filter(|p| p.start_ms >= night.0 && p.start_ms <= night.1).copied().collect();
+        let unsure: Vec<LocalPull> = in_night.iter().filter(|p| !p.sure).copied().collect();
+        if fights.iter().any(|f| near(&unsure, f.encounter_id, f.abs_start, reach)) {
+            return None;
+        }
+        let fresh: Vec<LocalPull> = in_night.into_iter().filter(|p| p.sure && !near(&known, p.encounter_id, p.start_ms, SAME_PULL_MS)).collect();
+        known.extend(fresh);
+    }
+    Some(missing_fights(fights, |encounter_id, at| near(&known, encounter_id, at, SAME_PULL_MS)))
 }
 
 /// Wipe curto (pull falso / reset): a análise descarta, então nem vale baixar.
@@ -916,6 +943,49 @@ mod tests {
         let merged = crate::merge_pulls(vec![later, local[0].clone()]);
         assert_eq!(merged.iter().map(|p| (p.id, p.pull_number)).collect::<Vec<_>>(), vec![(0, 1), (1, 2)]);
         assert_eq!(merged[0].start_ms, start);
+    }
+
+    #[test]
+    fn missing_fights_before_the_analysis_match_covered_by() {
+        let long = |id, encounter_id, abs_start| WclFight { end_time: 60_000, ..fight(0, id, encounter_id, abs_start) };
+        let pull = |encounter_id, start_ms, sure| LocalPull { encounter_id, start_ms, sure };
+        let ids = |v: Vec<WclFight>| v.iter().map(|f| f.id).collect::<Vec<_>>();
+        let night = (0, 2_000_000);
+        let fights = [long(1, 7, 100_000), long(2, 7, 200_000), fight(0, 3, 7, 300_000), long(4, 8, 400_000), long(5, 8, 500_000)];
+        // na tolerância (19,999 s sim, 20 s não), outro boss no mesmo horário, wipe curto fora
+        let log = vec![pull(7, 119_999, true), pull(7, 180_000, true), pull(7, 400_000, true)];
+        assert_eq!(ids(missing_before_analysis(&fights, &[log], night).unwrap()), [2, 4, 5]);
+        assert_eq!(ids(missing_before_analysis(&fights, &[], night).unwrap()), [1, 2, 4, 5]);
+        // o segundo log repete o pull do primeiro com 15 s a mais: vale o do primeiro
+        let logs = [vec![pull(7, 170_000, true)], vec![pull(7, 185_000, true)]];
+        assert_eq!(ids(missing_before_analysis(&fights, &logs, night).unwrap()), [1, 2, 4, 5]);
+        // pull sem fim: só atrapalha perto de um fight do mesmo boss
+        assert!(missing_before_analysis(&fights, &[vec![pull(8, 401_000, false)]], night).is_none());
+        assert_eq!(ids(missing_before_analysis(&fights, &[vec![pull(8, 900_000, false)]], night).unwrap()), [1, 2, 4, 5]);
+        assert_eq!(ids(missing_before_analysis(&fights, &[vec![pull(8, 401_000, false)]], (0, 400_500)).unwrap()), [1, 2, 4, 5], "fora da noite");
+
+        // sorteados: o mesmo que filtrar os pulls analisados com `covered_by`, log a log
+        let mut a = WclAnalyzer::single(&report(), RuleBook::embedded(), 0, -3.0).unwrap();
+        a.begin_fight(0, 2).unwrap();
+        let model = a.finish().pulls.remove(0);
+        let mut seed = 7u64;
+        let mut random = |n: i64| {
+            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+            ((seed >> 33) as i64) % n
+        };
+        for _ in 0..300 {
+            let mut fights: Vec<WclFight> = (0..12).map(|i| long(i, 7 + random(2) as u32, random(400_000))).collect();
+            fights.sort_by_key(|f| f.abs_start);
+            let night = (random(50_000), 350_000 + random(50_000));
+            let logs: Vec<Vec<LocalPull>> = (0..1 + random(3)).map(|_| (0..6).map(|_| pull(7 + random(2) as u32, random(400_000), true)).collect()).collect();
+            let mut local: Vec<crate::Pull> = Vec::new();
+            for log in &logs {
+                let pulls = log.iter().map(|p| crate::Pull { encounter_id: p.encounter_id, start_ms: p.start_ms, ..model.clone() });
+                let fresh: Vec<_> = pulls.filter(|p| p.start_ms >= night.0 && p.start_ms <= night.1 && !covered_by(&local, p.encounter_id, p.start_ms)).collect();
+                local.extend(fresh);
+            }
+            assert_eq!(ids(missing_before_analysis(&fights, &logs, night).unwrap()), ids(missing_fights(&fights, |e, at| covered_by(&local, e, at))));
+        }
     }
 
     #[test]

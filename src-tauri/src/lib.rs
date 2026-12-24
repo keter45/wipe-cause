@@ -16,6 +16,7 @@ mod talents;
 mod tray;
 mod wcl;
 mod wcl_auth;
+mod wcl_pool;
 mod wcl_source;
 mod wcr;
 mod wcr_cloud;

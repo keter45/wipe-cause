@@ -198,6 +198,7 @@ pub fn forget_session() {
 const PROFILE_QUERY: &str = "query { userData { currentUser { id name guilds { id name server { slug name region { slug } } } } } }";
 
 fn fetch_profile(token: &str) -> Result<WclUser, String> {
+    let _turn = crate::wcl::turn();
     let data = crate::wcl::post_graphql(USER_API, token, PROFILE_QUERY, &serde_json::json!({})).map_err(|e| if e == crate::wcl::UNAUTHORIZED { pick("Sessão do Warcraft Logs expirou; tente de novo.", "The Warcraft Logs session expired; try again.") } else { e })?;
     let u = &data["userData"]["currentUser"];
     let guilds = u["guilds"]

@@ -27,6 +27,9 @@ const PAIRS: { name: string; ts: string; rs: string; tsName?: string; rsName?: s
   { name: 'KEEP_REPORTS', ts: 'src/web/wcl.ts', rs: 'src-tauri/src/wcl_source.rs' },
   { name: 'SETTLED_AFTER_MS', ts: 'src/web/wcl.ts', rs: 'src-tauri/src/wcl_source.rs' },
   { name: 'REPORT_IDLE_MS', ts: 'src/web/wcl.ts', rs: 'src-tauri/src/wcl_source.rs' },
+  { name: 'WORKERS', ts: 'src/web/wclPool.ts', rs: 'src-tauri/src/wcl_pool.rs' },
+  { name: 'MAX_PAGES', ts: 'src/web/wclPool.ts', rs: 'src-tauri/src/wcl_pool.rs' },
+  { name: 'LATER_PAGES', ts: 'src/web/wclPool.ts', rs: 'src-tauri/src/wcl_pool.rs' },
 ];
 
 describe('o TS e o Rust têm os mesmos valores', () => {
