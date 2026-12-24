@@ -44,7 +44,7 @@ referências.
 ### Filtros para os logs de referência
 
 Obrigatórios:
-- **só mítico** (`difficulty: 5` em `scripts/rotation/heal-refs.mjs`; vale para as referências embutidas, não para a busca de rankings da rotação de DPS), mesmo boss (do raide atual, `raidEncounters`);
+- **só mítico** (`difficulty: 5` em `scripts/rotation/heal-refs.mjs`; vale para as referências embutidas; a busca no Warcraft Logs pela tela, de healer ou de DPS, usa a dificuldade do pull), mesmo boss (do raide atual, `raidEncounters`);
 - candidatos tirados de várias páginas do ranking da spec, não só da primeira: a nota (parse) do
   log não entra na escolha, porque o topo do ranking de cura é justamente onde estão os logs
   inflados;
@@ -169,7 +169,7 @@ O vídeo indica a aba Resources: como a mana desce ao longo da luta e de onde ve
 - Tempo sem lançar nada vivo (o "always be casting" dos healers). Healer parado com a raid de vida
   cheia não é erro: só contam os segundos com alguém vivo abaixo de 80% de vida.
 - Dano causado nos buracos de cura, para specs que curam com dano (Disc, Mistweaver, Holy Paladin):
-  contra a referência.
+  contra a referência (ainda não).
 
 ### 3.9 Overheal
 
@@ -186,15 +186,15 @@ alvo"). No app:
 
 - Para cada mecânica de `encounters/` que pede cura em alvo (debuffs de dano, alvos marcados), a
   cura que cada healer deu nesses alvos durante o debuff, e quanto tempo os alvos ficaram em vida
-  baixa.
+  baixa (ainda não).
 - Na tela de mortes, para quem morreu: a cura que recebeu nos últimos segundos e de quem, junto
   com o dano (já mostrado).
 
 ### 3.11 Sobrevivência do próprio healer
 
-- Dano tomado pelo healer que precisou de cura, contra a referência da mesma spec. O vídeo aponta
-  que um Mistweaver que usa bem os defensivos fica no fim da lista de EHRPS. Usa o que já temos de
-  defensivos e mortes.
+- Dano tomado pelo healer que precisou de cura, contra a referência da mesma spec (ainda não). O vídeo aponta
+  que um Mistweaver que usa bem os defensivos fica no fim da lista de EHRPS. Vai usar o que já temos
+  de defensivos e mortes.
 
 ## 4. Como apresentar
 
