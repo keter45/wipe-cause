@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest';
+import type { Burst, PlayerStats } from '../types';
+import { burstLane, burstMissing, damageBetween, lossMoments, nightAgainst, pairBursts } from './bursts';
+import type { Sample } from './performance';
+import { player, pull } from './test-fixtures';
+
+const burst = (start: number, damage: number, end = start + 20_000): Burst => ({ start, end, cooldowns: [{ t: start, spellId: 191634, name: 'Stormkeeper', source: null }], damage, hits: 100, crits: 30, critAmount: 0, spells: [] });
+const flat = (perBucket: number, n = 40) => Array.from({ length: n }, () => perBucket);
+const sample = (guid: string, bursts: Burst[], over: Partial<PlayerStats> = {}): Sample => {
+  const p = player(guid, { bursts, damageTimeline: flat(100), aliveMs: 200_000, ...over });
+  return { pull: pull(0, 0, 200_000, { players: [p] }), player: p };
+};
+
+describe('bursts pareados por ordem', () => {
+  it('1º com 1º e 2º com 2º, mesmo em tempos diferentes', () => {
+    const pairs = pairBursts(sample('A', [burst(5_000, 700), burst(104_000, 730)]), sample('R', [burst(5_000, 1000), burst(90_000, 1000)]));
+    expect(pairs.map((p) => p.shiftMs)).toEqual([0, 14_000]);
+    expect(pairs[1].diff).toBeCloseTo(-0.27);
+  });
+
+  it('o que sobra fica sem par, com o dano do trecho', () => {
+    const [, miss] = pairBursts(sample('A', [burst(0, 700)]), sample('R', [burst(0, 1000), burst(90_000, 1000)]));
+    expect([miss.mine, miss.you, miss.other]).toEqual([null, 400, 1000]);
+    const [, extra] = pairBursts(sample('A', [burst(0, 700), burst(90_000, 900)]), sample('R', [burst(0, 1000)]));
+    expect([extra.ref, extra.you, extra.other]).toEqual([null, 900, 400]);
+  });
+
+  it('depois da sua morte não conta; janela cortada pelo fim não compara dano', () => {
+    const dead = sample('A', [burst(0, 700), burst(90_000, 200, 95_000)], { aliveMs: 95_000 });
+    const pairs = pairBursts(dead, sample('R', [burst(0, 1000), burst(88_000, 1000), burst(150_000, 1000)]));
+    expect(pairs).toHaveLength(2);
+    expect([pairs[1].cut, pairs[1].diff]).toEqual([true, null]);
+  });
+
+  it('casts da janela contados do cooldown, e o que faltou', () => {
+    const casts = (times: number[]) => [{ spellId: 51505, name: 'Lava Burst', times }];
+    const dmg = [{ spellId: 51505, name: 'Lava Burst', amount: 1, pet: false }];
+    const me = sample('A', [burst(10_000, 1)], { casts: casts([8_000, 12_000]), damageBySpell: dmg });
+    const ref = sample('R', [burst(20_000, 2)], { casts: casts([21_000, 24_000, 26_000]), damageBySpell: dmg });
+    expect(burstLane(me, 10_000, 30_000).casts.map((c) => c.t)).toEqual([-2_000, 2_000]);
+    expect(burstMissing(me, ref, pairBursts(me, ref)[0])).toMatchObject([{ name: 'Lava Burst', mine: 1, ref: 3 }]);
+  });
+});
+
+describe('onde você perdeu dano', () => {
+  it('bursts e trechos pela perda, sem contar o mesmo tempo duas vezes', () => {
+    const theirs = flat(100);
+    for (const i of [18, 19, 20, 21]) theirs[i] = 300; // o burst dela aos 90 s
+    for (const i of [30, 31, 32]) theirs[i] = 200;
+    const me = sample('A', [burst(0, 500)]);
+    const ref = sample('R', [burst(0, 400), burst(90_000, 1200)], { damageTimeline: theirs });
+    const m = lossMoments(me, ref);
+    expect(m.map((x) => [x.target, x.lost])).toEqual([
+      [{ kind: 'burst', n: 2 }, 800],
+      [{ kind: 'stretch', startMs: 150_000 }, 300],
+    ]);
+  });
+});
+
+describe('a noite contra a mesma referência', () => {
+  it('cada pull no mesmo tempo de luta', () => {
+    const me = sample('A', []);
+    const short = pull(1, 500_000, 50_000, { players: [player('A', { damageTimeline: flat(50, 10), aliveMs: 50_000 })] });
+    const absent = pull(2, 900_000, 50_000, { players: [player('B')] });
+    const other = pull(3, 950_000, 50_000, { encounterId: 9 });
+    expect(nightAgainst(me, sample('R', []), [absent, me.pull, short, other]).map((p) => p.share)).toEqual([1, 0.5, null]);
+  });
+
+  it('proporcional nas pontas', () => {
+    expect(damageBetween([100, 100], 2_500, 7_500)).toBe(100);
+    expect(damageBetween([100], 5_000, 9_000)).toBeNull();
+  });
+});

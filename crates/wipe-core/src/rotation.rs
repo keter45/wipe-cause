@@ -274,6 +274,11 @@ impl RotationSpec {
         Ok(spec)
     }
 
+    /// O cast é de uma habilidade do guia (e não um proc que o log registra como cast).
+    pub fn in_guide(&self, spell_id: u32) -> bool {
+        !self.ignore_casts.contains(&spell_id) && self.abilities.values().any(|a| a.id == spell_id || a.alt_ids.contains(&spell_id))
+    }
+
     /// Toda referência (prioridade, abertura, checagens) aponta para habilidade/buff declarado.
     fn validate(&self) -> Result<(), String> {
         let ability = |k: &String| if self.abilities.contains_key(k) { Ok(()) } else { Err(format!("habilidade desconhecida: {k}")) };

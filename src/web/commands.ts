@@ -16,7 +16,7 @@ import { folderName, folderScan, newestLogAcl, peekLog } from './folder';
 import { liveStart, liveStatus, liveStop } from './live';
 import { historyDelete, historyDeleteUnpinned, historyList, historyLoad, historySetPinned, historyTrends, saveAnalysis, type Summary } from './history';
 import { aiChat, aiGetConfig, aiListModels, aiSetConfig, discordGetConfig, discordPost, discordPostFiles, discordSetConfig } from './integrations';
-import { analyzeReports, replayFight, wclGetConfig, wclLogin, wclLogout, wclQuery, wclSetConfig } from './wcl';
+import { analyzeReports, referencePull, replayFight, wclGetConfig, wclLogin, wclLogout, wclQuery, wclSetConfig } from './wcl';
 import { wcrCloudGetConfig, wcrCloudSetConfig, wcrCloudVideos, wcrGetDir, wcrGrantDir, wcrNeedsPermission, wcrPickDir, wcrSetDir, wcrVideos } from './wcr';
 import { idbDel, idbGet, idbKeys, idbSet } from './store';
 
@@ -135,6 +135,7 @@ const commands: Record<string, (a: Args) => unknown> = {
   history_delete_unpinned: () => historyDeleteUnpinned(),
   history_trends: () => historyTrends(),
 
+  wcl_reference: async (a) => referencePull(a.report, a.fightId, a.name, a.mate, a.cutMs, a.tzHours ?? 0, await tunings()),
   wcl_get_config: () => wclGetConfig(),
   wcl_set_config: (a) => wclSetConfig(a.clientId, a.clientSecret),
   wcl_login: () => wclLogin(),

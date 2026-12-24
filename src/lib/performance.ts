@@ -31,10 +31,11 @@ export function castsOf(p: PlayerStats): SpellCasts[] {
   const byName = new Map<string, SpellCasts>();
   for (const c of p.casts ?? []) {
     const cur = byName.get(c.name);
-    if (!cur) byName.set(c.name, { spellId: c.spellId, name: c.name, times: [...c.times] });
+    if (!cur) byName.set(c.name, { ...c, times: [...c.times] });
     else {
       // o ID com mais casts vira o principal (ícone)
       if (c.times.length > cur.times.length) cur.spellId = c.spellId;
+      if (c.guide) cur.guide = true;
       cur.times = [...cur.times, ...c.times].sort((a, b) => a - b);
     }
   }

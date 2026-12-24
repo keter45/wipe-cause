@@ -191,6 +191,12 @@ pub fn events_filter() -> String {
     wcl::events_filter()
 }
 
+/// O mesmo para um jogador de referência: só os eventos que a comparação usa.
+#[wasm_bindgen(js_name = referenceFilter)]
+pub fn reference_filter(name: &str, mate: &str) -> String {
+    wcl::reference_filter(name, mate)
+}
+
 /// Uma página de eventos de uma fatia (`events.data`): só o que o motor usa, em JSON.
 /// `slice_end` = fim de uma fatia que não é a última (o instante final vem na seguinte).
 #[wasm_bindgen(js_name = slimSlicePage)]
@@ -243,6 +249,12 @@ impl WclSession {
     #[wasm_bindgen(js_name = beginFight)]
     pub fn begin_fight(&mut self, report: usize, fight_id: f64) -> Result<(), JsError> {
         self.analyzer()?.begin_fight(report, fight_id as i64).map_err(err)
+    }
+
+    /// Fight de um jogador de referência, só até `cut_ms`.
+    #[wasm_bindgen(js_name = beginReference)]
+    pub fn begin_reference(&mut self, report: usize, fight_id: f64, cut_ms: f64) -> Result<(), JsError> {
+        self.analyzer()?.begin_reference(report, fight_id as i64, cut_ms as i64).map_err(err)
     }
 
     /// Eventos já enxutos (de `slimSlicePage`, ou guardados de uma análise anterior), em ordem.

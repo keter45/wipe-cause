@@ -480,6 +480,8 @@ export interface SpellCasts {
   name: string;
   /** ms desde o início do pull */
   times: number[];
+  /** habilidade do guia da spec (`rotations/`); ausente em análises antigas */
+  guide?: boolean;
 }
 
 export interface SpellAmount {

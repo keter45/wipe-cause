@@ -10,7 +10,8 @@ import { RefsGate } from '../ui/RefsGate';
 import { specLabel } from '../../lib/specs';
 import { WclMenu, RefPicker, type RefOption } from './PerfHeader';
 import { WclTopsActions, WclTopsCta, perfLinks, useWclFight, useWclTops } from '../WclTops';
-import { loadTop, type CompCandidate, type TopRanking, type TopSample } from '../../lib/wclApi';
+import type { CompCandidate } from '../../lib/wclApi';
+import { pickTop, refKey, topKey, useTopChoice, useTopSample } from '../../lib/refStore';
 import { PerfShareCard } from '../share/PerfCard';
 import { compareWithTops } from '../../lib/bench';
 import { compareWithLog, povOf } from '../../lib/decisions';
@@ -123,8 +124,6 @@ export function PerformanceView({
   );
 }
 
-const topKey = (t: Pick<TopRanking, 'code' | 'fightId'>) => `top:${t.code}:${t.fightId}`;
-
 type Mode = 'tops' | 'raid' | 'bot';
 
 function Comparison({
@@ -150,30 +149,15 @@ function Comparison({
   const healer = isHealer(me.player);
   const mode: Mode = healer ? 'tops' : modeChoice;
   const [raidKey, setRaidKey] = useState<string | null>(null);
-  const [topSel, setTopSel] = useState<string | null>(null);
-  const [tops, setTops] = useState<TopRanking[] | null>(null);
-  const [loaded, setLoaded] = useState<Map<string, TopSample>>(new Map());
-  const [topError, setTopError] = useState<string | null>(null);
-  const wclTops = useWclTops(me, setTops);
-  const wantTop = mode === 'tops' ? tops?.find((t) => topKey(t) === topSel) ?? tops?.[0] ?? null : null;
-  const topSample = wantTop ? loaded.get(topKey(wantTop)) ?? null : null;
+  // o top escolhido vale para todos os pulls do boss e fica na memória até fechar o app
+  const wclTops = useWclTops(me);
+  const { tops, top: chosenTop } = useTopChoice(refKey(me));
+  const wantTop = mode === 'tops' ? chosenTop : null;
+  const { sample: topSample, error: topError } = useTopSample(wantTop, me, wantTop ? tops?.indexOf(wantTop) : 0);
   const raidRef = list.find((s) => sampleKey(s) === raidKey) ?? defaultReference(me, list);
   const ref: Sample | null = mode === 'tops' ? topSample : mode === 'raid' ? raidRef : null;
-  const cds = useMemo(() => detectCooldowns([me, ...list, ...loaded.values()]), [me, list, loaded]);
+  const cds = useMemo(() => detectCooldowns([me, ...list, ...(topSample ? [topSample] : [])]), [me, list, topSample]);
   const bench = useMemo(() => compareWithTops(me.pull, me.player), [me]);
-
-  // top escolhido e ainda não baixado: busca o fight dele
-  useEffect(() => {
-    if (!wantTop || loaded.has(topKey(wantTop))) return;
-    let alive = true;
-    setTopError(null);
-    loadTop(wantTop, me, tops?.indexOf(wantTop) ?? 0)
-      .then((s) => alive && setLoaded((m) => new Map(m).set(topKey(wantTop), s)))
-      .catch((e) => alive && setTopError(String(e)));
-    return () => {
-      alive = false;
-    };
-  }, [wantTop, loaded, me, tops]);
 
   // o fight de cada um no Warcraft Logs: o seu e o da referência (top, ou alguém da raid no report da noite)
   const wclType = healer ? 'healing' : 'damage-done';
@@ -250,7 +234,7 @@ function Comparison({
           <RefPicker
             options={options}
             value={selKey}
-            onPick={(k) => (mode === 'tops' ? setTopSel(k) : setRaidKey(k))}
+            onPick={(k) => (mode === 'tops' ? pickTop(refKey(me), k) : setRaidKey(k))}
             empty={emptyRef}
             note={refNote}
             footer={mode === 'tops' && wclTops.state === 'ready' ? <WclTopsActions tops={wclTops} /> : undefined}

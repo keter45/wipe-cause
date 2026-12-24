@@ -12,12 +12,14 @@ declare module 'wipe-wasm/wipe_wasm.js' {
   export function rulesViewBase(): string;
   export function eventSlices(start: number, end: number): string;
   export function eventsFilter(): string;
+  export function referenceFilter(name: string, mate: string): string;
   export function slimSlicePage(events: string, sliceEnd?: number | null): string;
   export class WclSession {
     constructor(deathCutoff: number, tzHours: number, tunings: string);
     addReport(report: string): void;
     fights(): string;
     beginFight(report: number, fightId: number): void;
+    beginReference(report: number, fightId: number, cutMs: number): void;
     pushSlim(events: string): void;
     finish(file: string): string;
     beginReplay(report: number, fightId: number): void;

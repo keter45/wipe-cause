@@ -33,6 +33,10 @@ fn is_zero_i64(n: &i64) -> bool {
     *n == 0
 }
 
+fn is_false(b: &bool) -> bool {
+    !*b
+}
+
 fn is_zero(n: &u32) -> bool {
     *n == 0
 }
@@ -1058,6 +1062,9 @@ pub struct SpellCasts {
     pub name: String,
     /// ms desde o início do pull
     pub times: Vec<i64>,
+    /// habilidade do guia da spec (`rotations/`): as que contam no ritmo e na escolha de casts
+    #[serde(skip_serializing_if = "is_false")]
+    pub guide: bool,
 }
 
 /// Dano de um player num inimigo (pelo nome), segundo a segundo desde o início do pull.

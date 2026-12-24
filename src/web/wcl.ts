@@ -335,6 +335,8 @@ interface Wanted {
   code: string;
   fight: Omit<Fight, 'report'>;
   span: [number, number];
+  /** só parte dos eventos (jogador de referência): a chave no IndexedDB e o filtro */
+  only?: { key: string; filter: string };
   /** abre o fight na sessão do núcleo, antes dos eventos */
   begin: () => Promise<unknown>;
 }
@@ -345,9 +347,10 @@ interface Wanted {
  * fights descem enquanto o núcleo trabalha (`runPool`). O mesmo que `feed` em wcl_source.rs.
  */
 async function feedFights(sid: number, wanted: Wanted[], onPage?: (fight: number) => void, onDone?: (fight: number) => void) {
-  const keys = wanted.map(({ code, fight: f }) => eventsKey(code, f));
+  const keys = wanted.map(({ code, fight: f, only }) => only?.key ?? eventsKey(code, f));
   const there = new Set<string>();
   for (const code of new Set(wanted.map((w) => w.code))) for (const k of await idbKeys(`wcl-events:${code}:v5:`).catch(() => [])) there.add(k);
+  for (const w of wanted) if (w.only && (await idbKeys(w.only.key).catch(() => [])).length) there.add(w.only.key);
   const slices = await Promise.all(wanted.map(async (w) => JSON.parse(await call<string>('wclSlices', [w.fight.startTime, w.fight.endTime])) as [number, number][]));
   const filter = await call<string>('wclFilter', []);
   const save = async (i: number, pages: string[]) => {
@@ -362,7 +365,7 @@ async function feedFights(sid: number, wanted: Wanted[], onPage?: (fight: number
     load: async (i) => (await idbGet<string>(keys[i]).catch(() => undefined)) || null,
     fetch: async (i, s, from) => {
       const end = slices[i][s][1];
-      const text = await apiText(EVENTS_QUERY, { code: wanted[i].code, fight: wanted[i].fight.id, start: from, end, filter });
+      const text = await apiText(EVENTS_QUERY, { code: wanted[i].code, fight: wanted[i].fight.id, start: from, end, filter: wanted[i].only?.filter ?? filter });
       const r = await call<{ errors?: string[]; noEvents?: boolean; next?: number | null; slim?: string }>('wclSlimResponse', [text, s < slices[i].length - 1 ? end : null]);
       if (r.errors?.length) throw m().wclQuery(r.errors.join('; '));
       if (r.noEvents) throw m().wclNoEvents;
@@ -447,6 +450,31 @@ export async function replayFight(code: string, fightId: number, tzHours: number
     await feedFights(sid, [{ code, fight, span: [report.startTime ?? 0, report.endTime ?? 0], begin: () => call('wclBeginReplay', [sid, 0, fightId]) }]);
     await pruneEvents([code]);
     return JSON.parse(await call<string>('wclReplay', [sid]));
+  } catch (e) {
+    await call('wclDrop', [sid]).catch(() => {});
+    throw e;
+  }
+}
+
+/** Eventos de jogadores de referência guardados (os mais recentes). */
+const KEEP_REFS = 30;
+
+/** O fight de um jogador de referência, só até `cutMs`: o mesmo que `reference` em wcl_source.rs. */
+export async function referencePull(report: any, fightId: number, name: string, mate: string, cutMs: number, tzHours: number, tunings: string): Promise<Pull> {
+  const fight = (report.fights ?? []).find((f: { id: number }) => f.id === fightId);
+  if (!fight) throw m().fightNotFound(report.code, fightId);
+  const key = `wcl-refs:${report.code}:${fightId}:${name}:${fight.endTime}`;
+  const sid = await call<number>('wclNew', [0, tzHours, tunings]);
+  try {
+    await call('wclAddReport', [sid, JSON.stringify(report)]);
+    const filter = await call<string>('wclReferenceFilter', [name, mate]);
+    await feedFights(sid, [{ code: report.code, fight, span: [report.startTime ?? 0, report.endTime ?? 0], only: { key, filter }, begin: () => call('wclBeginReference', [sid, 0, fightId, cutMs]) }]);
+    const used = [key, ...(lsGet<string[]>('wcl-refs-used') ?? []).filter((k) => k !== key)];
+    for (const old of used.slice(KEEP_REFS)) await idbDelPrefix(old).catch(() => {});
+    lsSet('wcl-refs-used', used.slice(0, KEEP_REFS));
+    const pull = (JSON.parse(await call<string>('wclFinish', [sid, `wcl:${report.code}`])) as { report: LogReport }).report.pulls.at(-1);
+    if (!pull) throw m().fightNotFound(report.code, fightId);
+    return pull;
   } catch (e) {
     await call('wclDrop', [sid]).catch(() => {});
     throw e;

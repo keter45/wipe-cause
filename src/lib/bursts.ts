@@ -1,0 +1,146 @@
+// Os bursts da luta, seus e os da referência, pareados por ordem (1º com 1º, 2º com 2º), e os momentos em que
+// você mais perdeu dano. As janelas vêm somadas do núcleo (crates/wipe-core/src/bursts.rs).
+// docs/designs/burst-comparison.md
+
+import type { Burst, Pull } from '../types';
+import { isHealer, type Sample } from './performance';
+import { advantageWindows, BUCKET_MS, castDiff, castsIn, relevantSpells, type AdvantageWindow } from './solo';
+
+/** Diferença de horário entre os dois bursts que vale avisar. */
+export const BURST_SHIFT_MS = 5_000;
+/** O que se mostra antes do cooldown: o preparo da janela. */
+export const BURST_LEAD_MS = 3_000;
+/** Janela mais curta que a do outro por mais que isto: a luta (ou a vida) acabou no meio. */
+const CUT_SLACK_MS = 1_500;
+
+export interface BurstPair {
+  /** 1, 2, 3… */
+  n: number;
+  mine: Burst | null;
+  ref: Burst | null;
+  /** seu início − o dela; null sem os dois */
+  shiftMs: number | null;
+  /** o dano de cada um na janela; de quem não usou, o dano dele no mesmo trecho (null = sem linha do tempo ali) */
+  you: number | null;
+  other: number | null;
+  /** (you − other) / other */
+  diff: number | null;
+  /** a sua janela acabou antes da dela: o dano não se compara */
+  cut: boolean;
+}
+
+const aliveMs = (s: Sample) => s.player.aliveMs ?? s.pull.analyzedMs;
+
+/** O dano de um trecho pela linha do tempo de 5 s, proporcional nas pontas; null se ela não cobre o trecho. */
+export function damageBetween(timeline: number[] | undefined, from: number, to: number): number | null {
+  if (!timeline?.length || from >= timeline.length * BUCKET_MS) return null;
+  let sum = 0;
+  for (let i = Math.floor(from / BUCKET_MS); i * BUCKET_MS < to && i < timeline.length; i++) {
+    const [a, b] = [Math.max(from, i * BUCKET_MS), Math.min(to, (i + 1) * BUCKET_MS)];
+    sum += timeline[i] * ((b - a) / BUCKET_MS);
+  }
+  return sum;
+}
+
+/** Os dois têm bursts lidos (análise nova, spec de dano). Uma lista vazia dos dois lados não compara nada. */
+export const canPairBursts = (me: Sample, ref: Sample) => !isHealer(me.player) && (me.player.bursts?.length ?? 0) + (ref.player.bursts?.length ?? 0) > 0;
+
+/** Os bursts pareados por ordem, até onde os dois estavam vivos. O que sobrar de um lado fica sem par. */
+export function pairBursts(me: Sample, ref: Sample): BurstPair[] {
+  const a = me.player.bursts ?? [];
+  // o que a referência fez depois da sua morte não é um burst que você deixou de usar
+  const b = (ref.player.bursts ?? []).filter((x) => x.start < aliveMs(me));
+  return Array.from({ length: Math.max(a.length, b.length) }, (_, i) => {
+    const [mine, theirs] = [a[i] ?? null, b[i] ?? null];
+    const you = mine ? mine.damage : damageBetween(me.player.damageTimeline, theirs!.start, theirs!.end);
+    const other = theirs ? theirs.damage : damageBetween(ref.player.damageTimeline, mine!.start, mine!.end);
+    const cut = !!mine && !!theirs && mine.end - mine.start < theirs.end - theirs.start - CUT_SLACK_MS;
+    return {
+      n: i + 1,
+      mine,
+      ref: theirs,
+      shiftMs: mine && theirs ? mine.start - theirs.start : null,
+      you,
+      other,
+      diff: you != null && other && !cut ? (you - other) / other : null,
+      cut,
+    };
+  });
+}
+
+export const critRate = (b: Burst | null) => (b && b.hits > 0 ? b.crits / b.hits : null);
+
+/** Os casts de um player numa janela, contados do cooldown (com o preparo antes), e o tempo parado dela. */
+export function burstLane(s: Sample, from: number, to: number) {
+  const start = Math.max(0, from - BURST_LEAD_MS);
+  return {
+    casts: castsIn(s.player, start, to).map((c) => ({ ...c, t: c.t + start - from })),
+    idle: s.player.rotation?.idle?.map(([a, b]) => [a - from, b - from] as [number, number]),
+  };
+}
+
+/** As habilidades que a referência usou mais vezes na janela dela. */
+export function burstMissing(me: Sample, ref: Sample, p: BurstPair) {
+  const [mine, theirs] = [p.mine ?? p.ref!, p.ref ?? p.mine!];
+  const w = { myCasts: castsIn(me.player, mine.start, mine.end), refCasts: castsIn(ref.player, theirs.start, theirs.end) } as AdvantageWindow;
+  return castDiff(w, relevantSpells(me.player, ref.player));
+}
+
+// ---- momentos
+
+export type PerfTarget = { kind: 'burst'; n: number } | { kind: 'stretch'; startMs: number };
+
+export interface LossMoment {
+  target: PerfTarget;
+  /** o trecho na sua luta */
+  startMs: number;
+  endMs: number;
+  /** dano a menos que a referência ali */
+  lost: number;
+  burst?: BurstPair;
+}
+
+const overlaps = (a: [number, number], b: [number, number]) => a[0] < b[1] && b[0] < a[1];
+
+/** Onde você mais perdeu dano: bursts e trechos, os maiores primeiro, sem contar o mesmo tempo duas vezes. */
+export function lossMoments(me: Sample, ref: Sample, count = 3): LossMoment[] {
+  type Found = LossMoment & { spans: [number, number][] };
+  const found: Found[] = [];
+  if (canPairBursts(me, ref))
+    for (const p of pairBursts(me, ref)) {
+      if (p.cut || p.you == null || p.other == null || p.other <= p.you) continue;
+      const w = p.mine ?? p.ref!;
+      const spans = [p.mine, p.ref].filter((x): x is Burst => !!x).map((x) => [x.start, x.end] as [number, number]);
+      found.push({ target: { kind: 'burst', n: p.n }, startMs: w.start, endMs: w.end, lost: p.other - p.you, burst: p, spans });
+    }
+  for (const w of advantageWindows(me, ref, 3, 6))
+    found.push({ target: { kind: 'stretch', startMs: w.startMs }, startMs: w.startMs, endMs: w.endMs, lost: w.ref - w.mine, spans: [[w.startMs, w.endMs]] });
+  const out: Found[] = [];
+  for (const f of found.sort((a, b) => b.lost - a.lost)) {
+    if (out.length === count) break;
+    if (!out.some((o) => o.spans.some((x) => f.spans.some((y) => overlaps(x, y))))) out.push(f);
+  }
+  return out.map(({ spans: _, ...m }) => m);
+}
+
+// ---- a noite contra a mesma referência
+
+export interface NightPoint {
+  pull: Pull;
+  /** o seu dano ÷ o da referência no mesmo tempo de luta; null = você não estava, ou sem linha do tempo */
+  share: number | null;
+}
+
+/** Cada pull do boss na noite: a % da referência no mesmo tempo de luta (você vivo). */
+export function nightAgainst(me: Sample, ref: Sample, nightPulls: Pull[]): NightPoint[] {
+  const theirs = ref.player.damageTimeline ?? [];
+  return nightPulls
+    .filter((p) => p.encounterId === me.pull.encounterId && p.difficultyId === me.pull.difficultyId)
+    .sort((a, b) => a.startMs - b.startMs)
+    .map((pull) => {
+      const p = pull.players.find((x) => x.guid === me.player.guid && x.specId === me.player.specId);
+      const until = Math.min(p ? (p.aliveMs ?? pull.analyzedMs) : 0, theirs.length * BUCKET_MS);
+      const [you, other] = [damageBetween(p?.damageTimeline, 0, until), damageBetween(theirs, 0, until)];
+      return { pull, share: you != null && other ? you / other : null };
+    });
+}

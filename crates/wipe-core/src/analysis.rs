@@ -2302,8 +2302,12 @@ impl PullBuilder {
                 can_interrupt: p.interrupt_attempts > 0 || p.spec_id.is_some_and(|s| data.spec_can_interrupt(s)),
                 interrupt_log: p.interrupt_log.clone(),
                 casts: {
-                    let mut v: Vec<SpellCasts> =
-                        p.casts.iter().map(|(id, (name, times))| SpellCasts { spell_id: *id, name: name.clone(), times: times.clone() }).collect();
+                    let guide = p.spec_id.and_then(|s| RotationBook::embedded().get(s));
+                    let mut v: Vec<SpellCasts> = p
+                        .casts
+                        .iter()
+                        .map(|(id, (name, times))| SpellCasts { spell_id: *id, name: name.clone(), times: times.clone(), guide: guide.is_some_and(|g| g.in_guide(*id)) })
+                        .collect();
                     v.sort_by(|a, b| b.times.len().cmp(&a.times.len()).then(a.spell_id.cmp(&b.spell_id)));
                     v
                 },

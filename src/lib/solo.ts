@@ -380,7 +380,7 @@ export interface AdvantageWindow {
   deadAt: number | null;
 }
 
-const castsIn = (p: PlayerStats, from: number, to: number) =>
+export const castsIn = (p: PlayerStats, from: number, to: number) =>
   castsOf(p)
     .flatMap((c) => c.times.filter((t) => t >= from && t < to).map((t) => ({ spellId: c.spellId, name: c.name, t: t - from })))
     .filter((c) => c.spellId > 1)

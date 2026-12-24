@@ -8,7 +8,8 @@
 import { invoke } from './backend';
 import type { BuffTrace, GearItem, PlayerStats, Pull, Setup, SpellAmount, SpellCasts } from '../types';
 import { buffTraces, type AuraChange } from './decisions';
-import type { Sample } from './performance';
+import { isHealer, type Sample } from './performance';
+import { shortName } from './format';
 import { SPEC_NAMES } from './specs';
 import { WCL_DIFFICULTY } from './wcl';
 import { messagesOf } from '../i18n';
@@ -221,10 +222,12 @@ export async function healerCompCandidates(pull: Pull, specId: number, ourHealer
 
 // ---- fight de um top
 
+// com o que o núcleo precisa para ler o fight (`wcl_reference`): actors com os pets, tipo das habilidades
 const FIGHT_QUERY = `query Fight($code: String!, $fight: Int!) {
   reportData { report(code: $code) {
-    fights(fightIDs: [$fight]) { id startTime endTime encounterID kill }
-    masterData { actors(type: "Player") { id name server } abilities { gameID name icon } }
+    code title startTime endTime
+    fights(fightIDs: [$fight]) { id encounterID name difficulty kill startTime endTime size }
+    masterData { actors { id gameID name server type subType petOwner } abilities { gameID name type } }
     playerDetails(fightIDs: [$fight], includeCombatantInfo: true)
   } }
 }`;
@@ -249,13 +252,20 @@ const PI_QUERY = `query PI($code: String!, $fight: Int!, $target: Int!, $start: 
   } }
 }`;
 
+const queryFight = (top: Pick<TopRanking, 'code' | 'fightId'>) =>
+  query<any>(FIGHT_QUERY, { code: top.code, fight: top.fightId }, `fight2-${top.code}-${top.fightId}`).then((d) => d?.reportData?.report);
+
+function findActor(report: any, top: Pick<TopRanking, 'name' | 'server'>): any {
+  const same: any[] = (report?.masterData?.actors ?? []).filter((a: any) => a.type === 'Player' && a.name === top.name);
+  return same.find((a) => !top.server || !a.server || a.server === top.server) ?? same[0];
+}
+
 /** O top recebeu Power Infusion de outra pessoa nessa luta? (o Priest dando PI em si mesmo vale) */
 async function externalPI(top: TopRanking): Promise<boolean> {
   const key = `${top.code}-${top.fightId}`;
-  const report = (await query<any>(FIGHT_QUERY, { code: top.code, fight: top.fightId }, `fight-${key}`))?.reportData?.report;
+  const report = await queryFight(top);
   const fight = report?.fights?.[0];
-  const actors: any[] = report?.masterData?.actors ?? [];
-  const actor = actors.find((a) => a.name === top.name && (!top.server || !a.server || a.server === top.server)) ?? actors.find((a) => a.name === top.name);
+  const actor = findActor(report, top);
   if (!fight || !actor) return false; // sem como conferir: o loadTop avisa depois
   const d = await query<any>(PI_QUERY, { code: top.code, fight: top.fightId, target: actor.id, start: fight.startTime, end: fight.endTime }, `pi-${key}-${actor.id}`);
   return (d?.reportData?.report?.events?.data ?? []).some((e: any) => e.type === 'applybuff' && Number(e.abilityGameID) === POWER_INFUSION && e.sourceID !== actor.id);
@@ -469,16 +479,49 @@ export function tableAmounts(json: any): SpellAmount[] {
     .sort((a, b) => b.amount - a.amount);
 }
 
+/** A parte da luta que dá para comparar com o nosso pull: arredondada a 5s, para servir a pulls parecidos. */
+export const compareCut = (me: Sample) => Math.ceil(windowOf(me) / 5000) * 5000;
+
+/**
+ * DPS e tank: os eventos do top passam pelo mesmo núcleo que lê a nossa noite, então ele vem com tudo o
+ * que o nosso player tem (rotação, críticos, bursts, tempo parado). Baixa uma vez; outro pull só muda o corte.
+ */
+async function loadReference(top: TopRanking, report: any, fight: any, actor: any, me: Sample, index: number): Promise<TopSample> {
+  const details = report.playerDetails?.data?.playerDetails ?? report.playerDetails?.playerDetails ?? {};
+  const mate = [...(details.dps ?? []), ...(details.tanks ?? [])].find((p: any) => p?.name && p.name !== top.name)?.name ?? '';
+  const fullMs = Number(fight.endTime) - Number(fight.startTime);
+  const cutMs = Math.min(fullMs, compareCut(me));
+  const { playerDetails: _, ...forCore } = report;
+  const got = await invoke<Pull>('wcl_reference', { report: forCore, fightId: top.fightId, name: top.name, mate, cutMs, tzHours: 0 });
+  const found = got.players.find((p) => shortName(p.name) === top.name && (!!p.casts?.length || p.damageDone > 0));
+  if (!found) throw new Error(messagesOf(wclMsg).actorMissing(top.name));
+  const player: PlayerStats = {
+    ...found,
+    guid: `wcl:${top.code}-${top.fightId}:${actor.id}`,
+    name: `${top.name}-${top.server}`,
+    specId: found.specId ?? me.player.specId,
+    class: found.class ?? me.player.class,
+    setup: found.setup ?? parseCombatantInfo(top.combatantInfo),
+  };
+  // só o que é dele: os eventos dos outros não vieram, então mortes e mecânicas da raide não valem
+  const pull: Pull = { ...me.pull, id: -1 - index, pullNumber: 0, success: !!fight.kill, durationMs: fullMs, analyzedMs: cutMs, cutoffT: null, players: [player], deaths: [] };
+  return {
+    pull,
+    player,
+    buffs: player.rotation?.buffs ?? [],
+    source: { code: top.code, fightId: top.fightId, actorId: Number(actor.id), fightStart: Number(fight.startTime), name: top.name, server: top.server, region: top.region, amount: top.amount },
+  };
+}
+
 /** Baixa o fight do top e monta a amostra no formato do nosso log. */
 export async function loadTop(top: TopRanking, me: Sample, index: number): Promise<TopSample> {
   const key = `${top.code}-${top.fightId}`;
-  const fightData = await query<any>(FIGHT_QUERY, { code: top.code, fight: top.fightId }, `fight-${key}`);
-  const report = fightData?.reportData?.report;
+  const report = await queryFight(top);
   const fight = report?.fights?.[0];
   if (!fight) throw new Error(messagesOf(wclMsg).topFightMissing);
-  const actors: any[] = report.masterData?.actors ?? [];
-  const actor = actors.find((a) => a.name === top.name && (!top.server || !a.server || a.server === top.server)) ?? actors.find((a) => a.name === top.name);
+  const actor = findActor(report, top);
   if (!actor) throw new Error(messagesOf(wclMsg).actorMissing(top.name));
+  if (!isHealer(me.player)) return loadReference(top, report, fight, actor, me, index);
   const names = new Map<number, string>((report.masterData?.abilities ?? []).map((a: any) => [Number(a.gameID), String(a.name)]));
 
   const events: any[] = [];
@@ -489,6 +532,7 @@ export async function loadTop(top: TopRanking, me: Sample, index: number): Promi
     events.push(...(ev?.data ?? []));
     start = ev?.nextPageTimestamp ?? null;
   }
+  // healer daqui para baixo: a cura vem das tabelas do Warcraft Logs
   // buffs que ele se deu (procs, janelas de cooldown): sem eles, só não dá para comparar as decisões
   const buffEvents: any[] = [];
   let bstart: number | null = fight.startTime;
@@ -498,20 +542,19 @@ export async function loadTop(top: TopRanking, me: Sample, index: number): Promi
     buffEvents.push(...(ev?.data ?? []));
     bstart = ev?.nextPageTimestamp ?? null;
   }
-  const healer = me.player.role === 'healer';
   const fullMs = Number(fight.endTime) - Number(fight.startTime);
   // mesma janela do nosso tempo vivo (arredondada a 5s, para o cache servir a pulls parecidos):
   // compara a mesma parte da luta, sem o execute e as fases que o wipe não viu
-  const durationMs = Math.min(fullMs, Math.ceil(windowOf(me) / 5000) * 5000);
+  const durationMs = Math.min(fullMs, compareCut(me));
   const table = await query<any>(
     TABLE_QUERY,
-    { code: top.code, fight: top.fightId, source: actor.id, type: healer ? 'Healing' : 'DamageDone', start: fight.startTime, end: fight.startTime + durationMs },
-    `table2-${key}-${actor.id}-${healer ? 'h' : 'd'}-${durationMs}`,
+    { code: top.code, fight: top.fightId, source: actor.id, type: 'Healing', start: fight.startTime, end: fight.startTime + durationMs },
+    `table2-${key}-${actor.id}-h-${durationMs}`,
   );
   const amounts = tableAmounts(table?.reportData?.report?.table);
   // modo solo: dano ao longo do fight e dano tomado por habilidade (falha aqui não impede a comparação)
   const range = { code: top.code, fight: top.fightId, source: actor.id, start: fight.startTime, end: fight.startTime + durationMs };
-  const graph = await query<any>(GRAPH_QUERY, { ...range, type: healer ? 'Healing' : 'DamageDone' }, `graph-${key}-${actor.id}-${healer ? 'h' : 'd'}-${durationMs}`).catch(() => null);
+  const graph = await query<any>(GRAPH_QUERY, { ...range, type: 'Healing' }, `graph-${key}-${actor.id}-h-${durationMs}`).catch(() => null);
   const timeline = graph ? graphTimeline(graph?.reportData?.report?.graph, Number(fight.startTime), durationMs) : [];
   const takenTable = await query<any>(TABLE_QUERY, { ...range, type: 'DamageTaken' }, `taken-${key}-${actor.id}-${durationMs}`).catch(() => null);
   const taken = tableAmounts(takenTable?.reportData?.report?.table).map((x) => ({ spellId: x.spellId, name: x.name, source: '', amount: x.amount, hits: 0 }));
@@ -528,10 +571,10 @@ export async function loadTop(top: TopRanking, me: Sample, index: number): Promi
     ...me.player,
     guid: `wcl:${key}:${actor.id}`,
     name: `${top.name}-${top.server}`,
-    damageDone: healer ? 0 : total,
-    healingDone: healer ? total : 0,
-    dps: healer ? 0 : total / (durationMs / 1000),
-    hps: healer ? total / (durationMs / 1000) : 0,
+    damageDone: 0,
+    healingDone: total,
+    dps: 0,
+    hps: total / (durationMs / 1000),
     deaths: 0,
     defensivesUsed: [],
     takenByAbility: taken,
@@ -539,14 +582,14 @@ export async function loadTop(top: TopRanking, me: Sample, index: number): Promi
     interrupts: 0,
     interruptAttempts: 0,
     casts,
-    damageBySpell: healer ? [] : amounts,
-    healingBySpell: healer ? amounts : [],
+    damageBySpell: [],
+    healingBySpell: amounts,
     aliveMs: durationMs,
     setup,
     // a leitura da rotação do top não vem do WCL (não herda a sua)
     rotation: undefined,
-    damageTimeline: healer ? [] : timeline,
-    healingTimeline: healer ? timeline : [],
+    damageTimeline: [],
+    healingTimeline: timeline,
   };
   const pull: Pull = {
     ...me.pull,

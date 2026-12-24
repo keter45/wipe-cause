@@ -1,21 +1,22 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Settings2, Trophy } from 'lucide-react';
 import type { Pull } from '../types';
 import { hasBackend } from '../lib/api';
 import { shortName } from '../lib/format';
-import { fetchRankings, healerCompCandidates, ownFight, pickTops, TOPS_SHOWN, withoutExternalPI, profileUrls, wclCompareUrl, wclRangeUrl, wowAnalyzerUrl, type TopRanking, type WclFightRef, type WclView } from '../lib/wclApi';
+import { fetchRankings, healerCompCandidates, ownFight, pickTops, TOPS_SHOWN, withoutExternalPI, profileUrls, wclCompareUrl, wclRangeUrl, wowAnalyzerUrl, type WclFightRef, type WclView } from '../lib/wclApi';
 import { useSetup } from '../lib/setup';
 import { pullHealers } from '../lib/healer';
 import type { Sample } from '../lib/performance';
+import { refKey, setTops, topsOf } from '../lib/refStore';
 import { messagesOf, useMessages } from '../i18n';
 import { wclTopsMsg } from './WclTops.i18n';
 
 /**
  * Busca dos tops da spec, automática quando o client da API já está salvo (os rankings ficam em
- * cache por dia). `state`: só no app, ainda lendo as configurações, sem client (leva às
+ * cache por dia) e só se a noite ainda não tem a lista (`refStore`). `enabled`: false = não busca. `state`: só no app, ainda lendo as configurações, sem client (leva às
  * Configurações) ou pronto. A tela mostra "buscando", a mensagem e os botões onde couber.
  */
-export function useWclTops(me: Sample, onTops: (tops: TopRanking[]) => void) {
+export function useWclTops(me: Sample, enabled = true) {
   const { status, openSettings } = useSetup();
   const t = messagesOf(wclTopsMsg);
   const configured = !!status?.wcl?.configured;
@@ -23,7 +24,9 @@ export function useWclTops(me: Sample, onTops: (tops: TopRanking[]) => void) {
   const [msg, setMsg] = useState<string | null>(null);
   /** resultado da busca de healer (quantos logs passaram no filtro de composição) */
   const [info, setInfo] = useState<string | null>(null);
-  const [searched, setSearched] = useState(false);
+  const key = refKey(me);
+  /** a última lista buscada por esta tela: erro não busca de novo sozinho */
+  const asked = useRef<string | null>(null);
   // healer: kills de outras guildas com composição de healers parecida (nunca os tops nem a nossa raid)
   const healer = me.player.role === 'healer';
 
@@ -36,14 +39,14 @@ export function useWclTops(me: Sample, onTops: (tops: TopRanking[]) => void) {
         const ours = pullHealers(me.pull);
         const { list, checked } = await healerCompCandidates(me.pull, me.player.specId!, ours);
         setInfo(list.length ? t.compFound(list.length, checked, ours.join(', ')) : t.compNone(checked));
-        onTops(list);
+        setTops(key, list);
         return;
       }
       const all = await fetchRankings(me.pull, me.player.specId!, false);
       // o dobro de candidatos: os que receberam Power Infusion de outra pessoa saem
       const tops = await withoutExternalPI(pickTops(all, me.player.setup?.itemLevel ?? null, me.pull.success ? me.pull.durationMs : null, TOPS_SHOWN * 2), TOPS_SHOWN);
       if (tops.length === 0) setMsg(t.noParses);
-      onTops(tops);
+      setTops(key, tops);
     } catch (e) {
       setMsg(String(e));
     } finally {
@@ -52,9 +55,9 @@ export function useWclTops(me: Sample, onTops: (tops: TopRanking[]) => void) {
   }
 
   useEffect(() => {
-    if (hasBackend && configured && !searched) {
-      setSearched(true);
-      void search();
+    if (enabled && hasBackend && configured && me.player.specId != null && asked.current !== key) {
+      asked.current = key;
+      if (!topsOf(key)) void search();
     }
   }); // eslint-disable-line react-hooks/exhaustive-deps
 
