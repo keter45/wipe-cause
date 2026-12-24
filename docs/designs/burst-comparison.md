@@ -170,8 +170,10 @@ sem o bônus do crítico (`D` − metade do dano crítico).
   `(D₁ − D₂) ÷ ln(D₁/D₂) × ln(razão)`; com os dois iguais, o fator é `D₁`.
 - **Cobertura:** se menos de metade do dano da referência sai de habilidade do guia com cast, Casts e Força
   viram uma causa só, **Golpes e pets**.
-- **Selo "sorte"** no crítico: a taxa difere mais do que o acaso explica (2 desvios), e o status de crítico
-  dos dois fica a menos de 5%. Se o status também difere, o selo é "status".
+- **Selo do crítico:** "sorte" quando o efeito no dano cabe no que o acaso explica (2 desvios); "status"
+  quando passa disso e o status de crítico difere 5% ou mais no mesmo sentido; sem selo nos outros casos.
+- **Contagens** (cooldown principal, poções, Power Infusion, dano nos bursts) valem no tempo em que os dois
+  estavam vivos. A poção tomada antes do pull conta: o núcleo a vê pela saída do buff.
 - Força é resto de conta. A tela mostra os números ao lado, sem dizer que um item específico causou a perda.
 
 ### Dados novos
@@ -180,7 +182,9 @@ sem o bônus do crítico (`D` − metade do dano crítico).
 | :--- | :--- | :--- |
 | `rotations/*.yaml` | `burst: true` na habilidade; `burst_buffs` na spec, para o que entra sem cast no log (Void Metamorphosis); `burst_ms` na spec (padrão 20000) | O que abre uma janela e quanto ela dura |
 | `SpellAmount` (`report.rs`, `types.ts`) | `hits`, `crits`, `critAmount`, opcionais | Causa Crítico |
+| `SpellCasts` | `guide`, opcional: a habilidade é do guia da spec | Ritmo e Casts |
 | `PlayerStats` | `bursts`, opcional: início, cooldowns, dano, golpes, críticos e dano por habilidade | Aba Bursts |
+| `data/consumables.json` | `combat_potion`: ids e nomes das poções de combate | Poção tomada antes do pull |
 
 - Outro cooldown de burst com a janela aberta entra nela, sem esticar. Assim um Kingsbane 8 s depois do
   Deathmark não vira um burst a mais e não desalinha o pareamento por ordem.
@@ -195,14 +199,18 @@ sem o bônus do crítico (`D` − metade do dano crítico).
 
 - **Comando novo `wcl_reference`** (`src-tauri/src/wcl_source.rs` e o worker do site): recebe o report, o
   fight, o jogador e o corte. Faz a consulta do fight e a de eventos com um filtro: os dela e dos pets, o que
-  cai nela, as mortes, os casts do boss e o dano de um colega. Passa pelo `WclAnalyzer` que já existe e
+  cai nela, as mortes, os casts do boss e o dano de um tank (diz quando a raide batia, com poucos eventos).
+  Passa pelo `WclAnalyzer` que já existe e
   devolve o mesmo `Pull` de sempre, só com ela.
-- **Na memória até fechar:** os eventos de até 4 referências. Mudar o corte (o tempo vivo do pull) refaz a
-  análise, sem baixar. O cache em disco das respostas continua, então reabrir o app também não baixa.
+- **Na memória até fechar:** o resultado, por jogador e corte (até 40). Os eventos ficam no disco (no site, no
+  IndexedDB), das 30 referências mais recentes: mudar o corte (o tempo vivo do pull) refaz a análise sem baixar,
+  e reabrir o app também não baixa.
 - **`src/lib/refStore.ts`:** a referência escolhida por boss, dificuldade e spec, fora da tela. Vale para o
   Desempenho e a página Você.
 - **Substitui** a montagem à mão do `loadTop` para DPS e tank. Healer fica no caminho atual.
-- **Na raide:** a referência já está na noite, com tudo. Só muda o corte no tempo vivo.
+- **Na raide:** a referência já está na noite, com tudo, mas o pull dela não é recortado: a comparação é por
+  segundo vivo de cada um. A escolhida sozinha viveu pelo menos 60% do seu tempo, para um pull curto, que só
+  tem o burst do começo, não virar a régua.
 
 ### Tela
 
@@ -212,8 +220,9 @@ sem o bônus do crítico (`D` − metade do dano crítico).
   dano que ela já tem, sem nova análise.
 - **`perf/Bursts.tsx`:** o mapa (duas faixas ligadas por ordem) e uma linha por burst: horário, "+14 s" quando
   passa de 5 s, cooldowns com ícone, duas barras de dano, diferença e crítico dos dois na mesma régua, com o
-  número de golpes na dica. O clique abre o `CastTimeline` que já existe, "A menos" e o Replay.
-  Burst sem par fica na lista: "não usou", com o seu dano naquele trecho, ou "só você".
+  número de golpes na dica. O clique abre o `CastTimeline` que já existe e "A menos"; o ▶ do vídeo fica na linha.
+  Burst sem par fica na lista: "não usou", com o seu dano naquele trecho, ou "só você". O da referência que
+  começou perto da sua morte (menos de meia janela antes) não conta como falta.
 - **`perf/Character.tsx`:** itens diferentes, status em barras, buffs, consumíveis e talentos. Sai do rodapé
   da aba Casts.
 - **Casts:** ganha os cartões "com o proc ativo" (`DecisionCards`, hoje só do robô).
@@ -222,10 +231,11 @@ sem o bônus do crítico (`D` − metade do dano crítico).
   trechos com a maior perda, sem sobrepor. `onOpenPerf` passa a levar também o burst ou o trecho.
 - **Robô:** `BotComparison` monta a referência com `botSample` e usa as mesmas causas e abas. A ficha da
   simulação fica recolhida. O robô não dá golpes críticos por janela: o crítico some, sem número inventado.
+  Os bursts dele abrem só com os cooldowns que abriram os seus.
 - **Imagem de compartilhar (`PerfCard`):** usa as causas e os bursts novos.
 
 A regra de utilidade e racial da branch `fix/perf-utility-racials` vale aqui: racial que só um dos dois tem não
-abre burst. Esta feature começa depois que ela entrar na `main`.
+abre burst: só abre o que tem `burst: true` no guia da spec.
 
 ## Alternatives Considered
 
@@ -273,6 +283,8 @@ abre burst. Esta feature começa depois que ela entrar na `main`.
 - **Contra a luta inteira:** o teste do recorte refeito com três lutas de bosses diferentes. Dano, casts e
   golpes iguais; tempo parado a até 2% da luta.
 - **Contra o Warcraft Logs:** dano e críticos de três bursts conferidos à mão.
+  O dano absorvido por escudo de inimigo não conta no app (regra anterior a esta feature, igual para os dois),
+  então o total fica abaixo do da tabela do Warcraft Logs em luta com add de escudo.
 - **Sem baixar de novo:** contar as consultas ao passar por todos os pulls da noite.
 - **No navegador e no app instalado:** Tops, Na raide e Robô; DPS, tank, healer e Augmentation; noite antiga;
   celular; teclado.
