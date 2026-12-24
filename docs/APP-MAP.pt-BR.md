@@ -424,7 +424,7 @@ Fontes: [ShareMenu](../src/components/share/ShareMenu.tsx), [sharePosts](../src/
 
 No desktop, o ao vivo pode seguir o arquivo local ou o report ao vivo da guilda. O log local recente tem preferência; sem ele e com guilda conectada, o app consulta o WCL e reanalisa quando aparecem pulls novos. A primeira leitura estabelece a base: os pulls antigos não são tratados como novos.
 
-No site, com a pasta de logs (Chrome, Edge ou Firefox com a pasta arrastada), o ao vivo segue o `WoWCombatLog` mais novo da pasta enquanto a aba fica aberta ([web/live](../src/web/live.ts)): a cada 3 s lê só o trecho novo, e no `ENCOUNTER_END` espera 2 s e reanalisa o log inteiro (o app espera 1,5 s e continua de onde a análise começou; o site continua do fim do arquivo, então um pull que termina durante a análise só entra na seguinte). No site o ao vivo só atualiza a tela: o envio ao Discord, o resumo da noite e a publicação para a guilda a cada pull ficam no app.
+No site, com a pasta de logs (Chrome, Edge ou Firefox com a pasta arrastada), o ao vivo segue o `WoWCombatLog` mais novo da pasta enquanto a aba fica aberta ([web/live](../src/web/live.ts)): a cada 3 s lê só o trecho novo, e no `ENCOUNTER_END` espera 2 s e reanalisa o log inteiro (o app espera 1,5 s); os dois continuam de onde a análise começou, e um pull que termina durante ela entra na olhada seguinte. No site o ao vivo só atualiza a tela: o envio ao Discord, o resumo da noite e a publicação para a guilda a cada pull ficam no app.
 
 ```mermaid
 sequenceDiagram

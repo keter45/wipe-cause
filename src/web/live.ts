@@ -94,6 +94,15 @@ const restart = (s: Session, size: number) => {
   s.decoder = new TextDecoder();
 };
 
+/** Lê até o fim de `file` (como ele está agora) e devolve os encontros das linhas completas. */
+async function readNew(s: Session, file: File): Promise<LiveEvent[]> {
+  const bytes = await file.slice(s.offset, file.size).arrayBuffer();
+  const scanned = scanLines(s.carry + s.decoder.decode(bytes, { stream: true }));
+  s.offset = file.size;
+  s.carry = scanned.carry;
+  return scanned.events;
+}
+
 /** Uma olhada: troca para um log mais novo, lê o trecho novo e, no fim de um pull, reanalisa. */
 export async function tick(s: Session = session!): Promise<void> {
   if (!s || s.busy || s.stopped) return;
@@ -111,11 +120,7 @@ export async function tick(s: Session = session!): Promise<void> {
     s.modified = file.lastModified;
     if (file.size < s.offset) restart(s, 0); // arquivo recriado
     if (file.size === s.offset) return;
-    const text = s.decoder.decode(await file.slice(s.offset, file.size).arrayBuffer(), { stream: true });
-    s.offset = file.size;
-    const scanned = scanLines(s.carry + text);
-    s.carry = scanned.carry;
-    for (const ev of scanned.events) {
+    for (const ev of await readNew(s, file)) {
       if (s.stopped) return;
       if (ev.kind === 'start') {
         set(s, { state: 'in_combat', encounter: ev.name, message: null });
@@ -123,9 +128,12 @@ export async function tick(s: Session = session!): Promise<void> {
       }
       await s.deps.sleep(SETTLE_MS);
       if (s.stopped) return;
+      // o que chegou na espera já entra nesta análise; o que chegar durante ela fica para a próxima
+      // olhada (o `analyze_from` do live.rs)
+      const settled = await s.deps.file(s.name).catch(() => null);
+      if (settled && settled.size > s.offset) await readNew(s, settled).catch(() => []);
+      if (s.stopped) return;
       await analyze(s, true);
-      // a análise leu o arquivo inteiro: a próxima olhada começa do fim
-      restart(s, (await s.deps.file(s.name))?.size ?? s.offset);
       return;
     }
   } finally {
@@ -158,7 +166,6 @@ export async function liveStart(path: string | null, deathCutoff: number, analyz
     s.busy = true;
     try {
       await analyze(s, false);
-      restart(s, (await d.file(s.name))?.size ?? s.offset);
     } finally {
       s.busy = false;
     }
