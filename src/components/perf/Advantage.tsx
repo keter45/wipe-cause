@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Sample } from '../../lib/performance';
 import { mmss, num } from '../../lib/format';
 import { advantageWindows, castDiff, relevantSpells, takenMoreThan, timelineOf, type AdvantageWindow } from '../../lib/solo';
@@ -41,7 +41,7 @@ function At({ t, seek }: { t: number; seek: ((t: number) => void) | null }) {
 
 /**
  * `casts`: mostrar os casts dos trechos (só faz sentido com a mesma spec). `pick`: um trecho por vez,
- * escolhido no gráfico (a página Desempenho); `idle` e `marks` vão para o gráfico.
+ * escolhido no gráfico (a página Desempenho); `idle` e `marks` vão para o gráfico; `stretch`: o trecho pedido de fora (o link da página Você).
  */
 export function Advantage({
   me,
@@ -53,6 +53,7 @@ export function Advantage({
   pick = false,
   idle,
   marks,
+  stretch,
 }: {
   me: Sample;
   ref_: Sample;
@@ -63,11 +64,21 @@ export function Advantage({
   pick?: boolean;
   idle?: [number, number][];
   marks?: { t: number; label: string }[];
+  stretch?: { startMs: number } | null;
 }) {
   const [mine, ref] = [timelineOf(me.player), timelineOf(ref_.player)];
-  const windows = useMemo(() => advantageWindows(me, ref_), [me, ref_]);
+  const windows = useMemo(() => {
+    const top = advantageWindows(me, ref_);
+    // o trecho do link pode estar logo abaixo dos três maiores: entra também
+    const asked = stretch && !top.some((w) => w.startMs === stretch.startMs) ? advantageWindows(me, ref_, 3, 6).find((w) => w.startMs === stretch.startMs) : null;
+    return asked ? [...top, asked].sort((a, b) => a.startMs - b.startMs) : top;
+  }, [me, ref_, stretch]);
   const relevant = useMemo(() => relevantSpells(me.player, ref_.player), [me, ref_]);
   const [sel, setSel] = useState(0);
+  useEffect(() => {
+    const i = stretch ? windows.findIndex((w) => w.startMs === stretch.startMs) : -1;
+    if (i >= 0) setSel(i);
+  }, [stretch, windows]);
   const idles = { mine: me.player.rotation?.idle, ref: ref_.player.rotation?.idle };
   const t = messagesOf(soloPullMsg);
   if (!mine.length) return <p className="muted small">{t.oldAnalysis}</p>;

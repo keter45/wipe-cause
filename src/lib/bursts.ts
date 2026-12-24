@@ -48,8 +48,12 @@ export const canPairBursts = (me: Sample, ref: Sample) => !isHealer(me.player) &
 /** Os bursts pareados por ordem, até onde os dois estavam vivos. O que sobrar de um lado fica sem par. */
 export function pairBursts(me: Sample, ref: Sample): BurstPair[] {
   const a = me.player.bursts ?? [];
-  // o que a referência fez depois da sua morte não é um burst que você deixou de usar
-  const b = (ref.player.bursts ?? []).filter((x) => x.start < aliveMs(me));
+  // o que a referência fez depois da sua morte (ou do fim do seu pull) não é um burst que você deixou de usar;
+  // para faltar, metade da janela tem de caber no seu tempo vivo
+  // (a janela pode estar cortada no fim do seu pull: a duração cheia é a da maior)
+  const alive = aliveMs(me);
+  const full = Math.max(0, ...[...a, ...(ref.player.bursts ?? [])].map((x) => x.end - x.start));
+  const b = (ref.player.bursts ?? []).filter((x, i) => x.start + (i < a.length ? 0 : full / 2) < alive);
   return Array.from({ length: Math.max(a.length, b.length) }, (_, i) => {
     const [mine, theirs] = [a[i] ?? null, b[i] ?? null];
     const you = mine ? mine.damage : damageBetween(me.player.damageTimeline, theirs!.start, theirs!.end);

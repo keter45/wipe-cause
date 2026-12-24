@@ -110,6 +110,7 @@ pub struct ConsumableDef {
 struct ConsumablesFile {
     healthstone: ConsumableDef,
     health_potion: ConsumableDef,
+    combat_potion: ConsumableDef,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -143,6 +144,7 @@ pub struct GameData {
     pub heal_cd_by_heal_id: HashMap<u32, u32>,
     healthstone: ConsumableDef,
     health_potion: ConsumableDef,
+    combat_potion: ConsumableDef,
 }
 
 impl GameData {
@@ -171,7 +173,14 @@ impl GameData {
             gateway: u.gateway,
             healthstone: lowercase_patterns(c.healthstone),
             health_potion: lowercase_patterns(c.health_potion),
+            combat_potion: lowercase_patterns(c.combat_potion),
         }
+    }
+
+    /// Poção de combate (dano ou cura), pelo cast ou pelo buff, que têm o mesmo id.
+    pub fn combat_potion(&self, spell_id: u32, spell_name: &str) -> bool {
+        let name = spell_name.to_lowercase();
+        self.combat_potion.ids.contains(&spell_id) || self.combat_potion.name_patterns.iter().any(|p| name.contains(p.as_str()))
     }
 
     pub fn consumable(&self, spell_id: u32, spell_name: &str) -> Option<Consumable> {
@@ -248,6 +257,8 @@ mod tests {
         assert_eq!(d.consumable(6262, "Healthstone"), Some(Consumable::Healthstone));
         assert_eq!(d.consumable(6201, "Create Healthstone"), None, "warlock criando pedra não é uso");
         assert_eq!(d.consumable(1236994, "Potion of Recklessness"), None, "poção de dano não é de vida");
+        assert!(d.combat_potion(1236994, "Poção") && d.combat_potion(1, "Tempered Potion"));
+        assert!(!d.combat_potion(1250533, "Freightrunner's Flask"), "berloque não é poção");
     }
 
     #[test]

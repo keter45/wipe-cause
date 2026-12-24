@@ -29,7 +29,8 @@ export function SimSheet({ run, me, extra }: { run: BotRun; me: Sample; extra?: 
   const t = useMessages(botMsg).sheet;
   const f = simFacts(run);
   return (
-    <section className="bot-sheet panel">
+    <details className="bot-sheet panel">
+      <summary>
       <div className="bot-chips">
         <h4>
           {t.title} <Hint>{t.hint}</Hint>
@@ -41,6 +42,7 @@ export function SimSheet({ run, me, extra }: { run: BotRun; me: Sample; extra?: 
         </span>
         {extra}
       </div>
+      </summary>
       <Timeline f={f} />
       <div className="bot-rows">
         <Row label={t.consumables}>
@@ -71,7 +73,7 @@ export function SimSheet({ run, me, extra }: { run: BotRun; me: Sample; extra?: 
         <summary>{t.profile}</summary>
         <pre>{run.input}</pre>
       </details>
-    </section>
+    </details>
   );
 }
 
@@ -244,7 +246,7 @@ function Times({ times }: { times: number[] }) {
   );
 }
 
-function DecisionCard({ d, note, cost }: { d: DecisionFinding | BotChoice; note?: string; cost?: string }) {
+function DecisionCard({ d, note, cost, who }: { d: DecisionFinding | BotChoice; note?: string; cost?: string; who?: string }) {
   const t = useMessages(botMsg).card;
   const c = cardOf(d);
   return (
@@ -261,7 +263,7 @@ function DecisionCard({ d, note, cost }: { d: DecisionFinding | BotChoice; note?
           {t.you}: <Colored text={c.you} />
         </span>
         <span className="good">
-          {t.bot}: <Colored text={c.bot} />
+          {who ?? t.bot}: <Colored text={c.bot} />
         </span>
       </div>
       <Times times={c.times} />
@@ -274,12 +276,12 @@ function DecisionCard({ d, note, cost }: { d: DecisionFinding | BotChoice; note?
   );
 }
 
-/** Os achados das decisões em cartões: o que foi, você × robô, os momentos e a nota dos tops. */
-export function DecisionCards({ items, notes, costs }: { items: (DecisionFinding | BotChoice)[]; notes: Record<string, string>; costs: Map<string, string> }) {
+/** Os achados das decisões em cartões: o que foi, você × robô (ou `who`), os momentos e a nota dos tops. */
+export function DecisionCards({ items, notes, costs, who }: { items: (DecisionFinding | BotChoice)[]; notes?: Record<string, string>; costs?: Map<string, string>; who?: string }) {
   return (
     <ul className="plain bot-cards">
       {items.map((x) => (
-        <DecisionCard key={findingKey(x)} d={x} note={notes[findingKey(x)]} cost={costs.get(findingKey(x))} />
+        <DecisionCard key={findingKey(x)} d={x} note={notes?.[findingKey(x)]} cost={costs?.get(findingKey(x))} who={who} />
       ))}
     </ul>
   );

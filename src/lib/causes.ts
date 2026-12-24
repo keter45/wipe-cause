@@ -7,6 +7,7 @@
 
 import type { PlayerStats, SpellAmount } from '../types';
 import { POWER_INFUSION } from './cooldowns';
+import { damageBetween } from './bursts';
 import { castsOf, combatPotions, compareRotation, detectCooldowns, isHealer, SECONDARY, statSplit, type Sample } from './performance';
 
 export type CauseKey = 'rhythm' | 'casts' | 'crit' | 'power' | 'hits';
@@ -41,7 +42,7 @@ export interface CauseSplit {
 }
 
 /** Augmentation: boa parte do dano dela é creditada aos aliados. */
-const AUGMENTATION = 1473;
+export const AUGMENTATION = 1473;
 /** Com menos disto do dano da referência saindo de habilidade do guia, a causa Casts não é confiável (specs de pet). */
 export const MIN_COVERAGE = 0.5;
 /** Status de crítico mais perto que isto (relativo) conta como igual. */
@@ -205,13 +206,17 @@ function castFacts(me: Sample, ref: Sample, cds: ReturnType<typeof detectCooldow
   out.push(...both((s) => procsLost(s, common), me, ref, (y, r) => ({ key: 'procs', you: y, ref: r, kind: 'rate', better: 'less' })));
   const main = mainCooldown(ref) ?? mainCooldown(me);
   if (main) {
-    const uses = (s: Sample) => castsOf(s.player).find((c) => c.spellId === main.spellId || c.name === main.name)?.times.length ?? 0;
+    const until = commonMs(me, ref);
+    const uses = (s: Sample) => castsOf(s.player).find((c) => c.spellId === main.spellId || c.name === main.name)?.times.filter((t) => t < until).length ?? 0;
     out.push({ key: 'mainCd', you: uses(me), ref: uses(ref), kind: 'count', better: 'more', spell: main });
   }
   return out;
 }
 
 const lack = (r: { mineCpm: number; refCpm: number; refShare: number | null }) => ((r.refCpm - r.mineCpm) / Math.max(1e-9, r.refCpm)) * (r.refShare ?? 0);
+
+/** Contagens só valem no tempo em que os dois estavam vivos (alguém da noite pode ter um pull mais longo). */
+const commonMs = (me: Sample, ref: Sample) => Math.min(aliveMs(me), aliveMs(ref));
 
 /** O cooldown que mais abre burst. */
 function mainCooldown(s: Sample): { spellId: number; name: string } | null {
@@ -237,6 +242,13 @@ function critFacts(me: Sample, ref: Sample): Fact[] {
 }
 
 function powerFacts(me: Sample, ref: Sample): Fact[] {
+  const until = commonMs(me, ref);
+  /** quanto do dano saiu dos bursts, no mesmo tempo de luta */
+  const burstShare = (s: Sample) => {
+    const list = (s.player.bursts ?? []).filter((b) => b.start < until);
+    const all = damageBetween(s.player.damageTimeline, 0, until) ?? total(s.player);
+    return list.length && all > 0 ? Math.min(1, sum(list, (b) => (b.end > until ? (damageBetween(s.player.damageTimeline, b.start, until) ?? b.damage) : b.damage)) / all) : null;
+  };
   const out: Fact[] = both((s) => s.player.setup?.itemLevel || null, me, ref, (y, r) => ({ key: 'ilvl', you: y, ref: r, kind: 'points', better: 'more' }));
   const [ms, rs] = [me.player.setup, ref.player.setup];
   if (ms && rs) {
@@ -246,11 +258,11 @@ function powerFacts(me: Sample, ref: Sample): Fact[] {
     if (worst) out.push({ key: 'stat', stat: worst, you: ms.stats[worst], ref: rs.stats[worst], kind: 'points', better: null });
   }
   out.push(
-    ...both((s) => (s.player.bursts?.length ? sum(s.player.bursts, (b) => b.damage) / total(s.player) : null), me, ref, (y, r) => ({ key: 'burstShare', you: y, ref: r, kind: 'rate', better: 'more' })),
+    ...both(burstShare, me, ref, (y, r) => ({ key: 'burstShare', you: y, ref: r, kind: 'rate', better: 'more' })),
   );
-  const potions = (s: Sample) => sum(combatPotions(s), (c) => c.times.length);
+  const potions = (s: Sample) => sum(combatPotions(s), (c) => c.times.filter((t) => t < until).length);
   if (potions(me) + potions(ref) > 0) out.push({ key: 'potions', you: potions(me), ref: potions(ref), kind: 'count', better: 'more' });
-  const pi = (s: Sample) => (s.player.buffsReceived ?? []).filter((b) => b.spellId === POWER_INFUSION).length;
+  const pi = (s: Sample) => (s.player.buffsReceived ?? []).filter((b) => b.spellId === POWER_INFUSION && b.t < until).length;
   if (pi(me) !== pi(ref)) out.push({ key: 'infusion', you: pi(me), ref: pi(ref), kind: 'count', better: 'more', spell: { spellId: POWER_INFUSION, name: 'Power Infusion' } });
   return out;
 }

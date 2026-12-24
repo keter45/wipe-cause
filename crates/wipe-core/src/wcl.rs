@@ -898,6 +898,18 @@ mod tests {
         assert!(a_filter_is_quoted());
     }
 
+    #[test]
+    fn a_potion_taken_before_the_pull_counts_at_zero() {
+        let aura = |t: i64, kind: &str, id: i64| json!({ "type": kind, "timestamp": t, "sourceID": 5, "targetID": 5, "abilityGameID": id });
+        let hit = json!({ "type": "damage", "timestamp": 11_000, "sourceID": 5, "targetID": 30, "abilityGameID": 133, "amount": 1000, "hitType": 1 });
+        let mut a = WclAnalyzer::new(RuleBook::default(), 0, 0.0);
+        a.add_report(&report(), None).unwrap();
+        a.begin_reference(0, 2, 60_000).unwrap();
+        a.push_events(&[hit, aura(38_000, "removebuff", 1236616), aura(38_500, "removebuff", 1250533)]);
+        let casts = a.finish().pulls.pop().unwrap().players.remove(0).casts;
+        assert_eq!(casts.iter().map(|c| (c.spell_id, c.times.clone())).collect::<Vec<_>>(), vec![(1236616, vec![0])]);
+    }
+
     fn a_filter_is_quoted() -> bool {
         let f = reference_filter("Fula\"no", "");
         f.contains("source.name=\"Fulano\"") && !f.contains("type=\"damage\"")

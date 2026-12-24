@@ -89,7 +89,8 @@ export function defaultReference(me: Sample, list: Sample[]): Sample | null {
 // ---- consumíveis
 
 // nomes de item no log em inglês ou português (cliente pt-BR)
-const POTION = /potion|poção|pocao|elixir|flask|frasco/i; // i18n-ignore
+// "Flask of …" é o frasco; só "Flask" no nome pode ser berloque (Freightrunner's Flask)
+const POTION = /potion|poção|pocao|elixir|flask of|frasco d/i; // i18n-ignore
 const HEALTH = /health|healing|vida|cura|healthstone|pedra de vida/i; // i18n-ignore
 
 export const isCombatPotion = (name: string) => (POTION.test(name) && !HEALTH.test(name)) || COMBAT_POTION_NAMES.includes(name);

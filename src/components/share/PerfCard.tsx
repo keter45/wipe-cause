@@ -1,14 +1,19 @@
 import { mmss, num } from '../../lib/format';
-import { burstWindows, detectCooldowns, isHealer, outputPerSec, perfInsights, totalCpm, type Sample } from '../../lib/performance';
+import { splitCauses } from '../../lib/causes';
+import { canPairBursts } from '../../lib/bursts';
+import { detectCooldowns, isHealer, outputPerSec, perfInsights, totalCpm, type Sample } from '../../lib/performance';
 import { BossName, Colored, PlayerName } from '../Names';
 import { specLabel } from '../../lib/specs';
-import { SpellIcon, SpellName } from '../SpellIcon';
+import { SpellIcon } from '../SpellIcon';
 import type { PerfLink } from '../WclTops';
 import { wclTopsMsg } from '../WclTops.i18n';
 import { CooldownCompare } from '../perf/CooldownCompare';
 import { Brand, type CardDetail } from './common';
 
-import { Stat, BurstCompare, burstKey, loadBurstPick, Rotation, Potions, SetupView } from '../perf/sections';
+import { Stat, Rotation } from '../perf/sections';
+import { Bursts } from '../perf/Bursts';
+import { CauseCards, CauseFacts } from '../perf/CauseCards';
+import { Character } from '../perf/Character';
 import { messagesOf } from '../../i18n';
 import { perfViewMsg } from '../perf/perf.i18n';
 
@@ -16,7 +21,7 @@ const SUMMARY_INSIGHTS = 5;
 
 /**
  * Desempenho de um jogador contra a referência, para mandar a quem não tem o app (PNG, HTML ou
- * PDF). Resumo: os números, os pontos principais e os cooldowns principais. Completo: tudo o que
+ * PDF). Resumo: as causas da diferença, os pontos e os cooldowns principais. Completo: tudo o que
  * a aba mostra, aberto, com os links do fight (clicáveis no PDF e no HTML).
  */
 export function PerfShareCard({
@@ -41,7 +46,7 @@ export function PerfShareCard({
   const diff = ro > 0 ? ((mo - ro) / ro) * 100 : 0;
   const allInsights = perfInsights(me, ref_, cds);
   const insights = full ? allInsights : allInsights.slice(0, SUMMARY_INSIGHTS);
-  const windows = full ? burstWindows(me, ref_, cds, loadBurstPick(me.player.specId) ?? undefined) : [];
+  const split = splitCauses(me, ref_);
   return (
     <div className={`share-card perf-card ${full ? '' : 'perf-card-summary'}`}>
       <header className="share-head">
@@ -63,6 +68,9 @@ export function PerfShareCard({
         <Stat label={t.cpm} mine={totalCpm(me).toFixed(1)} ref={totalCpm(ref_).toFixed(1)} />
         <Stat label={t.itemLevel} mine={me.player.setup?.itemLevel.toFixed(1) ?? '—'} ref={ref_.player.setup?.itemLevel.toFixed(1) ?? '—'} />
       </div>
+
+      {split && <CauseCards split={split} />}
+      {split && full && <div className="why-all">{split.causes.map((c) => <CauseFacts key={c.key} cause={c} />)}</div>}
 
       {full && links.length > 0 && (
         <p className="perf-card-links small">
@@ -89,18 +97,10 @@ export function PerfShareCard({
         </section>
       )}
 
-      {windows.length > 0 && (
+      {full && canPairBursts(me, ref_) && (
         <section className="perf-section">
           <h4>{t.bursts}</h4>
-          {windows.map((w) => (
-            <div key={burstKey(w)} className="perf-card-burst">
-              <span className="perf-card-burst-title">
-                <SpellName spellId={w.spellId} name={`${w.name} ${w.index}`} size={16} />
-                <span className="muted small"> {w.mine ? mmss(w.mine.start) : t.notUsed}</span>
-              </span>
-              <BurstCompare w={w} />
-            </div>
-          ))}
+          <Bursts me={me} ref_={ref_} refName={refName} expanded />
         </section>
       )}
 
@@ -108,8 +108,7 @@ export function PerfShareCard({
       {full && (
         <>
           <Rotation me={me} ref_={ref_} cds={cds} expanded />
-          <Potions me={me} ref_={ref_} />
-          <SetupView me={me.player} ref_={ref_.player} />
+          <Character me={me} ref_={ref_} expanded />
         </>
       )}
 

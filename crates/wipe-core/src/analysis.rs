@@ -1235,6 +1235,12 @@ impl PullBuilder {
                     r.on_self_aura(rel, spell_id, f[10], stacks);
                 }
             }
+            // poção tomada antes do pull: o cast ficou de fora do log do pull, mas o buff sai dentro dele
+            if f[0] == "SPELL_AURA_REMOVED" && f[1] == dst_guid && GameData::shared().combat_potion(spell_id, f[10]) {
+                if let Some(p) = self.players.get_mut(dst_guid) {
+                    p.casts.entry(spell_id).or_insert_with(|| (f[10].to_string(), vec![0]));
+                }
+            }
             // buff que um player põe nos outros (Atonement, Beacon of Light, HoTs): o que o healer mantém
             if matches!(f[0], "SPELL_AURA_APPLIED" | "SPELL_AURA_REMOVED") && f.get(12) == Some(&"BUFF") {
                 let owner = self.owner_of(f[1], hex(f[3]));

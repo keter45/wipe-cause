@@ -36,7 +36,7 @@ import { pullPosts } from '../lib/sharePosts';
 import { AskView } from './AskView';
 import { ErrorBoundary } from './ErrorBoundary';
 import { PerformanceView } from './perf/PerformanceView';
-import type { PerfTab } from './perf/PerfTabs';
+import type { PerfRequest } from './perf/PerformanceView';
 import { SpellIcon } from './SpellIcon';
 import { mechanicSpellId, mechanicSpellMap } from '../lib/spells';
 import { pullPayload } from '../lib/discord';
@@ -81,6 +81,8 @@ interface Props {
   nightPulls?: Pull[];
   /** regras do boss ajustadas: reanalisar o log aberto */
   onRulesChanged?: () => void;
+  /** abrir outro pull da noite, na mesma aba */
+  onSelectPull?: (id: number) => void;
   /** o relatório está ao vivo (versão nova da note começa no pull seguinte) */
   live?: boolean;
   /** aba inicial pedida por um atalho contextual do resumo */
@@ -101,7 +103,7 @@ export function PullView(props: Props) {
   );
 }
 
-function PullViewInner({ pull, wclCode, povs, nightPulls, onRulesChanged, live = false, initialTab, onBackToHome }: Props) {
+function PullViewInner({ pull, wclCode, povs, nightPulls, onRulesChanged, onSelectPull, live = false, initialTab, onBackToHome }: Props) {
   const t = useMessages(pullMsg);
   const mentions = useMentionsSpell();
   const tierText = useMessages(tierScopeMsg);
@@ -133,7 +135,7 @@ function PullViewInner({ pull, wclCode, povs, nightPulls, onRulesChanged, live =
     setMechanicsScreen((m) => (m.open ? { ...m, open: false } : m));
   };
   // o placar da página Você abre o Desempenho numa aba
-  const [perfTab, setPerfTab] = useState<{ tab: PerfTab; n: number }>({ tab: 'lost', n: 0 });
+  const [perfTab, setPerfTab] = useState<PerfRequest>({ tab: 'lost', n: 0 });
   // guia da primeira regra: a aba Habilidades do boss com os passos (fica ligado depois de salvar)
   const [rulesGuide, setRulesGuide] = useState(false);
   const [, setGuideHidden] = useState(0);
@@ -509,8 +511,8 @@ function PullViewInner({ pull, wclCode, povs, nightPulls, onRulesChanged, live =
         <SoloPullView
           pull={pull}
           nightPulls={nightPulls ?? [pull]}
-          onOpenPerf={(k) => {
-            setPerfTab((x) => ({ tab: k, n: x.n + 1 }));
+          onOpenPerf={(req) => {
+            setPerfTab((x) => ({ ...req, pullId: pull.id, n: x.n + 1 }));
             setTab('perf');
           }}
         />
@@ -523,6 +525,8 @@ function PullViewInner({ pull, wclCode, povs, nightPulls, onRulesChanged, live =
           defaultGuid={solo ? meIn(pull, chosen)?.guid : undefined}
           solo={solo && !!meIn(pull, chosen)}
           initialTab={perfTab.n > 0 ? perfTab : undefined}
+          onSelectPull={onSelectPull}
+          onReanalyze={onRulesChanged}
         />
       )}
       {tab === 'spells' && <EnemySpellsTable pull={pull} onRulesChanged={onRulesChanged} guide={!readOnly && (rulesGuide || (!isDungeon(pull) && !hasBossRules(pull)))} />}

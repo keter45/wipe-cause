@@ -32,6 +32,13 @@ describe('bursts pareados por ordem', () => {
     expect([pairs[1].cut, pairs[1].diff]).toEqual([true, null]);
   });
 
+  it('burst da referência que começou logo antes da sua morte não conta como falta', () => {
+    const dead = sample('A', [burst(0, 700)], { aliveMs: 95_000 });
+    const ref = (start: number) => sample('R', [burst(0, 1000), burst(start, 1000, 100_000)]);
+    expect(pairBursts(dead, ref(91_000))).toHaveLength(1);
+    expect(pairBursts(dead, ref(80_000))).toHaveLength(2);
+  });
+
   it('casts da janela contados do cooldown, e o que faltou', () => {
     const casts = (times: number[]) => [{ spellId: 51505, name: 'Lava Burst', times }];
     const dmg = [{ spellId: 51505, name: 'Lava Burst', amount: 1, pet: false }];

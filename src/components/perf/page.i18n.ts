@@ -41,7 +41,7 @@ export const perfPageMsg = defineMessages(
     hpsEffective: 'HPS efetivo na luta',
     // abas
     tabsAria: 'Detalhe do desempenho',
-    tabs: { lost: 'Onde perdeu dano', healing: 'Cura', cds: 'Cooldowns', opener: 'Abertura', casts: 'Casts', guide: 'Guia da spec' },
+    tabs: { lost: 'Onde perdeu dano', healing: 'Cura', bursts: 'Bursts', cds: 'Cooldowns', opener: 'Abertura', casts: 'Casts', character: 'Personagem', guide: 'Guia da spec' },
     lostHealing: 'Onde perdeu cura',
     needRef: 'Escolha uma referência para comparar.',
     // cooldowns
@@ -61,7 +61,6 @@ export const perfPageMsg = defineMessages(
     perMin: 'Por minuto',
     share: (healer: boolean) => `% da ${healer ? 'cura' : 'dano'}`,
     noDiff: 'Nenhuma diferença grande nos casts.',
-    more2: 'Poções, dano tomado a mais e setup',
   },
   {
     compareWith: 'Compare with',
@@ -96,7 +95,7 @@ export const perfPageMsg = defineMessages(
     possible: 'possible',
     hpsEffective: 'Effective HPS over the fight',
     tabsAria: 'Performance detail',
-    tabs: { lost: 'Where you lost damage', healing: 'Healing', cds: 'Cooldowns', opener: 'Opener', casts: 'Casts', guide: 'Spec guide' },
+    tabs: { lost: 'Where you lost damage', healing: 'Healing', bursts: 'Bursts', cds: 'Cooldowns', opener: 'Opener', casts: 'Casts', character: 'Character', guide: 'Spec guide' },
     lostHealing: 'Where you lost healing',
     needRef: 'Pick a reference to compare with.',
     cdLegendYou: 'your use',
@@ -114,6 +113,5 @@ export const perfPageMsg = defineMessages(
     perMin: 'Per minute',
     share: (healer: boolean) => `% of ${healer ? 'healing' : 'damage'}`,
     noDiff: 'No big differences in casts.',
-    more2: 'Potions, extra damage taken and setup',
   },
 );

@@ -488,7 +488,8 @@ export const compareCut = (me: Sample) => Math.ceil(windowOf(me) / 5000) * 5000;
  */
 async function loadReference(top: TopRanking, report: any, fight: any, actor: any, me: Sample, index: number): Promise<TopSample> {
   const details = report.playerDetails?.data?.playerDetails ?? report.playerDetails?.playerDetails ?? {};
-  const mate = [...(details.dps ?? []), ...(details.tanks ?? [])].find((p: any) => p?.name && p.name !== top.name)?.name ?? '';
+  // o tank bate no boss a luta toda e gera poucos eventos (um DPS de DoT chega a 80% do download)
+  const mate = [...(details.tanks ?? []), ...(details.dps ?? [])].find((p: any) => p?.name && p.name !== top.name)?.name ?? '';
   const fullMs = Number(fight.endTime) - Number(fight.startTime);
   const cutMs = Math.min(fullMs, compareCut(me));
   const { playerDetails: _, ...forCore } = report;

@@ -4,12 +4,13 @@
 // Uma simulação com muitas iterações dá as médias (DPS, dano por habilidade, casts); algumas
 // iterações sozinhas dão sequências de casts, e fica a de DPS mais perto da média.
 
-import type { Pull, PlayerStats, SpellAmount, SpellCasts } from '../types';
+import type { Burst, Pull, PlayerStats, SpellAmount, SpellCasts } from '../types';
 import { simcRun, simcSavedGet, simcSavedPut } from './api';
 import { buildSimProfile, pickSimPull, type SimAssumption } from './simProfile';
 import { talentTree } from './talents';
 import type { Sample } from './performance';
 import { BUCKET_MS } from './solo';
+import { damageBetween } from './bursts';
 import { nightDate, samePullStart } from './samePull';
 
 export const BOT_ITERATIONS = 1000;
@@ -198,6 +199,31 @@ export function botMe(nightPulls: Pull[], run: BotRun, playerName: string): Samp
   return pull && player ? { pull, player } : null;
 }
 
+/**
+ * As janelas de burst do robô, abertas pelos cooldowns que abrem as suas (o núcleo lê a marca `burst` da spec
+ * só no log). O dano sai da linha do tempo de 5 s; os golpes, a simulação não dá.
+ */
+function botBursts(mine: Burst[] | undefined, run: BotRun): Burst[] | undefined {
+  if (!mine?.length) return mine;
+  const ms = Math.max(...mine.map((b) => b.end - b.start));
+  const cds = mine.flatMap((b) => b.cooldowns);
+  const uses = run.casts
+    .flatMap((c) => {
+      const cd = cds.find((x) => x.spellId === c.spellId || x.name === c.name);
+      return cd ? c.times.map((t) => ({ t, spellId: cd.spellId, name: cd.name })) : [];
+    })
+    .filter((u) => u.t < run.windowMs)
+    .sort((a, b) => a.t - b.t);
+  const out: Burst[] = [];
+  for (const u of uses) {
+    const last = out[out.length - 1];
+    if (last && u.t < last.start + ms) {
+      if (!last.cooldowns.some((c) => c.name === u.name)) last.cooldowns.push({ ...u, source: null });
+    } else out.push({ start: u.t, end: Math.min(u.t + ms, run.windowMs), cooldowns: [{ ...u, source: null }], damage: 0, hits: 0, crits: 0, critAmount: 0, spells: [] });
+  }
+  return out.map((b) => ({ ...b, damage: Math.round(damageBetween(run.damageTimeline, b.start, b.end) ?? 0) }));
+}
+
 /** O robô como um Sample: o mesmo pull, com um player que tem os números do SimC. */
 export function botSample(me: Sample, run: BotRun): Sample {
   const window = run.windowMs;
@@ -225,6 +251,9 @@ export function botSample(me: Sample, run: BotRun): Sample {
     damageTimeline: run.damageTimeline,
     healingTimeline: [],
     rotation: undefined,
+    // equipamento e buffs de fora são os seus; o que é do seu jogo (bursts, movimento) não pode vazar para o robô
+    bursts: botBursts(me.player.bursts, run),
+    moveTimeline: undefined,
   };
   return { pull: { ...me.pull, players: [bot], deaths: [], cutoffT: window, analyzedMs: window }, player: bot };
 }

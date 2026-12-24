@@ -30,10 +30,19 @@ import { Clamp } from './ui/Clamp';
 import { RefsGate } from './ui/RefsGate';
 import { hasBossRules } from '../lib/rulesGuide';
 import { FixList } from './perf/FixList';
-import type { PerfTab } from './perf/PerfTabs';
+import { LossMoments } from './perf/LossMoments';
+import { perfViewMsg } from './perf/perf.i18n';
+import { perfPageMsg } from './perf/page.i18n';
+import { sampleKey, type PerfRequest } from './perf/PerformanceView';
+import { useWclTops } from './WclTops';
+import { refKey, useTopChoice, useTopSample } from '../lib/refStore';
+import type { PerfTarget } from '../lib/bursts';
+
+/** O que a página Você pede ao Desempenho. */
+type OpenPerf = (req: Pick<PerfRequest, 'tab' | 'target' | 'raidKey'>) => void;
 
 /** Modo solo: o pull do ponto de vista de um player só, com o que ele pode corrigir. */
-export function SoloPullView({ pull, nightPulls, onOpenPerf }: { pull: Pull; nightPulls: Pull[]; onOpenPerf?: (tab: PerfTab) => void }) {
+export function SoloPullView({ pull, nightPulls, onOpenPerf }: { pull: Pull; nightPulls: Pull[]; onOpenPerf?: OpenPerf }) {
   const chosen = useSoloCharacter();
   const me = meIn(pull, chosen);
   if (!me) return <WhoAreYou pull={pull} />;
@@ -95,24 +104,31 @@ function sampleLabel(me: Sample, s: Sample): string {
   return s.pull.id === me.pull.id ? shortName(s.player.name) : `${shortName(s.player.name)} · ${pullLabel(s.pull)}`;
 }
 
-function SoloPull({ me, nightPulls, onOpenPerf }: { me: Sample; nightPulls: Pull[]; onOpenPerf?: (tab: PerfTab) => void }) {
+function SoloPull({ me, nightPulls, onOpenPerf }: { me: Sample; nightPulls: Pull[]; onOpenPerf?: OpenPerf }) {
   const t = useMessages(soloPullMsg);
   const seek = useSeek();
   const healer = isHealer(me.player);
   const out = outputPerSec(me);
 
-  // referência do resumo e do cartão: o melhor da mesma spec na noite (ou você num pull melhor);
-  // escolher outra, inclusive os tops do Warcraft Logs, fica na aba Comparação detalhada
+  // a referência é a mesma do Desempenho: o top escolhido lá (o primeiro, se ninguém escolheu). Sem a conta do
+  // Warcraft Logs, ou enquanto ele baixa, o melhor da mesma spec na noite (ou você num pull melhor)
+  const wcl = useWclTops(me, !healer);
+  const { tops, top } = useTopChoice(refKey(me));
+  const wanted = healer ? null : top;
+  const { sample: topSample, error: topError } = useTopSample(wanted, me, wanted ? tops?.indexOf(wanted) : 0);
   const list = useMemo(() => candidates(me, nightPulls), [me, nightPulls]);
   const fair = useMemo(() => list.filter((s) => fairReference(me, s)), [me, list]);
-  const ref: Sample | null =
+  const nightRef: Sample | null =
     defaultReference(
       me,
       fair.filter((s) => s.player.guid !== me.player.guid),
     ) ??
     fair.find((s) => s.player.guid === me.player.guid && outputPerSec(s) > out) ??
     null;
-  const refLabel = ref ? sampleLabel(me, ref) : t.reference;
+  const ref = topSample ?? nightRef;
+  const refLabel = topSample ? topSample.source.name : ref ? sampleLabel(me, ref) : t.reference;
+  const status = topSample || topError || healer ? null : wanted ? messagesOf(perfViewMsg).downloadingTop(wanted.name) : wcl.busy ? messagesOf(perfPageMsg).searching : null;
+  const openPerf = onOpenPerf && ((target: PerfTarget | null) => onOpenPerf({ tab: target?.kind === 'burst' ? 'bursts' : 'lost', target: target ?? undefined, raidKey: topSample ? null : ref ? sampleKey(ref) : undefined }));
   const refOut = ref ? outputPerSec(ref) : 0;
   const diff = refOut > 0 ? ((out - refOut) / refOut) * 100 : null;
   const cds = useMemo(() => detectCooldowns([me, ...list]), [me, list]);
@@ -167,7 +183,7 @@ function SoloPull({ me, nightPulls, onOpenPerf }: { me: Sample; nightPulls: Pull
           label={t.rotation}
           value={r ? String(r.score) : t.underConstruction}
           sub={r ? t.idle(mmss(r.downtimeMs)) : specLabel(me.player.specId)}
-          onClick={r && onOpenPerf ? () => onOpenPerf('lost') : undefined}
+          onClick={r && onOpenPerf ? () => onOpenPerf({ tab: 'lost' }) : undefined}
         />
         <Stat
           tone={deaths.length ? 'bad' : late ? 'neutral' : 'good'}
@@ -182,6 +198,8 @@ function SoloPull({ me, nightPulls, onOpenPerf }: { me: Sample; nightPulls: Pull
           sub={hasBossRules(me.pull) ? t.onlyYours : t.noRules}
         />
       </StatGrid>
+
+      {!healer && <LossMoments me={me} ref_={ref} refName={refLabel} unit="DPS" status={status} onOpen={openPerf} />}
 
       <FixList losses={ls} healer={healer} who="tops" fine={fineChecks(r, ls)} seek={seek} />
 

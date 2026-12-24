@@ -139,8 +139,8 @@ const actorName = (name: string) => name.split('-')[0].normalize('NFD').replace(
 // consumíveis pelas auras do início do pull. O Warcraft Logs traz o nome; o log local só o id
 const FLASK_IDS = new Set([1235057, 1235108, 1235109, 1235110, 1235111]);
 const FOOD_IDS = new Set([1294727, 1285644, 1233724, 451916]);
-const isFlask = (a: StartAura) => FLASK_IDS.has(a.spellId) || /^(flask|phial) of /i.test(a.name ?? '');
-const isFood = (a: StartAura) => FOOD_IDS.has(a.spellId) || /well fed/i.test(a.name ?? '');
+export const isFlask = (a: StartAura) => FLASK_IDS.has(a.spellId) || /^(flask|phial) of /i.test(a.name ?? '');
+export const isFood = (a: StartAura) => FOOD_IDS.has(a.spellId) || /well fed/i.test(a.name ?? '');
 const isRune = (a: StartAura) => /augment(ation)? rune|^draconic augmentation$|augment rune/i.test(a.name ?? '');
 
 /** Buffs e debuffs de raid do SimC e a classe que traz cada um. */
