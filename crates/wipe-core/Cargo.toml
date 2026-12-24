@@ -9,6 +9,7 @@ description = "Parser do WoWCombatLog.txt e análise de pulls"
 serde.workspace = true
 serde_json.workspace = true
 yaml_serde = "0.10"
+rustc-hash = "2"
 
 # no navegador o std não tem relógio
 [target.'cfg(target_arch = "wasm32")'.dependencies]

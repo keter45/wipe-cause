@@ -22,7 +22,8 @@
 //! ele acertou nos últimos segundos) e no fim devolve os achados e o aproveitamento.
 
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use crate::{HashMap, HashSet};
+use std::collections::BTreeMap;
 use std::sync::OnceLock;
 use crate::i18n::Text;
 use crate::tx;
@@ -342,7 +343,7 @@ impl RotationBook {
     pub fn embedded() -> &'static RotationBook {
         static BOOK: OnceLock<RotationBook> = OnceLock::new();
         BOOK.get_or_init(|| {
-            let mut specs = HashMap::new();
+            let mut specs = HashMap::default();
             let mut errors = Vec::new();
             for (file, src) in EMBEDDED_ROTATIONS {
                 match RotationSpec::parse(file, src) {
@@ -498,7 +499,7 @@ pub struct Uptime {
 }
 
 /// Buff do player em gente da raid: em quem está agora, tempo em pelo menos um e soma alvo × tempo.
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct AllyAcc {
     name: String,
     on: HashSet<String>,
@@ -513,7 +514,7 @@ struct AllyAcc {
 }
 
 /// Debuff do player em algum inimigo: em quantos está agora e o tempo com ele em pelo menos um.
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct DebuffAcc {
     name: String,
     on: HashSet<String>,
@@ -531,7 +532,7 @@ pub const TARGET_BUCKET_MS: i64 = 2000;
 /// Mantido "boa parte da luta": acima disso entra em `uptimes`.
 const UPTIME_MIN: f64 = 0.4;
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct BuffAcc {
     applied: u32,
     by_rotation: u32,
@@ -560,6 +561,7 @@ pub struct SpellSource {
 // ---------------------------------------------------------------- acompanhamento
 
 /// Recurso ganho pelo player num momento: `amount` já sem o desperdício (`over`).
+#[derive(Clone)]
 struct Energize {
     t: i64,
     power_type: u32,
@@ -568,6 +570,7 @@ struct Energize {
     over: i64,
 }
 
+#[derive(Clone)]
 pub(crate) struct RotationTracker {
     spec: &'static RotationSpec,
     ability_by_id: HashMap<u32, String>,
@@ -594,7 +597,7 @@ pub(crate) struct RotationTracker {
     /// checagens requires_buff cujo buff já veio de um dos casts de `applied_by` (tem o talento)
     req_talent: HashSet<usize>,
     /// inimigo -> último acerto
-    hits: HashMap<String, i64>,
+    hits: crate::GuidMap<i64>,
     /// livre para o próximo cast a partir de (ms); None = morto
     free_at: Option<i64>,
     casting_since: Option<i64>,
@@ -615,7 +618,7 @@ pub(crate) struct RotationTracker {
     self_buffs: HashMap<u32, BuffAcc>,
     /// todos os debuffs do player nos inimigos (não só os do YAML), e os alvos de cada trecho
     debuffs: HashMap<u32, DebuffAcc>,
-    target_buckets: HashMap<i64, HashSet<String>>,
+    target_buckets: HashMap<i64, crate::GuidSet>,
     recent: Vec<(i64, u32)>,
     /// buffs do player em gente da raid, por spell
     allies: HashMap<u32, AllyAcc>,
@@ -629,19 +632,19 @@ impl RotationTracker {
             buff_by_id: spec.buffs.iter().map(|(k, b)| (b.id, k.clone())).collect(),
             casts: Vec::new(),
             markers: spec.hero_trees.iter().flat_map(|t| t.markers.iter().copied()).collect(),
-            seen_markers: HashSet::new(),
-            active: HashSet::new(),
-            stacks: HashMap::new(),
-            seen_buffs: HashSet::new(),
-            removed_at: HashMap::new(),
+            seen_markers: HashSet::default(),
+            active: HashSet::default(),
+            stacks: HashMap::default(),
+            seen_buffs: HashSet::default(),
+            removed_at: HashMap::default(),
             pending: Vec::new(),
-            proc_total: HashMap::new(),
-            proc_waste: HashMap::new(),
-            spent_by: HashSet::new(),
-            req_total: HashMap::new(),
-            req_miss: HashMap::new(),
-            req_talent: HashSet::new(),
-            hits: HashMap::new(),
+            proc_total: HashMap::default(),
+            proc_waste: HashMap::default(),
+            spent_by: HashSet::default(),
+            req_total: HashMap::default(),
+            req_miss: HashMap::default(),
+            req_talent: HashSet::default(),
+            hits: crate::GuidMap::default(),
             free_at: Some(START_GRACE_MS),
             casting_since: None,
             gaps: Vec::new(),
@@ -649,15 +652,15 @@ impl RotationTracker {
             dead_ms: 0,
             dead_spans: Vec::new(),
             energize: Vec::new(),
-            dots_on: HashMap::new(),
-            dot_spans: HashMap::new(),
-            swap_total: HashMap::new(),
-            swap_miss: HashMap::new(),
-            self_buffs: HashMap::new(),
-            debuffs: HashMap::new(),
-            target_buckets: HashMap::new(),
+            dots_on: HashMap::default(),
+            dot_spans: HashMap::default(),
+            swap_total: HashMap::default(),
+            swap_miss: HashMap::default(),
+            self_buffs: HashMap::default(),
+            debuffs: HashMap::default(),
+            target_buckets: HashMap::default(),
             recent: Vec::new(),
-            allies: HashMap::new(),
+            allies: HashMap::default(),
         }
     }
 
@@ -848,8 +851,16 @@ impl RotationTracker {
 
     /// Dano do player num inimigo (conta os alvos ativos para AoE).
     pub fn on_damage(&mut self, t: i64, enemy: &str) {
-        self.hits.insert(enemy.to_string(), t);
-        self.target_buckets.entry(t.max(0) / TARGET_BUCKET_MS).or_default().insert(enemy.to_string());
+        match self.hits.get_mut(enemy) {
+            Some(last) => *last = t,
+            None => {
+                self.hits.insert(enemy.to_string(), t);
+            }
+        }
+        let bucket = self.target_buckets.entry(t.max(0) / TARGET_BUCKET_MS).or_default();
+        if !bucket.contains(enemy) {
+            bucket.insert(enemy.to_string());
+        }
     }
 
     /// Algum cast de habilidade da rotação nos APPLIED_BY_MS antes de `t`?

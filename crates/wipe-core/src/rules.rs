@@ -10,7 +10,8 @@ use crate::pairing::{PairDetect, PairLog};
 use crate::tx;
 use crate::report::{CastOutcome, ConeShape, DispelOutcome, MechanicEvent, MechanicPlayer, MechanicResult, PairFault, PhaseWindow, PlayerStackOrigins, Positions, ReplayMark, ReplayRef, StackOrigin};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use crate::{HashMap, HashSet};
+use std::collections::BTreeMap;
 use std::path::Path;
 use yaml_serde::Value;
 
@@ -653,9 +654,7 @@ impl RuleSet {
             .unwrap_or_default();
         let set = RuleSet { file: file.to_string(), name, encounter_id, global, mechanics, phases, replay_npcs, unit_clears, seen_units, unit_looks };
         // valida já na carga, para erro de YAML aparecer cedo
-        for diff in [14, 15, 16] {
-            set.mechanics_for(diff, i64::MAX)?;
-        }
+        set.validate()?;
         Ok(set)
     }
 
@@ -665,36 +664,54 @@ impl RuleSet {
         let diff = difficulty_key(difficulty_id);
         let mut out = Vec::new();
         for raw in &self.mechanics {
-            let mut v = raw.clone();
-            // `history` sai do mapa: não é campo do Mechanic
-            let history = v.as_mapping_mut().and_then(|map| map.remove("history"));
-            if let (Some(diff), Some(map)) = (diff, v.as_mapping_mut()) {
-                let ov = map.get("overrides").and_then(|o| o.get(diff)).and_then(Value::as_mapping).cloned();
-                if let Some(ov) = ov {
-                    for (k, val) in ov {
-                        map.insert(k, val);
-                    }
-                }
-            }
-            if let (Some(h), Some(map)) = (history, v.as_mapping_mut()) {
-                let key = map.get("key").and_then(Value::as_str).unwrap_or("?").to_string();
-                if let Some(entry) = self.history_entry(&key, &h, start_ms)? {
-                    // depois dos overrides: a entrada vale sobre a dificuldade também
-                    for (k, val) in entry {
-                        map.insert(k, val);
-                    }
-                }
-            }
-            let m: Mechanic = yaml_serde::from_value(v).map_err(|e| format!("{}: {e}", self.file))?;
-            if let Some(w) = &m.waves {
-                w.check(&m.key).map_err(|e| format!("{}: {e}", self.file))?;
-            }
+            let m = self.mechanic_for(raw, diff, start_ms)?;
             let applies = m.difficulty.is_empty() || diff.is_some_and(|d| m.difficulty.iter().any(|x| x == d));
             if applies {
                 out.push(m);
             }
         }
         Ok(out)
+    }
+
+    /// Valida as três dificuldades. Sem `overrides` a mecânica é a mesma nas três: basta a primeira.
+    fn validate(&self) -> Result<(), String> {
+        self.mechanics_for(14, i64::MAX)?;
+        for id in [15, 16] {
+            for raw in &self.mechanics {
+                if raw.as_mapping().is_some_and(|m| m.contains_key("overrides")) {
+                    self.mechanic_for(raw, difficulty_key(id), i64::MAX)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn mechanic_for(&self, raw: &Value, diff: Option<&str>, start_ms: i64) -> Result<Mechanic, String> {
+        let mut v = raw.clone();
+        // `history` sai do mapa: não é campo do Mechanic
+        let history = v.as_mapping_mut().and_then(|map| map.remove("history"));
+        if let (Some(diff), Some(map)) = (diff, v.as_mapping_mut()) {
+            let ov = map.get("overrides").and_then(|o| o.get(diff)).and_then(Value::as_mapping).cloned();
+            if let Some(ov) = ov {
+                for (k, val) in ov {
+                    map.insert(k, val);
+                }
+            }
+        }
+        if let (Some(h), Some(map)) = (history, v.as_mapping_mut()) {
+            let key = map.get("key").and_then(Value::as_str).unwrap_or("?").to_string();
+            if let Some(entry) = self.history_entry(&key, &h, start_ms)? {
+                // depois dos overrides: a entrada vale sobre a dificuldade também
+                for (k, val) in entry {
+                    map.insert(k, val);
+                }
+            }
+        }
+        let m: Mechanic = yaml_serde::from_value(v).map_err(|e| format!("{}: {e}", self.file))?;
+        if let Some(w) = &m.waves {
+            w.check(&m.key).map_err(|e| format!("{}: {e}", self.file))?;
+        }
+        Ok(m)
     }
 
     /// Valida o `history` de uma mecânica e devolve os campos da entrada que vale no pull:
@@ -810,9 +827,7 @@ impl RuleSet {
             mechanics.push(m);
         }
         let set = RuleSet { file: format!("{} + ajustes", self.file), mechanics, ..self.clone() };
-        for diff in [14, 15, 16] {
-            set.mechanics_for(diff, i64::MAX)?;
-        }
+        set.validate()?;
         Ok(set)
     }
 }
@@ -827,6 +842,21 @@ pub struct RuleBook {
 }
 
 impl RuleBook {
+    /// Só as regras embutidas são compartilhadas. Quem aplica um ajuste recebe uma cópia.
+    /// Erros de leitura são localizados, então não guardamos um livro com erros.
+    pub fn embedded_shared() -> std::borrow::Cow<'static, Self> {
+        use std::borrow::Cow;
+        static BASE: std::sync::OnceLock<RuleBook> = std::sync::OnceLock::new();
+        if let Some(book) = BASE.get() {
+            return Cow::Borrowed(book);
+        }
+        let book = Self::embedded();
+        if !book.errors.is_empty() {
+            return Cow::Owned(book);
+        }
+        Cow::Borrowed(BASE.get_or_init(|| book))
+    }
+
     pub fn embedded() -> Self {
         let mut book = RuleBook::default();
         for (file, src) in embedded::EMBEDDED {
@@ -985,7 +1015,7 @@ enum Hook {
     HitAura,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct PlayerHits {
     name: String,
     count: u32,
@@ -1000,7 +1030,7 @@ struct PlayerHits {
     last_t: Option<i64>,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct MechState {
     players: HashMap<String, PlayerHits>,
     /// jogadores que cortaram (interrupt) ou soakaram
@@ -1035,10 +1065,13 @@ struct MechState {
     stack_hist: HashMap<String, Vec<(i64, u32)>>,
 }
 
+#[derive(Clone)]
 pub struct RuleTracker {
     /// arquivos de regra usados (boss primeiro, depois globais)
     pub files: Vec<String>,
     mechs: Vec<Mechanic>,
+    /// spells que contam como golpe de explosão (`is_blast_spell`), ordenados, uma vez por pull
+    blast_ids: Vec<u32>,
     state: Vec<MechState>,
     hooks: HashMap<u32, Vec<(usize, Hook)>>,
     /// auras que alguma regra precisa acompanhar (requires_aura, excludes_aura, culprit_auras)
@@ -1091,9 +1124,9 @@ impl RuleTracker {
         for set in sets {
             mechs.extend(set.mechanics_for(difficulty_id, start_ms)?);
         }
-        let mut hooks: HashMap<u32, Vec<(usize, Hook)>> = HashMap::new();
-        let mut watched_auras = HashSet::new();
-        let mut fail_auras = HashSet::new();
+        let mut hooks: HashMap<u32, Vec<(usize, Hook)>> = HashMap::default();
+        let mut watched_auras = HashSet::default();
+        let mut fail_auras = HashSet::default();
         for (i, m) in mechs.iter().enumerate() {
             let d = &m.detect;
             let mut add = |id: Option<u32>, h: Hook| {
@@ -1113,6 +1146,13 @@ impl RuleTracker {
             add(d.hit_aura_id, Hook::HitAura);
             watched_auras.extend(d.requires_aura.iter().chain(&d.excludes_aura).chain(&d.culprit_auras));
         }
+        let mut blast_ids: Vec<u32> = mechs
+            .iter()
+            .filter_map(|m| m.blast.as_ref().map(|b| (b, m)))
+            .flat_map(|(b, m)| b.event_ids.iter().copied().chain(m.detect.damage_ids.iter().flatten().copied()))
+            .collect();
+        blast_ids.sort_unstable();
+        blast_ids.dedup();
         let state = mechs.iter().map(|_| MechState::default()).collect();
         let files = sets.iter().map(|s| s.file.clone()).collect();
         let confirm_auras = mechs.iter().filter_map(|m| m.detect.confirm_aura).collect();
@@ -1131,13 +1171,13 @@ impl RuleTracker {
         let phase_names: Vec<String> = sets.first().map(|s| s.phases.iter().map(|p| p.1.clone()).collect()).unwrap_or_default();
         let phase_hp: Vec<Vec<u32>> = sets.first().map(|s| s.phases.iter().map(|p| p.3.clone()).collect()).unwrap_or_default();
         let phase_zero: HashMap<u32, usize> = sets.first().map(|s| s.phases.iter().enumerate().filter_map(|(i, p)| p.4.map(|n| (n, i))).collect()).unwrap_or_default();
-        let mut phase_starts = HashMap::new();
+        let mut phase_starts = HashMap::default();
         for (pi, (_, _, cast, _, _)) in sets.first().map(|s| s.phases.as_slice()).unwrap_or(&[]).iter().enumerate() {
             if let Some(id) = cast.as_ref().and_then(|k| mechs.iter().find(|m| &m.key == k)).and_then(|m| m.detect.cast_id) {
                 phase_starts.insert(id, pi);
             }
         }
-        let mut ground = HashMap::new();
+        let mut ground = HashMap::default();
         for (i, m) in mechs.iter().enumerate() {
             if let Some(ms) = m.ground_linger_ms() {
                 for id in m.detect.damage_ids.iter().flatten() {
@@ -1188,14 +1228,15 @@ impl RuleTracker {
             ghost_cache: None,
             files,
             mechs,
+            blast_ids,
             state,
             hooks,
             watched_auras,
             fail_auras,
-            auras: HashMap::new(),
+            auras: HashMap::default(),
             removals: Vec::new(),
             confirm_auras,
-            confirm_changes: HashMap::new(),
+            confirm_changes: HashMap::default(),
             touch_mechs,
             touches: Vec::new(),
         })
@@ -1274,9 +1315,7 @@ impl RuleTracker {
     }
 
     pub fn is_blast_spell(&self, spell_id: u32) -> bool {
-        self.mechs.iter().any(|mechanic| mechanic.blast.as_ref().is_some_and(|blast| {
-            blast.event_ids.contains(&spell_id) || mechanic.detect.damage_ids.iter().flatten().any(|&id| id == spell_id)
-        }))
+        self.blast_ids.binary_search(&spell_id).is_ok()
     }
 
     /// Chave e nome da mecânica que causa dano com este spell (para anotar golpes finais).
@@ -2144,7 +2183,7 @@ impl RuleTracker {
             };
             let incidents = m.kind.per_hit_blame().then(|| players.iter().filter_map(|p| p.incidents).sum::<u32>());
             // créditos (quem cortou / soakou) vêm depois dos culpados
-            players.sort_by(|a, b| b.count.cmp(&a.count).then(a.name.cmp(&b.name)));
+            players.sort_by(|a, b| b.count.cmp(&a.count).then(a.name.cmp(&b.name)).then(a.guid.cmp(&b.guid)));
             let mut credits: Vec<MechanicPlayer> = st
                 .credits
                 .iter()
@@ -2159,7 +2198,7 @@ impl RuleTracker {
                     message: Text::default(),
                 })
                 .collect();
-            credits.sort_by(|a, b| b.count.cmp(&a.count).then(a.name.cmp(&b.name)));
+            credits.sort_by(|a, b| b.count.cmp(&a.count).then(a.name.cmp(&b.name)).then(a.guid.cmp(&b.guid)));
             players.extend(credits);
 
             let mut stack_origins: Vec<PlayerStackOrigins> = std::mem::take(&mut origins[mi])
@@ -2179,7 +2218,7 @@ impl RuleTracker {
                 .collect();
             stack_origins.sort_by(|a, b| {
                 let n = |x: &PlayerStackOrigins| x.avoidable.iter().map(|o| o.count).sum::<u32>();
-                n(b).cmp(&n(a)).then(b.max_stacks.cmp(&a.max_stacks)).then(a.name.cmp(&b.name))
+                n(b).cmp(&n(a)).then(b.max_stacks.cmp(&a.max_stacks)).then(a.name.cmp(&b.name)).then(a.guid.cmp(&b.guid))
             });
             let d = &m.detect;
             // ícone: o que o jogador vê — dano, depois a aura, o cast, a falha
@@ -2279,7 +2318,7 @@ fn add_origin(list: &mut Vec<StackOrigin>, m: &Mechanic) {
 /// `removed_by`) que atingiu o player mais perto no tempo, até CONFIRM_MS; no empate vale a
 /// ordem da lista. Stack que cai junto com uma fonte (a aplicação letal) conta como ganho dela.
 fn stack_origins(m: &Mechanic, st: &MechState, mechs: &[Mechanic], touches: &[(i64, String, usize)]) -> HashMap<String, StackOrigins> {
-    let mut out: HashMap<String, StackOrigins> = HashMap::new();
+    let mut out: HashMap<String, StackOrigins> = HashMap::default();
     if m.sources.is_empty() {
         return out;
     }
@@ -2350,8 +2389,8 @@ fn with_origins(msg: Text, o: Option<&StackOrigins>) -> Text {
 fn judge_exclusive(m: &Mechanic, st: &mut MechState, swaps: &[PhaseWindow]) {
     let grace = (m.grace_s.unwrap_or(0.0) * 1000.0) as i64;
     let in_grace = |t: i64| t < grace || swaps.iter().any(|p| t >= p.start && p.end.is_none_or(|e| t <= e + grace));
-    let mut last: HashMap<(&str, u32), i64> = HashMap::new();
-    let mut episode: HashMap<&str, i64> = HashMap::new();
+    let mut last: HashMap<(&str, u32), i64> = HashMap::default();
+    let mut episode: HashMap<&str, i64> = HashMap::default();
     let mut hits: Vec<(i64, &str, &str)> = Vec::new();
     for (t, aura, guid, name) in &st.pulses {
         let other = m.detect.aura_ids.iter().filter(|a| *a != aura).filter_map(|a| last.get(&(guid.as_str(), *a))).max();
@@ -2857,7 +2896,7 @@ mod tests {
 
     #[test]
     fn ticks_close_together_are_one_incident() {
-        let mut map = HashMap::new();
+        let mut map = HashMap::default();
         // 3s no machado (um tick a cada 0,25s), sai, e encosta de novo 5s depois
         for t in (0..3_000).step_by(250) {
             bump(&mut map, "A", "Alice", 1, t);
@@ -2988,7 +3027,7 @@ mechanics:
         tr.on_enemy_cast(30, "Creature-1", "Add", 8000);
         tr.on_interrupt(30, "P1", "Um-Realm", "Creature-1", "Add", 9000);
 
-        let res = tr.finish(&HashMap::new(), &HashMap::new());
+        let res = tr.finish(&HashMap::default(), &HashMap::default());
         let get = |k: &str| res.iter().find(|r| r.key == k).unwrap();
         let puddle = get("puddle");
         assert_eq!(puddle.failures, 1);
@@ -3084,7 +3123,7 @@ mechanics:
         tr.on_aura(71, "P3", "Tres-R", 0, true, 62_000);
         tr.on_damage(70, "P3", "Tres-R", 500, 62_200);
 
-        let res = tr.finish(&HashMap::new(), &HashMap::new());
+        let res = tr.finish(&HashMap::default(), &HashMap::default());
         let get = |k: &str| res.iter().find(|r| r.key == k).unwrap();
         let det = get("detonation");
         assert_eq!(det.failures, 1);
@@ -3146,7 +3185,7 @@ mechanics:
         }
         tr.on_aura(10, "A", "Alice-R", 6, true, 5_000);
         tr.on_aura(10, "B", "Bob-R", 6, true, 5_000);
-        let res = tr.finish(&HashMap::new(), &HashMap::new());
+        let res = tr.finish(&HashMap::default(), &HashMap::default());
         let m = res.iter().find(|r| r.key == "helical").unwrap();
         assert_eq!(m.failures, 1);
         assert_eq!(m.pairings.len(), 1);
@@ -3188,7 +3227,7 @@ mechanics:
         tr.on_aura(50, "P1", "Um-R", 1, true, 4_000);
         tr.on_damage(50, "P1", "Um-R", 1_200_000, 4_001);
         tr.on_damage(50, "P1", "Um-R", 1_200_000, 6_001);
-        let res = tr.finish(&HashMap::new(), &HashMap::new());
+        let res = tr.finish(&HashMap::default(), &HashMap::default());
         let det = res.iter().find(|r| r.key == "detonation").unwrap();
         assert_eq!(det.failures, 1);
         assert_eq!(det.players.len(), 1);
@@ -3221,7 +3260,7 @@ mechanics:
         tr.on_aura(80, "C", "C-R", 1, true, 10_000);
         tr.on_aura(80, "C", "C-R", 0, true, 24_000);
 
-        let res = tr.finish(&HashMap::new(), &HashMap::new());
+        let res = tr.finish(&HashMap::default(), &HashMap::default());
         let m = &res[0];
         assert_eq!(m.failures, 2);
         assert_eq!(m.summary.pt, "2 de 3 Venomfang sem dispel a tempo · dispel médio 3,8s");
@@ -3383,7 +3422,7 @@ mechanics:
         assert!(tr.on_fail_aura(81, "P2", "Dois-R", 5_050).is_empty());
         tr.on_damage(80, "P1", "Um-R", 100_000, 6_050);
         tr.on_aura(82, "D", "Other-R", 0, true, 9_000); // perdeu depois: não é culpado
-        let res = tr.finish(&HashMap::new(), &HashMap::new());
+        let res = tr.finish(&HashMap::default(), &HashMap::default());
         let hatch = res.iter().find(|r| r.key == "hatch").unwrap();
         assert_eq!(hatch.failures, 1);
         assert_eq!(hatch.players.iter().map(|p| p.message.pt.as_str()).collect::<Vec<_>>(), ["Carrier perdeu o ovo"]);
@@ -3454,7 +3493,7 @@ mechanics:
 
         let mut tr = RuleTracker::new(&other, 16, i64::MAX).unwrap();
         tr.on_damage(0, "P1", "Um-Realm", 5000, 1000); // queda (ENVIRONMENTAL_DAMAGE)
-        let res = tr.finish(&HashMap::new(), &HashMap::new());
+        let res = tr.finish(&HashMap::default(), &HashMap::default());
         assert_eq!(res.iter().find(|m| m.key == "environmental").unwrap().failures, 1);
     }
 
@@ -3486,7 +3525,7 @@ mechanics:
         tr.on_aura(500, "Boss-A", "A", 0, false, 206_000); // 6s, mas o raid morreu nela
         tr.on_aura(500, "Boss-A", "A", 1, false, 300_000); // wipe com a fase aberta
         tr.close_pull(305_000, false, &[201_000, 202_000, 203_000]);
-        let m = tr.finish(&HashMap::new(), &HashMap::new()).into_iter().find(|m| m.key == "stasis").unwrap();
+        let m = tr.finish(&HashMap::default(), &HashMap::default()).into_iter().find(|m| m.key == "stasis").unwrap();
         assert_eq!(m.phases.len(), 4);
         assert_eq!(m.phases[0].end, Some(13_010));
         assert_eq!(m.phases[2].deaths, 3);
@@ -3519,7 +3558,7 @@ mechanics:
         let set = RuleSet::parse("t.yaml", yaml).unwrap();
         let mut tr = RuleTracker::new(&[&set], 16, i64::MAX).unwrap();
         // pulsos de 5s: cada um soma uma stack na aura do lado em que o player está
-        let mut stacks: HashMap<(&str, u32), u32> = HashMap::new();
+        let mut stacks: HashMap<(&str, u32), u32> = HashMap::default();
         let mut pulse = |tr: &mut RuleTracker, guid: &'static str, aura: u32, t: i64| {
             let s = stacks.entry((guid, aura)).or_default();
             *s += 1;
@@ -3548,7 +3587,7 @@ mechanics:
             pulse(&mut tr, g, 81, 113_000);
         }
         tr.close_pull(120_000, true, &[]);
-        let res = tr.finish(&HashMap::new(), &HashMap::new());
+        let res = tr.finish(&HashMap::default(), &HashMap::default());
         let m = res.iter().find(|r| r.key == "double_mark").unwrap();
         let blamed: Vec<(&str, u32)> = m.players.iter().map(|p| (p.name.as_str(), p.count)).collect();
         assert_eq!(blamed, [("B-R", 1)]);
@@ -3590,7 +3629,7 @@ mechanics:
         tr.on_aura(100, "C", "C-R", 1, true, 40_000);
         tr.on_aura(101, "C", "C-R", 0, true, 40_050); // limpeza total não confirma
         tr.on_damage(102, "C", "C-R", 500_000, 41_000);
-        let res = tr.finish(&HashMap::new(), &HashMap::new());
+        let res = tr.finish(&HashMap::default(), &HashMap::default());
         let m = res.iter().find(|r| r.key == "wave").unwrap();
         let got: Vec<(&str, u32)> = m.players.iter().map(|p| (p.name.as_str(), p.count)).collect();
         assert_eq!(got, [("B-R", 2), ("A-R", 1)]);
@@ -3660,7 +3699,7 @@ mechanics:
             tr.on_damage(204, "Q", "Q-R", 100, t);
             tr.on_aura(200, "Q", "Q-R", k, true, t + 5);
         }
-        let res = tr.finish(&HashMap::new(), &HashMap::new());
+        let res = tr.finish(&HashMap::default(), &HashMap::default());
         let m = res.iter().find(|r| r.key == "venom").unwrap();
         let blamed: Vec<&str> = m.players.iter().map(|p| p.name.as_str()).collect();
         assert_eq!(blamed, ["P-R"]);
@@ -3677,5 +3716,143 @@ mechanics:
         assert_eq!(m.stack_origins[0].unknown, 1);
         assert_eq!(m.players[0].message.pt, "P chegou a 4 · evitáveis: Line 1, Wave 1 · inevitáveis: Adds 1, Spit 1 · −1 Feast · 1 sem origem");
         assert_eq!(m.players[0].message.en, "P chegou a 4 · avoidable: Line 1, Wave 1 · unavoidable: Adds 1, Spit 1 · −1 Feast · 1 without a source");
+    }
+
+    const EMPATE: &str = r#"
+encounter_id: 7
+name: Empate
+mechanics:
+  - key: poca
+    name: Poca
+    type: avoidable_damage
+    detect: { damage_ids: [20] }
+  - key: pilha
+    name: Pilha
+    type: stack_limit
+    detect: { aura_id: 10 }
+    sources: [poca]
+    lethal_stacks: 9
+    warn_stacks: 3
+"#;
+
+    fn tracker_empate() -> RuleTracker {
+        let set = RuleSet::parse("empate.yaml", EMPATE).unwrap();
+        RuleTracker::new(&[&set], 16, i64::MAX).unwrap()
+    }
+
+    /// Lista da poça (culpados ou créditos) com (guid, nome, vezes), inseridos na ordem dada.
+    fn ordem_na_poca(players: &[(&str, &str, u32)], credit: bool) -> Vec<String> {
+        let mut tr = tracker_empate();
+        for &(guid, name, times) in players {
+            let map = if credit { &mut tr.state[0].credits } else { &mut tr.state[0].players };
+            for _ in 0..times {
+                bump(map, guid, name, 0, 1_000);
+            }
+        }
+        let res = tr.finish(&HashMap::default(), &HashMap::default());
+        let m = res.into_iter().find(|m| m.key == "poca").unwrap();
+        m.players.into_iter().filter(|p| p.credit == credit).map(|p| p.guid).collect()
+    }
+
+    #[test]
+    fn culpados_de_mesmo_nome_saem_por_guid() {
+        let mut players = [("P4", "Mesmo", 1), ("P1", "Mesmo", 1), ("P6", "Mesmo", 1), ("P2", "Mesmo", 1), ("P5", "Mesmo", 1), ("P3", "Mesmo", 1)];
+        for _ in 0..32 {
+            players.rotate_left(1);
+            assert_eq!(ordem_na_poca(&players, false), ["P1", "P2", "P3", "P4", "P5", "P6"]);
+        }
+    }
+
+    #[test]
+    fn vezes_e_nome_do_culpado_vem_antes_do_guid() {
+        let mut players = [("P9", "Zeta", 2), ("P7", "Alfa", 1), ("P1", "Gama", 1), ("P5", "Beta", 1)];
+        for _ in 0..32 {
+            players.rotate_left(1);
+            assert_eq!(ordem_na_poca(&players, false), ["P9", "P7", "P5", "P1"]);
+        }
+    }
+
+    #[test]
+    fn creditos_de_mesmo_nome_saem_por_guid() {
+        let mut players = [("P4", "Mesmo", 1), ("P1", "Mesmo", 1), ("P6", "Mesmo", 1), ("P2", "Mesmo", 1), ("P5", "Mesmo", 1), ("P3", "Mesmo", 1)];
+        for _ in 0..32 {
+            players.rotate_left(1);
+            assert_eq!(ordem_na_poca(&players, true), ["P1", "P2", "P3", "P4", "P5", "P6"]);
+        }
+    }
+
+    #[test]
+    fn vezes_e_nome_do_credito_vem_antes_do_guid() {
+        let mut players = [("P9", "Zeta", 2), ("P7", "Alfa", 1), ("P1", "Gama", 1), ("P5", "Beta", 1)];
+        for _ in 0..32 {
+            players.rotate_left(1);
+            assert_eq!(ordem_na_poca(&players, true), ["P9", "P7", "P5", "P1"]);
+        }
+    }
+
+    /// Origens dos stacks com (guid, nome, máximo de stacks), inseridas na ordem dada.
+    fn ordem_das_origens(players: &[(&str, &str, u32)]) -> Vec<String> {
+        let mut tr = tracker_empate();
+        for &(guid, name, max) in players {
+            bump(&mut tr.state[1].players, guid, name, 0, 1_000);
+            tr.state[1].players.get_mut(guid).unwrap().max_stacks = max;
+            tr.state[1].stack_changes.push((1_000, guid.to_string(), 0, 1));
+        }
+        let res = tr.finish(&HashMap::default(), &HashMap::default());
+        let m = res.into_iter().find(|m| m.key == "pilha").unwrap();
+        m.stack_origins.into_iter().map(|o| o.guid).collect()
+    }
+
+    #[test]
+    fn origens_de_mesmo_nome_saem_por_guid() {
+        let mut players = [("P4", "Mesmo", 1), ("P1", "Mesmo", 1), ("P6", "Mesmo", 1), ("P2", "Mesmo", 1), ("P5", "Mesmo", 1), ("P3", "Mesmo", 1)];
+        for _ in 0..32 {
+            players.rotate_left(1);
+            assert_eq!(ordem_das_origens(&players), ["P1", "P2", "P3", "P4", "P5", "P6"]);
+        }
+    }
+
+    #[test]
+    fn stacks_e_nome_das_origens_vem_antes_do_guid() {
+        let mut players = [("P9", "Zeta", 5), ("P7", "Alfa", 1), ("P1", "Gama", 1), ("P5", "Beta", 1)];
+        for _ in 0..32 {
+            players.rotate_left(1);
+            assert_eq!(ordem_das_origens(&players), ["P9", "P7", "P5", "P1"]);
+        }
+    }
+
+    #[test]
+    fn validation_equals_three_full_passes() {
+        let ok = "{ key: a, name: A, type: dispel }";
+        let bad = [
+            "{ key: n, name: N, type: nope }",
+            "{ key: h, name: H, type: dispel, overrides: { heroic: { type: nope_h } } }",
+            "{ key: m, name: M, type: dispel, overrides: { mythic: { severity: [1] } } }",
+            "{ key: o, name: O, type: dispel, overrides: { normal: { priority: x } } }",
+            "{ key: q, name: Q, type: dispel, history: [{ severity: minor }] }",
+            "{ key: r, name: R, type: dispel, overrides: { heroic: { history: 3, tip: [1] } } }",
+            "{ key: s, name: S, type: dispel, overrides: null }",
+            "{ key: t, name: T, type: dispel, overrides: [1, 2] }",
+            "!tagged { key: u, name: U, type: dispel, overrides: { heroic: { type: nope_u } } }",
+            "7",
+            ok,
+        ];
+        for a in bad { for b in bad { for c in bad {
+            let mechanics: Vec<Value> = yaml_serde::from_str(&format!("- {a}\n- {b}\n- {c}\n")).unwrap();
+            let set = RuleSet { file: "t".into(), name: "t".into(), encounter_id: None, global: false, mechanics, phases: vec![], replay_npcs: vec![], unit_clears: vec![], seen_units: vec![], unit_looks: vec![] };
+            let old = [14, 15, 16].into_iter().try_for_each(|d| set.mechanics_for(d, i64::MAX).map(|_| ()));
+            assert_eq!(set.validate(), old, "{a} | {b} | {c}");
+        }}}
+    }
+
+    #[test]
+    fn shared_book_is_the_embedded_book_and_stays_untouched() {
+        let fresh = format!("{:?}", RuleBook::embedded());
+        let mut mine = RuleBook::embedded_shared();
+        assert!(matches!(mine, std::borrow::Cow::Borrowed(_)));
+        let t: Tuning = serde_json::from_value(serde_json::json!({ "encounter_id": 3421, "mechanics": { "eternal_venom": { "severity": "minor" } } })).unwrap();
+        mine.to_mut().apply_tuning(&t).unwrap();
+        assert!(matches!(mine, std::borrow::Cow::Owned(_)));
+        assert_eq!(format!("{:?}", *RuleBook::embedded_shared()), fresh);
     }
 }

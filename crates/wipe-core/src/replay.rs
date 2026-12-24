@@ -11,7 +11,7 @@ use crate::orbs::pos_at;
 use crate::report::{Arena, PullTracks, ReplayRef, StackLine, TrackSeg, UnitTrack};
 use crate::report::{BlastView, SoakView};
 use crate::rules::BlastInfo;
-use std::collections::{HashMap, HashSet};
+use crate::{HashMap, HashSet};
 
 /// Segundos antes do momento que o replay mostra, e depois (falha de mecânica / morte).
 pub const BEFORE_MS: i64 = 15_000;
@@ -56,6 +56,7 @@ const MAX_ENEMIES: usize = 6;
 const ARENA_CELL_YD: f32 = 4.0;
 const ARENA_MIN_HITS: u32 = 2;
 
+#[derive(Clone)]
 struct Unit {
     name: String,
     enemy: bool,
@@ -68,15 +69,18 @@ struct Unit {
 pub type Point = (f32, f32);
 
 /// Posições de cada unidade ao longo do pull (ms desde o início).
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Trails {
-    units: HashMap<String, Unit>,
+    units: crate::GuidMap<Unit>,
 }
 
 impl Trails {
     #[allow(clippy::too_many_arguments)]
     pub fn on_pos(&mut self, guid: &str, name: &str, enemy: bool, max_hp: i64, x: f32, y: f32, t: i64) {
-        let u = self.units.entry(guid.to_string()).or_insert_with(|| Unit { name: name.to_string(), enemy, max_hp, pts: Vec::new(), died: None });
+        let u = match self.units.get_mut(guid) {
+            Some(u) => u,
+            None => self.units.entry(guid.to_string()).or_insert(Unit { name: name.to_string(), enemy, max_hp, pts: Vec::new(), died: None }),
+        };
         if u.name.is_empty() && !name.is_empty() {
             u.name = name.to_string();
         }
@@ -156,7 +160,7 @@ impl Trails {
     /// Chão da arena: as células em que algum player esteve no pull (pelo menos ARENA_MIN_HITS
     /// posições, para um teleporte ou uma posição errada não abrir chão no vazio).
     pub fn arena(&self) -> Option<Arena> {
-        let mut count: HashMap<(i32, i32), u32> = HashMap::new();
+        let mut count: HashMap<(i32, i32), u32> = HashMap::default();
         for u in self.units.values().filter(|u| !u.enemy) {
             for &(_, x, y) in &u.pts {
                 *count.entry(((x / ARENA_CELL_YD).floor() as i32, (y / ARENA_CELL_YD).floor() as i32)).or_default() += 1;
@@ -179,7 +183,7 @@ impl Trails {
         let top = self.units.values().filter(|u| u.enemy).map(|u| u.max_hp).max().unwrap_or(0);
         let mut enemies: Vec<(&String, &Unit)> =
             self.units.iter().filter(|(_, u)| u.enemy && top > 0 && u.max_hp as f64 >= top as f64 * ENEMY_MIN_HP_SHARE).collect();
-        enemies.sort_by_key(|(_, u)| std::cmp::Reverse(u.max_hp));
+        enemies.sort_by(|(ga, a), (gb, b)| b.max_hp.cmp(&a.max_hp).then_with(|| ga.cmp(gb)));
         let mut chosen: Vec<(&String, &Unit)> = self.units.iter().filter(|(_, u)| !u.enemy).collect();
         chosen.extend(enemies.into_iter().take(MAX_ENEMIES));
         for (g, u) in self.units.iter().filter(|(g, u)| u.enemy && keep.contains(*g)) {
@@ -369,7 +373,7 @@ mod tests {
         tr.on_pos("A1", "Add", true, 100, 5.0, 5.0, 0); // HP pequeno: fica de fora
         let r1 = around(20_000, AFTER_MS, vec!["P1".into()]);
         let r2 = around(30_000, AFTER_MS, vec![]);
-        let out = tr.build(&[&r1, &r2], &HashSet::new(), &HashSet::new()).unwrap();
+        let out = tr.build(&[&r1, &r2], &HashSet::default(), &HashSet::default()).unwrap();
         assert_eq!(out.units.iter().map(|u| u.guid.as_str()).collect::<Vec<_>>(), ["B1", "P1"]);
         let p = out.units.iter().find(|u| u.guid == "P1").unwrap();
         // 5s..22s e 15s..32s viram um trecho só: 5s..32s
@@ -387,7 +391,7 @@ mod tests {
             tr.on_pos("B1", "Boss", true, 10_000, 1.0, 1.0, t);
         }
         tr.on_enemy_died("B1", 10_000);
-        let out = tr.build(&[&around(15_000, AFTER_MS, vec![])], &HashSet::new(), &HashSet::new()).unwrap();
+        let out = tr.build(&[&around(15_000, AFTER_MS, vec![])], &HashSet::default(), &HashSet::default()).unwrap();
         let b = out.units.iter().find(|u| u.guid == "B1").unwrap();
         assert_eq!(b.segs[0].t0 + (b.segs[0].xy.len() as i64 / 2 - 1) * STEP_MS, 10_000);
     }
@@ -406,11 +410,47 @@ mod tests {
 
     #[test]
     fn stacks_na_janela() {
-        let mut h = HashMap::new();
+        let mut h = HashMap::default();
         h.insert("A".to_string(), vec![(1_000, 1), (5_000, 3), (9_000, 0)]);
         h.insert("B".to_string(), vec![(1_000, 1), (2_000, 0)]);
         let l = stack_lines(&h, 4_000, 10_000);
         assert_eq!(l.len(), 1);
         assert_eq!(l[0].pts, vec![(4_000, 1), (5_000, 3), (9_000, 0)]);
+    }
+
+    fn trilhas_empatadas(enemies: &[(&str, i64)]) -> Trails {
+        let mut tr = Trails::default();
+        for t in [0, 1_000] {
+            tr.on_pos("P1", "Alice", false, 100, 0.0, 0.0, t);
+            for &(guid, max_hp) in enemies {
+                tr.on_pos(guid, "Boss", true, max_hp, 1.0, 1.0, t);
+            }
+        }
+        tr
+    }
+
+    fn guids_do_replay(tr: &Trails) -> Vec<String> {
+        let r = around(1_000, 0, vec![]);
+        let out = tr.build(&[&r], &HashSet::default(), &HashSet::default()).unwrap();
+        out.units.into_iter().map(|u| u.guid).collect()
+    }
+
+    #[test]
+    fn empate_de_vida_escolhe_sempre_os_mesmos_inimigos() {
+        let mut enemies = [("E7", 1_000), ("E3", 1_000), ("E5", 1_000), ("E1", 1_000), ("E6", 1_000), ("E2", 1_000), ("E4", 1_000)];
+        // cada HashMap novo tem outra semente: repete para pegar a ordem aleatória
+        for _ in 0..32 {
+            enemies.rotate_left(1);
+            assert_eq!(guids_do_replay(&trilhas_empatadas(&enemies)), ["E1", "E2", "E3", "E4", "E5", "E6", "P1"]);
+        }
+    }
+
+    #[test]
+    fn vida_maior_vem_antes_do_guid_no_replay() {
+        let mut enemies = [("E9", 1_000), ("E6", 900), ("E5", 900), ("E4", 900), ("E3", 900), ("E2", 900), ("E1", 900)];
+        for _ in 0..32 {
+            enemies.rotate_left(1);
+            assert_eq!(guids_do_replay(&trilhas_empatadas(&enemies)), ["E1", "E2", "E3", "E4", "E5", "E9", "P1"]);
+        }
     }
 }

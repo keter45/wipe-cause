@@ -18,7 +18,7 @@ use crate::i18n::Text;
 use crate::orbs::pos_at;
 use crate::report::AssignSummary;
 use serde::Deserialize;
-use std::collections::HashMap;
+use crate::HashMap;
 
 /// Aplicações da aura dos portadores a menos disso uma da outra são a mesma leva.
 const WAVE_GAP_MS: i64 = 1_000;
@@ -72,6 +72,7 @@ pub struct Group {
     pub priority: Vec<String>,
 }
 
+#[derive(Clone)]
 struct Target {
     guid: String,
     summoned: i64,
@@ -81,6 +82,7 @@ struct Target {
     died: Option<i64>,
 }
 
+#[derive(Clone)]
 struct Carry {
     guid: String,
     name: String,
@@ -89,7 +91,7 @@ struct Carry {
 }
 
 /// Tudo do pull que o julgamento precisa (alimentado pelo streaming).
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct AssignLog {
     targets: Vec<Target>,
     carries: Vec<Carry>,
@@ -112,7 +114,10 @@ impl AssignLog {
     }
 
     pub fn on_player_pos(&mut self, guid: &str, x: f32, y: f32, t: i64) {
-        let tr = self.trails.entry(guid.to_string()).or_default();
+        let tr = match self.trails.get_mut(guid) {
+            Some(tr) => tr,
+            None => self.trails.entry(guid.to_string()).or_default(),
+        };
         if tr.last().is_none_or(|&(lt, lx, ly)| lt != t || lx != x || ly != y) {
             tr.push((t, x, y));
         }

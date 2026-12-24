@@ -25,7 +25,7 @@
 //! fantasmas limpos pelo Soul Sever dentro do cone subiram de 73% para 83%.
 
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use crate::HashMap;
 
 /// O debuff dos dois alvos chega com até isso de diferença da falha.
 const HIT_NEAR_MS: i64 = 500;
@@ -86,7 +86,7 @@ fn default_share() -> f32 {
     0.5
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 struct Fix {
     ghost: String,
     player: String,
@@ -98,7 +98,7 @@ struct Fix {
 }
 
 /// Tudo do pull que o julgamento precisa (alimentado pelo streaming).
-#[derive(Default, Serialize)]
+#[derive(Clone, Default, Serialize)]
 pub struct GazeLog {
     /// (t, x, y, direção) de cada player, em ordem
     trails: HashMap<String, Vec<(i64, f32, f32, f32)>>,
@@ -146,7 +146,10 @@ impl GazeLog {
     pub fn on_player_pos(&mut self, guid: &str, x: f32, y: f32, facing: f32, t: i64) {
         self.last_t = self.last_t.max(t);
         if !facing.is_finite() { return; }
-        let tr = self.trails.entry(guid.to_string()).or_default();
+        let tr = match self.trails.get_mut(guid) {
+            Some(tr) => tr,
+            None => self.trails.entry(guid.to_string()).or_default(),
+        };
         if tr.last().is_none_or(|&(lt, lx, ly, lf)| lt != t || lx != x || ly != y || lf != facing) {
             tr.push((t, x, y, facing));
         }
@@ -348,7 +351,7 @@ fn victims_at(log: &GazeLog, boom: i64) -> Vec<&String> {
 pub fn paths(cfg: &GazeDetect, log: &GazeLog, fail_times: &[i64]) -> Vec<GhostPath> {
     let Some(sim) = &cfg.sim else { return Vec::new() };
     // âncora de cada fixação: (escala, momento, ponto)
-    let mut anchors: HashMap<usize, (f32, i64, (f32, f32))> = HashMap::new();
+    let mut anchors: HashMap<usize, (f32, i64, (f32, f32))> = HashMap::default();
     for &ft in fail_times {
         let who = victims_at(log, ft);
         let live: Vec<usize> = (0..log.fixes.len())
