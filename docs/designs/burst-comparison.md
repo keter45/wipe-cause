@@ -226,10 +226,11 @@ sem o bônus do crítico (`D` − metade do dano crítico).
   número de golpes na dica. O clique abre o `CastTimeline` que já existe e "A menos"; o ▶ do vídeo fica na linha.
   Burst sem par fica na lista: "não usou", com o seu dano naquele trecho, ou "só você". O da referência que
   começou perto da sua morte (menos de meia janela antes) não conta como falta.
-- **`perf/Character.tsx`:** itens diferentes, status em barras, buffs, consumíveis e talentos. Sai do rodapé
+- **`perf/Character.tsx`:** itens diferentes numa tabela (o seu, a diferença de item level e o da referência na
+  mesma linha), status em barras, buffs, consumíveis e talentos. Sai do rodapé
   da aba Casts.
 - **Casts:** ganha os cartões "com o proc ativo" (`DecisionCards`, hoje só do robô).
-- **Para o próximo pull:** a mesma lista, ao lado dos números da causa.
+- **Para o próximo pull:** a mesma lista, à esquerda dos números da causa (pedido do desenvolvedor).
 - **Você (`SoloPullView.tsx`):** "Onde você perdeu dano", com o gráfico e até três momentos: os bursts e
   trechos com a maior perda, sem sobrepor. `onOpenPerf` passa a levar também o burst ou o trecho.
 - **Robô:** `BotComparison` monta a referência com `botSample` e usa as mesmas causas e abas. A ficha da

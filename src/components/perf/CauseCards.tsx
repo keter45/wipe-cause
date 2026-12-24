@@ -19,7 +19,7 @@ export function causeTone(c: Cause, ref: number): 'major' | 'warn' | 'good' | 's
   const share = c.perSec / Math.max(1, ref);
   return share <= -0.08 ? 'major' : share <= -0.01 ? 'warn' : share >= 0.01 ? 'good' : 'series';
 }
-/** As causas, os números da causa aberta (a que mais custou, até você escolher outra) e, ao lado, o que mudar (`children`). */
+/** As causas, o que mudar (`children`) e, ao lado, os números da causa aberta (a que mais custou, até você escolher outra). */
 export function Why({ split, gap, children }: { split: CauseSplit; gap?: ReactNode; children?: ReactNode }) {
   const [open, setOpen] = useState<CauseKey | null>(null);
   const cur = split.causes.find((c) => c.key === open) ?? split.causes[0];
@@ -27,8 +27,8 @@ export function Why({ split, gap, children }: { split: CauseSplit; gap?: ReactNo
     <>
       <CauseCards split={split} open={cur.key} onOpen={setOpen} gap={gap} />
       <div className="why-mid">
-        <CauseFacts cause={cur} />
         {children}
+        <CauseFacts cause={cur} />
       </div>
     </>
   );
