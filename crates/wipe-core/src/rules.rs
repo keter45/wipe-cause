@@ -3821,38 +3821,38 @@ mechanics:
         }
     }
 
-#[test]
-fn validation_equals_three_full_passes() {
-    let ok = "{ key: a, name: A, type: dispel }";
-    let bad = [
-        "{ key: n, name: N, type: nope }",
-        "{ key: h, name: H, type: dispel, overrides: { heroic: { type: nope_h } } }",
-        "{ key: m, name: M, type: dispel, overrides: { mythic: { severity: [1] } } }",
-        "{ key: o, name: O, type: dispel, overrides: { normal: { priority: x } } }",
-        "{ key: q, name: Q, type: dispel, history: [{ severity: minor }] }",
-        "{ key: r, name: R, type: dispel, overrides: { heroic: { history: 3, tip: [1] } } }",
-        "{ key: s, name: S, type: dispel, overrides: null }",
-        "{ key: t, name: T, type: dispel, overrides: [1, 2] }",
-        "!tagged { key: u, name: U, type: dispel, overrides: { heroic: { type: nope_u } } }",
-        "7",
-        ok,
-    ];
-    for a in bad { for b in bad { for c in bad {
-        let mechanics: Vec<Value> = yaml_serde::from_str(&format!("- {a}\n- {b}\n- {c}\n")).unwrap();
-        let set = RuleSet { file: "t".into(), name: "t".into(), encounter_id: None, global: false, mechanics, phases: vec![], replay_npcs: vec![], unit_clears: vec![], seen_units: vec![], unit_looks: vec![] };
-        let old = [14, 15, 16].into_iter().try_for_each(|d| set.mechanics_for(d, i64::MAX).map(|_| ()));
-        assert_eq!(set.validate(), old, "{a} | {b} | {c}");
-    }}}
-}
+    #[test]
+    fn validation_equals_three_full_passes() {
+        let ok = "{ key: a, name: A, type: dispel }";
+        let bad = [
+            "{ key: n, name: N, type: nope }",
+            "{ key: h, name: H, type: dispel, overrides: { heroic: { type: nope_h } } }",
+            "{ key: m, name: M, type: dispel, overrides: { mythic: { severity: [1] } } }",
+            "{ key: o, name: O, type: dispel, overrides: { normal: { priority: x } } }",
+            "{ key: q, name: Q, type: dispel, history: [{ severity: minor }] }",
+            "{ key: r, name: R, type: dispel, overrides: { heroic: { history: 3, tip: [1] } } }",
+            "{ key: s, name: S, type: dispel, overrides: null }",
+            "{ key: t, name: T, type: dispel, overrides: [1, 2] }",
+            "!tagged { key: u, name: U, type: dispel, overrides: { heroic: { type: nope_u } } }",
+            "7",
+            ok,
+        ];
+        for a in bad { for b in bad { for c in bad {
+            let mechanics: Vec<Value> = yaml_serde::from_str(&format!("- {a}\n- {b}\n- {c}\n")).unwrap();
+            let set = RuleSet { file: "t".into(), name: "t".into(), encounter_id: None, global: false, mechanics, phases: vec![], replay_npcs: vec![], unit_clears: vec![], seen_units: vec![], unit_looks: vec![] };
+            let old = [14, 15, 16].into_iter().try_for_each(|d| set.mechanics_for(d, i64::MAX).map(|_| ()));
+            assert_eq!(set.validate(), old, "{a} | {b} | {c}");
+        }}}
+    }
 
-#[test]
-fn shared_book_is_the_embedded_book_and_stays_untouched() {
-    let fresh = format!("{:?}", RuleBook::embedded());
-    let mut mine = RuleBook::embedded_shared();
-    assert!(matches!(mine, std::borrow::Cow::Borrowed(_)));
-    let t: Tuning = serde_json::from_value(serde_json::json!({ "encounter_id": 3421, "mechanics": { "eternal_venom": { "severity": "minor" } } })).unwrap();
-    mine.to_mut().apply_tuning(&t).unwrap();
-    assert!(matches!(mine, std::borrow::Cow::Owned(_)));
-    assert_eq!(format!("{:?}", *RuleBook::embedded_shared()), fresh);
-}
+    #[test]
+    fn shared_book_is_the_embedded_book_and_stays_untouched() {
+        let fresh = format!("{:?}", RuleBook::embedded());
+        let mut mine = RuleBook::embedded_shared();
+        assert!(matches!(mine, std::borrow::Cow::Borrowed(_)));
+        let t: Tuning = serde_json::from_value(serde_json::json!({ "encounter_id": 3421, "mechanics": { "eternal_venom": { "severity": "minor" } } })).unwrap();
+        mine.to_mut().apply_tuning(&t).unwrap();
+        assert!(matches!(mine, std::borrow::Cow::Owned(_)));
+        assert_eq!(format!("{:?}", *RuleBook::embedded_shared()), fresh);
+    }
 }

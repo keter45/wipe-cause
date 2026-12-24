@@ -689,7 +689,6 @@ impl PullBuilder {
         p
     }
 
-    /// Dono (player) de uma unidade: o próprio player, ou o dono do pet/guardião.
     /// `owner_of` sem copiar o guid quando a unidade já é o player.
     fn owner_ref<'g>(&self, guid: &'g str, flags: u32) -> Option<std::borrow::Cow<'g, str>> {
         if Self::is_group_player(guid, flags) {
@@ -698,6 +697,7 @@ impl PullBuilder {
         self.owner_of(guid, flags).map(std::borrow::Cow::Owned)
     }
 
+    /// Dono (player) de uma unidade: o próprio player, ou o dono do pet/guardião.
     fn owner_of(&self, guid: &str, flags: u32) -> Option<String> {
         if Self::is_group_player(guid, flags) {
             return Some(guid.to_string());
@@ -3740,7 +3740,7 @@ mod tests {
     /// P1 do Coiled Altar (só o Zul'jan) com várias unidades dele: (fim do guid, vida, visto em).
     fn vida_do_zuljan(units: &[(u32, i64, i64)]) -> Option<f32> {
         let start = ["ENCOUNTER_START", "3429", "The Coiled Altar", "16", "20", "1"];
-        let mut b = PullBuilder::start(&start, 0, "", 0.0, &RuleBook::embedded(), 0);
+        let mut b = PullBuilder::start(&start, 0, "", 0.0, &RuleBook::embedded_shared(), 0);
         for &(n, hp, t) in units {
             let unit = UnitHp { name: String::new(), hp, max_hp: 1_000, pos: Some((0.0, 0.0, t)) };
             b.enemies.insert(format!("Creature-0-1-3004-1-257911-0{n}"), unit);
@@ -3883,42 +3883,42 @@ mod tests {
         }
     }
 
-#[test]
-fn numbers_and_advanced_block_equal_the_old_parsers() {
-    let odd = ["", "0", "007", "+5", "-5", "1e3", "-1.5e2", "999999999999999", "000000000000001", "9999999999999999", "9007199254740993", "99999999999999999999", "NaN", "inf", "-inf", "1.", ".5", ".", "1.0e40", "1.0e400", "-1.0e-60", "nil", "0x10", "٣", "1 "];
-    for s in odd {
-        let old = Some(&s).and_then(|v| v.parse::<f64>().ok()).map(|v| v as i64).unwrap_or(0);
-        assert_eq!(num(Some(&s)), old, "{s:?}");
-    }
-    assert_eq!(num(None), 0);
-    let is_decimal = |s: &str| s.contains('.') && s.parse::<f64>().is_ok();
-    for total in 16..=23usize {
-        for len in ADVANCED_LENS {
-            for slot in 1..=5usize {
-                for v in odd {
-                    let mut f = vec!["1"; total];
-                    f[0] = "Player-3209-0A1B2C3D";
-                    f[1] = NIL_GUID;
-                    for (back, x) in [(5, "12.5"), (4, "-3.25"), (3, "2900"), (2, "1.57"), (1, "80")] {
-                        if len <= total { f[len - back] = x; }
+    #[test]
+    fn numbers_and_advanced_block_equal_the_old_parsers() {
+        let odd = ["", "0", "007", "+5", "-5", "1e3", "-1.5e2", "999999999999999", "000000000000001", "9999999999999999", "9007199254740993", "99999999999999999999", "NaN", "inf", "-inf", "1.", ".5", ".", "1.0e40", "1.0e400", "-1.0e-60", "nil", "0x10", "٣", "1 "];
+        for s in odd {
+            let old = Some(&s).and_then(|v| v.parse::<f64>().ok()).map(|v| v as i64).unwrap_or(0);
+            assert_eq!(num(Some(&s)), old, "{s:?}");
+        }
+        assert_eq!(num(None), 0);
+        let is_decimal = |s: &str| s.contains('.') && s.parse::<f64>().is_ok();
+        for total in 16..=23usize {
+            for len in ADVANCED_LENS {
+                for slot in 1..=5usize {
+                    for v in odd {
+                        let mut f = vec!["1"; total];
+                        f[0] = "Player-3209-0A1B2C3D";
+                        f[1] = NIL_GUID;
+                        for (back, x) in [(5, "12.5"), (4, "-3.25"), (3, "2900"), (2, "1.57"), (1, "80")] {
+                            if len <= total { f[len - back] = x; }
+                        }
+                        if len <= total { f[len - slot] = v; }
+                        let old = (total >= 17).then(|| ADVANCED_LENS.into_iter().find(|&l| total >= l && {
+                            let e = &f[l - 5..l];
+                            is_decimal(e[0]) && is_decimal(e[1]) && e[2].parse::<i64>().is_ok() && (is_decimal(e[3]) || e[3] == "nil") && e[4].parse::<i64>().is_ok()
+                        })).flatten().map(|l| {
+                            let x: f32 = f[l - 5].parse().unwrap_or(0.0);
+                            let y: f32 = f[l - 4].parse().unwrap_or(0.0);
+                            let facing = f[l - 2].parse::<f32>().ok().filter(|a| a.is_finite());
+                            (l, x.to_bits(), y.to_bits(), facing.map(f32::to_bits))
+                        });
+                        let new = advanced_at(&f, 0).map(|a| (a.len, a.x.to_bits(), a.y.to_bits(), a.facing.map(f32::to_bits)));
+                        assert_eq!(new, old, "{f:?}");
                     }
-                    if len <= total { f[len - slot] = v; }
-                    let old = (total >= 17).then(|| ADVANCED_LENS.into_iter().find(|&l| total >= l && {
-                        let e = &f[l - 5..l];
-                        is_decimal(e[0]) && is_decimal(e[1]) && e[2].parse::<i64>().is_ok() && (is_decimal(e[3]) || e[3] == "nil") && e[4].parse::<i64>().is_ok()
-                    })).flatten().map(|l| {
-                        let x: f32 = f[l - 5].parse().unwrap_or(0.0);
-                        let y: f32 = f[l - 4].parse().unwrap_or(0.0);
-                        let facing = f[l - 2].parse::<f32>().ok().filter(|a| a.is_finite());
-                        (l, x.to_bits(), y.to_bits(), facing.map(f32::to_bits))
-                    });
-                    let new = advanced_at(&f, 0).map(|a| (a.len, a.x.to_bits(), a.y.to_bits(), a.facing.map(f32::to_bits)));
-                    assert_eq!(new, old, "{f:?}");
                 }
             }
         }
     }
-}
 }
 
 #[cfg(test)]

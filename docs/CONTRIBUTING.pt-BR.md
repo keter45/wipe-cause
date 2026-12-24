@@ -86,7 +86,7 @@ Outras ferramentas de desenvolvimento:
 | `npm run dev` / `npm run build` / `npm run preview` | a interface no Vite sem o Tauri, o build de produção (o CI roda) e uma prévia desse build |
 | `cargo clippy -p wipe-core --all-targets -- -D warnings` | lint do núcleo; o CI falha com qualquer aviso |
 | `cargo clippy -p wipe-wasm --target wasm32-unknown-unknown -- -D warnings` | lint do núcleo web (CI) |
-| `cargo test -p wipe-core` | testes do núcleo (como no CI; `cargo test` sozinho roda o workspace inteiro) |
+| `cargo test -p wipe-core -p wipe-wasm` | testes do núcleo e do núcleo web (como no CI; `cargo test` sozinho roda o workspace inteiro) |
 | `cargo clippy -p wipe-cause-app --all-targets -- -D warnings` / `cargo test -p wipe-cause-app` | lint e testes do app do Windows (CI); a pasta `dist` precisa existir, mesmo só com um `index.html` vazio |
 | `npm run fixture` | gera de novo o log de teste do núcleo (`crates/wipe-core/tests/fixtures/`) |
 | `npm run docs:links` | confere os links entre os docs |

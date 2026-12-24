@@ -250,35 +250,35 @@ mod tests {
         assert_eq!(b - a, 1500);
     }
 
-fn general(ts: &str, default_year: i32) -> Option<i64> {
-    let (date, time) = ts.trim().split_once(' ')?;
-    let mut dp = date.split('/');
-    let month: u32 = dp.next()?.parse().ok()?;
-    let day: u32 = dp.next()?.parse().ok()?;
-    let year: i32 = match dp.next() { Some(y) => y.parse().ok()?, None => default_year };
-    let (clock, tz) = split_tz(time);
-    let mut tp = clock.split(':');
-    let h: i64 = tp.next()?.parse().ok()?;
-    let m: i64 = tp.next()?.parse().ok()?;
-    let sec = tp.next()?;
-    let (s, frac) = sec.split_once('.').unwrap_or((sec, "0"));
-    let s: i64 = s.parse().ok()?;
-    let ms = frac_to_ms(frac)?;
-    let days = days_from_civil(year, month, day);
-    Some((((days * 24 + h) * 60 + m) * 60 + s) * 1000 + ms - (tz * 3_600_000.0) as i64)
-}
+    fn general(ts: &str, default_year: i32) -> Option<i64> {
+        let (date, time) = ts.trim().split_once(' ')?;
+        let mut dp = date.split('/');
+        let month: u32 = dp.next()?.parse().ok()?;
+        let day: u32 = dp.next()?.parse().ok()?;
+        let year: i32 = match dp.next() { Some(y) => y.parse().ok()?, None => default_year };
+        let (clock, tz) = split_tz(time);
+        let mut tp = clock.split(':');
+        let h: i64 = tp.next()?.parse().ok()?;
+        let m: i64 = tp.next()?.parse().ok()?;
+        let sec = tp.next()?;
+        let (s, frac) = sec.split_once('.').unwrap_or((sec, "0"));
+        let s: i64 = s.parse().ok()?;
+        let ms = frac_to_ms(frac)?;
+        let days = days_from_civil(year, month, day);
+        Some((((days * 24 + h) * 60 + m) * 60 + s) * 1000 + ms - (tz * 3_600_000.0) as i64)
+    }
 
-#[test]
-fn fast_path_equals_general_path() {
-    let dates = ["9/28/2026", "09/28/2026", "12/31/2026", "1/1/2027", "2/29/2028", "0/0/0", "13/45/9999", "9/28/26", "9/28/02026", "009/28/2026", "+9/28/2026", "9/28", "9/28/2026/5", "9//2026", ""];
-    let clocks = ["21:03:11", "1:2:3", "23:59:59", "00:00:00", "99:99:99", "021:03:11", "21:03", "21:03:11:12", "21:+3:11", ""];
-    let fracs = ["", ".", ".1", ".12", ".123", ".1234", ".123456789", ".12a", ".é23", ".+12"];
-    let zones = ["", "-3", "+5.5", "-3.5", "+05:30", "-", "+", "--3", "+-3", "-03", "+10", "+99", "+100", "-3-4", "e-3", " ", "\t"];
-    for d in dates { for c in clocks { for f in fracs { for z in zones { for lead in ["", " "] {
-        let ts = format!("{lead}{d} {c}{f}{z}");
-        assert_eq!(parse_timestamp(&ts, 2024), general(&ts, 2024), "{ts:?}");
-    }}}}}
-}
+    #[test]
+    fn fast_path_equals_general_path() {
+        let dates = ["9/28/2026", "09/28/2026", "12/31/2026", "1/1/2027", "2/29/2028", "0/0/0", "13/45/9999", "9/28/26", "9/28/02026", "009/28/2026", "+9/28/2026", "9/28", "9/28/2026/5", "9//2026", ""];
+        let clocks = ["21:03:11", "1:2:3", "23:59:59", "00:00:00", "99:99:99", "021:03:11", "21:03", "21:03:11:12", "21:+3:11", ""];
+        let fracs = ["", ".", ".1", ".12", ".123", ".1234", ".123456789", ".12a", ".é23", ".+12"];
+        let zones = ["", "-3", "+5.5", "-3.5", "+05:30", "-", "+", "--3", "+-3", "-03", "+10", "+99", "+100", "-3-4", "e-3", " ", "\t"];
+        for d in dates { for c in clocks { for f in fracs { for z in zones { for lead in ["", " "] {
+            let ts = format!("{lead}{d} {c}{f}{z}");
+            assert_eq!(parse_timestamp(&ts, 2024), general(&ts, 2024), "{ts:?}");
+        }}}}}
+    }
 }
 
 #[cfg(test)]

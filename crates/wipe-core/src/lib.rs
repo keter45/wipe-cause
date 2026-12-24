@@ -68,7 +68,7 @@ pub fn analyze_file(path: &Path, opts: &AnalyzeOptions, progress: impl FnMut(u64
     let file = File::open(path)?;
     let total = file.metadata()?.len();
     let book = rule_book(opts);
-    let mut report = analyze_open(path, file, total, &book, opts.death_cutoff, progress)?;
+    let mut report = analyze_open(file, total, &book, opts.death_cutoff, progress)?;
     report.file = path.display().to_string();
     for p in &mut report.pulls {
         p.log_file = Some(report.file.clone());
@@ -77,7 +77,7 @@ pub fn analyze_file(path: &Path, opts: &AnalyzeOptions, progress: impl FnMut(u64
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn analyze_open(_path: &Path, file: File, total: u64, book: &RuleBook, death_cutoff: u32, progress: impl FnMut(u64, u64)) -> io::Result<LogReport> {
+fn analyze_open(file: File, total: u64, book: &RuleBook, death_cutoff: u32, progress: impl FnMut(u64, u64)) -> io::Result<LogReport> {
     match parallel::extra_threads(total) {
         0 => analyze_reader(BufReader::with_capacity(1 << 20, file), total, book, death_cutoff, progress),
         extra => parallel::analyze(file, total, book, death_cutoff, extra, progress),
@@ -85,7 +85,7 @@ fn analyze_open(_path: &Path, file: File, total: u64, book: &RuleBook, death_cut
 }
 
 #[cfg(target_arch = "wasm32")]
-fn analyze_open(_path: &Path, file: File, total: u64, book: &RuleBook, death_cutoff: u32, progress: impl FnMut(u64, u64)) -> io::Result<LogReport> {
+fn analyze_open(file: File, total: u64, book: &RuleBook, death_cutoff: u32, progress: impl FnMut(u64, u64)) -> io::Result<LogReport> {
     analyze_reader(BufReader::with_capacity(1 << 20, file), total, book, death_cutoff, progress)
 }
 
@@ -451,7 +451,7 @@ mod tests {
 
     /// Tudo o que o `finish` do builder relido produz.
     fn finished(log: &str, offset: usize, saved: Checkpoints, cut_at: Option<i64>) -> serde_json::Value {
-        let (book, data) = (RuleBook::embedded(), GameData::shared());
+        let (book, data) = (RuleBook::embedded_shared(), GameData::shared());
         let mut reader = Cursor::new(log.as_bytes());
         let b = reread_pull(&mut reader, offset as u64, saved, 2026, &book, data, cut_at).unwrap().expect("pull");
         let end = log[offset..].lines().find(|l| l.contains("ENCOUNTER_END")).expect("END");
@@ -465,7 +465,7 @@ mod tests {
 
     /// Primeira leitura do pull em `offset`, chamando `each(builder, maior instante visto, byte da próxima linha)`.
     fn first_read(log: &str, offset: usize, death_cutoff: u32, mut each: impl FnMut(&PullBuilder, i64, usize)) {
-        let (book, data) = (RuleBook::embedded(), GameData::shared());
+        let (book, data) = (RuleBook::embedded_shared(), GameData::shared());
         let (mut at, mut seen) = (offset, 0i64);
         let mut current: Option<PullBuilder> = None;
         for raw in log[offset..].split_inclusive('\n') {
