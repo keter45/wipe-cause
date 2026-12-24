@@ -12,7 +12,7 @@ import { PairBars } from '../ui/CompareBar';
 import { causesMsg } from './causes.i18n';
 import { perfViewMsg } from './perf.i18n';
 
-/** O que cada um vestia e recebeu: itens diferentes, status em barras, buffs, consumíveis e talentos. `expanded`: todos os itens, sem botão (imagem de compartilhar). */
+/** O que cada um vestia e recebeu: itens diferentes, status em barras, buffs, consumíveis e talentos. `expanded`: sem botão (imagem de compartilhar). */
 export function Character({ me, ref_, expanded = false }: { me: Sample; ref_: Sample; expanded?: boolean }) {
   const t = useMessages(causesMsg);
   return (
@@ -35,7 +35,7 @@ function Items({ me, ref_, expanded }: { me: Sample; ref_: Sample; expanded: boo
   if (!a || !b) return null;
   const rows = compareItems(a.items, b.items);
   const diff = rows.filter(differs).sort((x, y) => lack(y) - lack(x));
-  const shown = all || expanded ? rows : diff;
+  const shown = all ? rows : diff;
   return (
     <section className="char-items">
       <h4>

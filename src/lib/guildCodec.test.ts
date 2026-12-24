@@ -100,6 +100,8 @@ function samplePull(): Pull {
         canInterrupt: true,
         interruptLog: [],
         casts: [{ spellId: 19434, name: 'Aimed Shot', times: [100, 2600, 5100, 7900] }],
+        damageBySpell: [{ spellId: 19434, name: 'Aimed Shot', amount: 400_000, pet: false, hits: 40, crits: 12, critAmount: 160_000 }],
+        bursts: [{ start: 100, end: 20_100, cooldowns: [{ t: 100, spellId: 288613, name: 'Trueshot', source: null }], damage: 300_000, hits: 30, crits: 10, critAmount: 120_000, spells: [[19434, 250_000, 20, 9]] }],
         damageByTarget: [{ target: 'Altar', perSec: [0, 50_000, 0, 0, 120_000, 0, 80_000] }],
         setup: {
           itemLevel: 639.25,

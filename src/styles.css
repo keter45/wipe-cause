@@ -4917,16 +4917,6 @@ td.warn {
 .perf-who {
   min-width: 80px;
 }
-.perf-potion {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.perf-setup {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 16px;
-}
 .talent-diff {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -4971,28 +4961,6 @@ td.warn {
   align-items: center;
   gap: 10px;
   margin: 0;
-}
-.burst-chips button {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-variant-numeric: tabular-nums;
-}
-.burst-chips button.missing {
-  border-style: dashed;
-}
-.burst-pick {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.burst-pick .chips button {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-.burst-pick .chips button:not(.active) {
-  opacity: 0.6;
 }
 .burst-compare {
   display: flex;
@@ -5700,13 +5668,6 @@ td.warn {
   align-items: center;
   gap: 10px;
 }
-.bot-top {
-  display: grid;
-  grid-template-columns: minmax(220px, 320px) minmax(0, 1fr);
-  gap: 12px;
-  align-items: start;
-  max-width: 900px;
-}
 .bot-gauge {
   display: grid;
   gap: 6px;
@@ -5798,9 +5759,6 @@ td.warn {
   margin: 0;
 }
 @media (max-width: 640px) {
-  .bot-top {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .bot-tl,
   .bot-row {
     grid-template-columns: 72px minmax(0, 1fr);
@@ -13775,6 +13733,13 @@ button.why-cause:hover,
   align-items: center;
   gap: 4px 8px;
   font-weight: 600;
+}
+/* na imagem não há clique nem espaço para cinco colunas */
+.share-card .why {
+  grid-template-columns: minmax(0, 1fr);
+}
+.share-card .ctl-hint {
+  display: none;
 }
 .why-cause-head svg {
   color: var(--muted);

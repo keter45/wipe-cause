@@ -187,12 +187,12 @@ function rhythmFacts(me: Sample, ref: Sample, you: number, other: number): Fact[
   ];
 }
 
-/** Cargas de proc que acabaram sozinhas, das que os dois ganham (fração). */
-function procsLost(s: Sample, common: Set<number>): number | null {
-  const list = (s.player.rotation?.buffs ?? []).filter((b) => common.has(b.id));
-  const gains = sum(list, (b) => b.gains);
-  return gains >= 5 ? sum(list, (b) => b.drops.filter(([, by]) => by === 0).length) / gains : null;
+/** Quanto dos procs se perdeu, em média, nas checagens do guia que valem para os dois (as mesmas da lista de acertos). */
+function procsLost(s: Sample, common: Set<string>): number | null {
+  const list = procChecks(s).filter((f) => common.has(f.id));
+  return list.length ? sum(list, (f) => 1 - f.rate) / list.length : null;
 }
+const procChecks = (s: Sample) => (s.player.rotation?.findings ?? []).filter((f) => f.kind === 'proc');
 
 function castFacts(me: Sample, ref: Sample, cds: ReturnType<typeof detectCooldowns>): Fact[] {
   const out: Fact[] = both((s) => s.player.rotation?.score, me, ref, (y, r) => ({ key: 'score', you: y, ref: r, kind: 'points', better: 'more' }));
@@ -201,8 +201,8 @@ function castFacts(me: Sample, ref: Sample, cds: ReturnType<typeof detectCooldow
     .filter((r) => r.refShare != null && r.refCpm > r.mineCpm)
     .sort((x, y) => lack(y) - lack(x))[0];
   if (worst && lack(worst) >= 1) out.push({ key: 'spell', you: worst.mineCpm, ref: worst.refCpm, kind: 'perMin', better: 'more', spell: { spellId: worst.spellId, name: worst.name } });
-  const mine = new Set((me.player.rotation?.buffs ?? []).map((b) => b.id));
-  const common = new Set((ref.player.rotation?.buffs ?? []).filter((b) => mine.has(b.id)).map((b) => b.id));
+  const mine = new Set(procChecks(me).map((f) => f.id));
+  const common = new Set(procChecks(ref).filter((f) => mine.has(f.id)).map((f) => f.id));
   out.push(...both((s) => procsLost(s, common), me, ref, (y, r) => ({ key: 'procs', you: y, ref: r, kind: 'rate', better: 'less' })));
   const main = mainCooldown(ref) ?? mainCooldown(me);
   if (main) {
@@ -234,10 +234,11 @@ const rate = (c: number, h: number) => (h > 0 ? c / h : null);
 function critFacts(me: Sample, ref: Sample): Fact[] {
   const inBursts = (s: Sample) => rate(sum(s.player.bursts ?? [], (b) => b.crits), sum(s.player.bursts ?? [], (b) => b.hits));
   return [
+    // primeiro o que o ganho mede: um golpe forte que critica pesa mais que a taxa
+    { key: 'critShare', you: critAmount(me.player) / total(me.player), ref: critAmount(ref.player) / total(ref.player), kind: 'rate', better: 'more' },
     ...both((s) => rate(crits(s.player), hits(s.player)), me, ref, (y, r) => ({ key: 'critRate', you: y, ref: r, kind: 'rate', better: 'more' })),
     ...both((s) => s.player.setup?.stats.crit || null, me, ref, (y, r) => ({ key: 'critStat', you: y, ref: r, kind: 'points', better: null })),
     ...both(inBursts, me, ref, (y, r) => ({ key: 'critBurst', you: y, ref: r, kind: 'rate', better: 'more' })),
-    { key: 'critShare', you: critAmount(me.player) / total(me.player), ref: critAmount(ref.player) / total(ref.player), kind: 'rate', better: 'more' },
   ];
 }
 

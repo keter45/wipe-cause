@@ -59,15 +59,18 @@ export function PerfShareCard({
             {t.pullInfo(me.pull.pullNumber, me.pull.success, mmss(me.pull.durationMs))} · {t.comparedWith(refName)}
           </div>
         </div>
-        <div className={`share-big ${diff < -3 ? 'warn' : ''}`}>{ro > 0 ? `${diff >= 0 ? '+' : ''}${diff.toFixed(0)}%` : ''}</div>
+        {/* com as causas, a diferença e os números já estão nos cartões */}
+        {!split && <div className={`share-big ${diff < -3 ? 'warn' : ''}`}>{ro > 0 ? `${diff >= 0 ? '+' : ''}${diff.toFixed(0)}%` : ''}</div>}
       </header>
 
-      <div className="kpis">
-        <Stat label={t.perSecondAlive(healer)} mine={num(mo)} ref={num(ro)} />
-        <Stat label={t.timeAlive} mine={mmss(me.player.aliveMs ?? 0)} ref={mmss(ref_.player.aliveMs ?? 0)} />
-        <Stat label={t.cpm} mine={totalCpm(me).toFixed(1)} ref={totalCpm(ref_).toFixed(1)} />
-        <Stat label={t.itemLevel} mine={me.player.setup?.itemLevel.toFixed(1) ?? '—'} ref={ref_.player.setup?.itemLevel.toFixed(1) ?? '—'} />
-      </div>
+      {!split && (
+        <div className="kpis">
+          <Stat label={t.perSecondAlive(healer)} mine={num(mo)} ref={num(ro)} />
+          <Stat label={t.timeAlive} mine={mmss(me.player.aliveMs ?? 0)} ref={mmss(ref_.player.aliveMs ?? 0)} />
+          <Stat label={t.cpm} mine={totalCpm(me).toFixed(1)} ref={totalCpm(ref_).toFixed(1)} />
+          <Stat label={t.itemLevel} mine={me.player.setup?.itemLevel.toFixed(1) ?? '—'} ref={ref_.player.setup?.itemLevel.toFixed(1) ?? '—'} />
+        </div>
+      )}
 
       {split && <CauseCards split={split} />}
       {split && full && <div className="why-all">{split.causes.map((c) => <CauseFacts key={c.key} cause={c} />)}</div>}
