@@ -171,7 +171,8 @@ sem o bônus do crítico (`D` − metade do dano crítico).
 - **Cobertura:** se menos de metade do dano da referência sai de habilidade do guia com cast, Casts e Força
   viram uma causa só, **Golpes e pets**.
 - **Selo do crítico:** "sorte" quando o efeito no dano cabe no que o acaso explica (2 desvios); "status"
-  quando passa disso e o status de crítico difere 5% ou mais no mesmo sentido; sem selo nos outros casos.
+  quando passa disso e o status de crítico difere 5% ou mais no mesmo sentido; sem selo nos outros casos
+  e abaixo de 0,5% do dano da referência.
 - **Contagens** (cooldown principal, poções, Power Infusion, dano nos bursts) valem no tempo em que os dois
   estavam vivos. A poção tomada antes do pull conta: o núcleo a vê pela saída do buff.
 - Força é resto de conta. A tela mostra os números ao lado, sem dizer que um item específico causou a perda.
@@ -190,15 +191,16 @@ sem o bônus do crítico (`D` − metade do dano crítico).
   Deathmark não vira um burst a mais e não desalinha o pareamento por ordem.
 - O núcleo guarda o burst já somado, com as 8 habilidades de mais dano, e não o dano por segundo: 56 KB num
   pull de 7 minutos com 25 jogadores. A versão enxuta da Evolução não leva os bursts.
-- `src/lib/guildCodec.ts` leva os campos novos no JSON dos jogadores, sem mudança de formato. Noite antiga sem eles abre como hoje.
+- `src/lib/guildCodec.ts` leva os campos novos no JSON dos jogadores, sem mudança de formato (as
+  habilidades do guia numa lista ao lado dos casts, que são binários). Noite antiga sem eles abre como hoje.
 - Marcar as 27 specs de dano e conferir: `scripts/rotation/burst-check.mjs` lista, por spec, os cooldowns com
-  os quais o dano sobe. OK quando o marcado sobe 1,2 vez ou mais e nenhum outro sobe 1,5 vez fora das
-  janelas; REVISAR quando não.
+  os quais o dano sobe. OK quando o marcado sobe 1,2 vez ou mais e nenhum outro do guia (recarga de 40 s ou
+  mais, 10 usos ou mais) sobe 1,5 vez fora das janelas; REVISAR quando não; SEM DADO sem usos nos logs.
 
 ### A referência
 
 - **Comando novo `wcl_reference`** (`src-tauri/src/wcl_source.rs` e o worker do site): recebe o report, o
-  fight, o jogador e o corte. Faz a consulta do fight e a de eventos com um filtro: os dela e dos pets, o que
+  fight, o jogador e o corte. Recebe a consulta do fight, que a tela já fez, e faz a de eventos com um filtro: os dela e dos pets, o que
   cai nela, as mortes, os casts do boss e o dano de um tank (diz quando a raide batia, com poucos eventos).
   Passa pelo `WclAnalyzer` que já existe e
   devolve o mesmo `Pull` de sempre, só com ela.
@@ -210,14 +212,15 @@ sem o bônus do crítico (`D` − metade do dano crítico).
 - **Substitui** a montagem à mão do `loadTop` para DPS e tank. Healer fica no caminho atual.
 - **Na raide:** a referência já está na noite, com tudo, mas o pull dela não é recortado: a comparação é por
   segundo vivo de cada um. A escolhida sozinha viveu pelo menos 60% do seu tempo, para um pull curto, que só
-  tem o burst do começo, não virar a régua.
+  tem o burst do começo, não virar a régua; sem ninguém assim, o Desempenho escolhe entre todos.
 
 ### Tela
 
 - **`perf/CauseCards.tsx`:** a diferença total e as quatro causas (cartão com valor, barra e uma linha), e os
-  números da causa aberta em `PairBars`. Abre na causa que mais custou. Causa a seu favor fica em verde.
-- **`perf/NightStrip.tsx`:** uma barra por pull com a % da referência no mesmo tempo. Sai da linha do tempo de
-  dano que ela já tem, sem nova análise.
+  números da causa aberta em `PairBars`. Abre na causa que mais custou. Causa a seu favor em 1% ou
+  mais fica em verde.
+- **`perf/NightStrip.tsx`:** uma barra por pull com a % da referência no mesmo tempo. Contra um top, usa a
+  linha do tempo dele no corte do seu pull mais longo: no máximo uma análise a mais, sem baixar de novo.
 - **`perf/Bursts.tsx`:** o mapa (duas faixas ligadas por ordem) e uma linha por burst: horário, "+14 s" quando
   passa de 5 s, cooldowns com ícone, duas barras de dano, diferença e crítico dos dois na mesma régua, com o
   número de golpes na dica. O clique abre o `CastTimeline` que já existe e "A menos"; o ▶ do vídeo fica na linha.
@@ -234,8 +237,8 @@ sem o bônus do crítico (`D` − metade do dano crítico).
   Os bursts dele abrem só com os cooldowns que abriram os seus.
 - **Imagem de compartilhar (`PerfCard`):** usa as causas e os bursts novos.
 
-A regra de utilidade e racial da branch `fix/perf-utility-racials` vale aqui: racial que só um dos dois tem não
-abre burst: só abre o que tem `burst: true` no guia da spec.
+Racial que só um dos dois tem não abre burst: só abrem janela as habilidades com `burst: true` e os
+`burst_buffs` do guia da spec.
 
 ## Alternatives Considered
 
@@ -275,7 +278,7 @@ abre burst: só abre o que tem `burst: true` no guia da spec.
 
 ### Verification Plan
 
-- **Rust:** crítico por habilidade; janela com cooldowns juntos, na morte e no corte; toda spec de dano com
+- **Rust:** crítico por habilidade; janela com cooldowns juntos e no corte; toda spec de dano com
   pelo menos um `burst`.
 - **TypeScript:** as causas somam a diferença (inclusive iguais e com ganho); cobertura baixa junta duas;
   selo de sorte e de status; pareamento por ordem com sobra dos dois lados; codec ida e volta, com e sem os
