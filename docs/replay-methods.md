@@ -48,7 +48,7 @@ ficam as regras e o método, que valem para qualquer boss.
 
 A imagem do raidplan.io fica em `public/arenas/<encounter>.webp` (`image` em `data/arenas.json`; a URL de
 origem em `source`). O `arena-fit --write` grava a imagem junto com o encaixe, e o `npm run arenas:images`
-baixa de novo quando o raidplan troca a versão. O app e o site servem a imagem da mesma origem: sem
+baixa as que faltam (com os ids, `-- 3420 3455`, baixa de novo: o raidplan trocou a versão). O app e o site servem a imagem da mesma origem: sem
 depender do raidplan na hora de usar, e o clipe pode desenhá-la (o CDN do raidplan não manda CORS). O mapa
 dá o crédito no canto ("Mapa: RaidPlan.io"). Design: [web-clip-arena.md](designs/web-clip-arena.md).
 
@@ -318,7 +318,7 @@ meça a distância de cada atingido até o centro (o meio do soak) e escolha o r
 
 - **Boss novo:** `npm run boss:new -- <encounter_id> [--log <log>] [--tops N]` roda coleta, rascunho, as
   medidas abaixo, arena e conferência (skill `boss-new`, design [boss-new.md](designs/boss-new.md)).
-- **Medidas versionadas:** cada método desta página é um subcomando do
+- **Medidas versionadas:** os métodos de medida têm um subcomando no
   `wipe-cli probe <medida> <log | pasta do WCL>[,...] --encounter <id> [--difficulty 16] [--json]`:
   `ids` (papel de cada spell no log), `units` (posição, vida e onde cada npc nasce), `falloff` (dano bruto por
   faixa de 5 jd), `pulse-radius` (raio por pulso, Youden), `ahead` (ponto na frente de quem lança), `cone`,
@@ -341,7 +341,7 @@ meça a distância de cada atingido até o centro (o meio do soak) e escolha o r
   sentido horário. `wipe-cli wcl <pasta> --spells` lista as spells do boss.
 - Posição numa linha com advanced logging: os dois decimais seguidos de um inteiro (o uiMapID) e de
   outro decimal (a direção) são x e y, em qualquer tipo de evento. O bloco é de quem lançou, menos no
-  dano (`SPELL_DAMAGE`, `SPELL_PERIODIC_DAMAGE`), em que é do alvo. `SPELL_SUMMON`, `SPELL_ABSORBED`
+  dano (`SPELL_DAMAGE`, `SPELL_PERIODIC_DAMAGE`) e na cura (`SPELL_HEAL`, `SPELL_PERIODIC_HEAL`), em que é do alvo. `SPELL_SUMMON`, `SPELL_ABSORBED`
   e `UNIT_DIED` não trazem o bloco; no `SPELL_CAST_START` de inimigo, o motor lê o bloco quando ele vem
   (`advanced_at` em `analysis.rs`). A direção é em radianos no mesmo sistema das
   posições: o ponto à frente fica em `(x + R cos f, y + R sin f)`.

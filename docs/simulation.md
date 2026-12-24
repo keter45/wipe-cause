@@ -129,13 +129,13 @@ para healer). Um clique simula: 1000 iterações dão as médias (DPS, dano por 
 média. O resultado vira um `Sample` (o mesmo pull, com um player "SimulationCraft"), e as seções da
 comparação com os tops (KPIs, diferenças principais, onde abriu vantagem, bursts, cooldowns, casts
 por habilidade, poção) comparam com ele. Fica salvo em `<dados>/simc/saved/` por player + boss +
-dificuldade + noite (`src/lib/botSim.ts`). O perfil usado aparece no fim, para conferir ou colar no
-Raidbots. Em dev no navegador: `WIPE_DEV_SIMC_EXE` (`vite.config.ts`) faz o vite rodar um simc local.
+dificuldade + noite (`src/lib/botSim.ts`). O perfil usado fica na ficha do topo do resultado,
+recolhido, para conferir ou colar no Raidbots. Em dev no navegador: `WIPE_DEV_SIMC_EXE` (`vite.config.ts`) faz o vite rodar um simc local.
 
 
-**A) Números agregados**, com várias iterações (≈1000): DPS, dano por habilidade, dano ao longo da luta
-e casts por minuto de cada skill. Os procs desperdiçados e os cooldowns segurados vêm das lutas avulsas
-(item B). Mesma tela da comparação com os tops, com o robô no lugar deles.
+**A) Números agregados**, com várias iterações (≈1000): DPS, dano por habilidade e dano ao longo da luta.
+Os casts (e os casts por minuto) vêm da luta avulsa de DPS mais perto da média; os procs desperdiçados e os
+cooldowns segurados, de todas as lutas avulsas (item B). Mesma tela da comparação com os tops, com o robô no lugar deles.
 
 **B) Decisões**, com o log de ações do robô em várias seeds: com cada proc
 ativo, o que o robô escolhe e com que frequência; os cooldowns, pela recarga.
