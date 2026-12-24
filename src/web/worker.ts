@@ -50,7 +50,7 @@ const handlers: Record<string, (args: any[], progress: Progress) => unknown> = {
    */
   wclSlimResponse: ([text, sliceEnd]) => {
     const page = readPage(text);
-    if ('errors' in page) return page;
+    if (!('data' in page)) return page;
     return { next: page.next, slim: slimSlicePage(JSON.stringify(page.data), sliceEnd) };
   },
   wclPushSlim: ([id, events]) => session(id).pushSlim(events),

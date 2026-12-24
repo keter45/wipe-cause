@@ -1,4 +1,4 @@
-// Uma página que se repete: a importação para em vez de pedi-la para sempre.
+// Uma página que se repete ou vem sem os eventos: a importação para com erro e não guarda nada.
 
 import { beforeEach, expect, it, vi } from 'vitest';
 
@@ -14,8 +14,9 @@ vi.mock('./engine', () => ({
     if (method === 'wclFilter') return 'f';
     if (method === 'wclFinish') return JSON.stringify({ report: {}, summary: {} });
     if (method !== 'wclSlimResponse') return undefined;
-    const { data, nextPageTimestamp } = JSON.parse(args[0] as string).data.reportData.report.events;
-    return { next: nextPageTimestamp, slim: JSON.stringify(data) };
+    const { readPage } = await import('./wclPage');
+    const page = readPage(args[0] as string);
+    return 'data' in page ? { next: page.next, slim: JSON.stringify(page.data) } : page;
   },
 }));
 vi.mock('./store', () => ({
@@ -30,14 +31,14 @@ vi.mock('./store', () => ({
 import { analyzeReports } from './wcl';
 
 const asked: number[] = [];
-/** A API falsa: `next(início)` = a próxima página. */
-const api = (next: (start: number) => number | null) =>
+/** A API falsa: `next(início)` = a próxima página; `events` = falso, responde sem a lista. */
+const api = (next: (start: number) => number | null, events = true) =>
   vi.stubGlobal('fetch', async (_url: string, init: { body: string }) => {
     const { variables: v } = JSON.parse(init.body);
     if (v.fight == null) return Response.json({ data: { reportData: { report: { startTime: 1, endTime: 10_000_000, fights: [] } } } });
     asked.push(v.fight);
     if (asked.length > 50) return new Response('', { status: 418 });
-    return Response.json({ data: { reportData: { report: { events: { data: [{ t: v.start }], nextPageTimestamp: next(v.start) } } } } });
+    return Response.json({ data: { reportData: { report: { events: events ? { data: [{ t: v.start }], nextPageTimestamp: next(v.start) } : null } } } });
   });
 
 beforeEach(() => {
@@ -55,4 +56,10 @@ it('a página que não avança é erro, e nada dela fica guardado', async () => 
     expect(asked.length).toBeLessThanOrEqual(4);
     expect(saved.size).toBe(0);
   }
+});
+
+it('uma resposta sem os eventos é erro no idioma da tela, e nada dela fica guardado', async () => {
+  api(() => null, false);
+  await expect(analyzeReports(['abc'], 0, 0, '[]', () => {})).rejects.toBe('O Warcraft Logs respondeu sem os eventos do fight; tente de novo.');
+  expect(saved.size).toBe(0);
 });

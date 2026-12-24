@@ -363,8 +363,9 @@ async function feedFights(sid: number, wanted: Wanted[], onPage?: (fight: number
     fetch: async (i, s, from) => {
       const end = slices[i][s][1];
       const text = await apiText(EVENTS_QUERY, { code: wanted[i].code, fight: wanted[i].fight.id, start: from, end, filter });
-      const r = await call<{ errors?: string[]; next?: number | null; slim?: string }>('wclSlimResponse', [text, s < slices[i].length - 1 ? end : null]);
+      const r = await call<{ errors?: string[]; noEvents?: boolean; next?: number | null; slim?: string }>('wclSlimResponse', [text, s < slices[i].length - 1 ? end : null]);
       if (r.errors?.length) throw m().wclQuery(r.errors.join('; '));
+      if (r.noEvents) throw m().wclNoEvents;
       return { page: r.slim ?? '[]', next: nextPage(r.next, from) };
     },
     onPage,
