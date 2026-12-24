@@ -4,6 +4,7 @@
 
 import init, { analyzeFile, checkTuning, eventSlices, eventsFilter, fightReplay, peekFile, rulesBase, rulesViewBase, setEnglish, slimSlicePage, WclSession } from 'wipe-wasm/wipe_wasm.js';
 import wasmUrl from 'wipe-wasm/wipe_wasm_bg.wasm?url';
+import { readPage } from './wclPage';
 
 declare const FileReaderSync: { new (): { readAsArrayBuffer(b: Blob): ArrayBuffer } };
 
@@ -48,12 +49,9 @@ const handlers: Record<string, (args: any[], progress: Progress) => unknown> = {
    * próxima página e os eventos enxutos; a página passa para a sessão depois, na ordem.
    */
   wclSlimResponse: ([text, sliceEnd]) => {
-    const json = JSON.parse(text);
-    const errors: string[] = (json.errors ?? []).map((e: any) => e.message).filter(Boolean);
-    if (errors.length) return { errors };
-    const events = json.data?.reportData?.report?.events ?? {};
-    const slim = slimSlicePage(JSON.stringify(events.data ?? []), sliceEnd);
-    return { next: events.nextPageTimestamp ?? null, slim };
+    const page = readPage(text);
+    if (!('data' in page)) return page;
+    return { next: page.next, slim: slimSlicePage(JSON.stringify(page.data), sliceEnd) };
   },
   wclPushSlim: ([id, events]) => session(id).pushSlim(events),
   wclBeginReplay: ([id, report, fight]) => session(id).beginReplay(report, fight),

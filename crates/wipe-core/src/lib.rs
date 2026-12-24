@@ -6,6 +6,7 @@ pub mod data;
 pub mod fight;
 pub mod gaze;
 pub mod i18n;
+pub mod local_pulls;
 pub mod orbs;
 pub mod pairing;
 #[cfg(not(target_arch = "wasm32"))]
