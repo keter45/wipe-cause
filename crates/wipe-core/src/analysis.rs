@@ -7,7 +7,9 @@ use crate::report::*;
 use crate::replay::{self, Trails};
 use crate::rotation::{RotationBook, RotationTracker};
 use crate::rules::{AuraClear, CastWaveInfo, RuleBook, RuleTracker, SoakInfo};
-use std::collections::{HashMap, HashSet, VecDeque};
+use crate::{GuidMap, GuidSet};
+use crate::{HashMap, HashSet};
+use std::collections::VecDeque;
 
 /// Janela do death recap.
 /// Origem de dano do ambiente (queda, lava...) e de dano sem origem no log: marcadores que a
@@ -92,20 +94,57 @@ const GROUND_BEFORE_MS: i64 = 10_000;
 const ADVANCED_LENS: [usize; 5] = [19, 17, 20, 21, 18];
 
 fn hex(s: &str) -> u32 {
+    // `0x` e até 8 dígitos (toda linha normal), sem montar o buscador de texto do `trim_start_matches`
+    if let Some(digits) = s.as_bytes().strip_prefix(b"0x").filter(|d| (1..=8).contains(&d.len())) {
+        if let Some(v) = digits.iter().try_fold(0u32, |v, &b| Some(v << 4 | char::from(b).to_digit(16)?)) {
+            return v;
+        }
+    }
     u32::from_str_radix(s.trim_start_matches("0x"), 16).unwrap_or(0)
 }
 fn num(s: Option<&&str>) -> i64 {
-    s.and_then(|v| v.parse::<f64>().ok()).map(|v| v as i64).unwrap_or(0)
+    let Some(v) = s else { return 0 };
+    let b = v.as_bytes();
+    // até 15 dígitos o f64 é exato: mesmo valor sem passar por ele
+    if (1..=15).contains(&b.len()) && b.iter().all(u8::is_ascii_digit) {
+        return b.iter().fold(0, |n, &d| n * 10 + i64::from(d - b'0'));
+    }
+    v.parse::<f64>().map(|v| v as i64).unwrap_or(0)
 }
 fn is_guid_like(s: &str) -> bool {
     s == NIL_GUID || (s.len() > 8 && s.contains('-'))
 }
 pub(crate) fn npc_id(guid: &str) -> Option<u32> {
     // Creature-0-3767-2769-12345-257361-0000ABCDEF -> penúltimo segmento
-    if !(guid.starts_with("Creature-") || guid.starts_with("Vehicle-")) {
+    if !matches!(guid.as_bytes().first(), Some(b'C' | b'V')) || !(guid.starts_with("Creature-") || guid.starts_with("Vehicle-")) {
         return None;
     }
-    guid.rsplit('-').nth(1).and_then(|s| s.parse().ok())
+    let b = guid.as_bytes();
+    let end = b.iter().rposition(|&c| c == b'-')?;
+    let start = b[..end].iter().rposition(|&c| c == b'-').map_or(0, |i| i + 1);
+    guid[start..end].parse().ok()
+}
+
+/// Os campos de uma linha para o `feed`. Dos eventos que ele não usa (SPELL_AURA_REFRESH, *_SUPPORT,
+/// SPELL_CAST_FAILED...) só vêm os 9 primeiros: ele olha no máximo quem fez, em quem, e se há 9.
+/// Evento novo no `match` do `feed` entra aqui também.
+pub(crate) fn feed_fields<'a>(rest: &'a str, f: &mut Vec<&'a str>) {
+    let event = rest.as_bytes().iter().take(32).position(|&b| b == b',').map_or(rest, |i| &rest[..i]);
+    let unused = (event.starts_with("SPELL_") || event.starts_with("SWING_") || event.starts_with("RANGE_"))
+        && !matches!(
+            event,
+            "SPELL_DAMAGE" | "SPELL_PERIODIC_DAMAGE" | "RANGE_DAMAGE" | "SPELL_BUILDING_DAMAGE" | "SWING_DAMAGE" | "SWING_DAMAGE_LANDED"
+                | "SPELL_MISSED" | "SPELL_PERIODIC_MISSED" | "SWING_MISSED"
+                | "SPELL_HEAL" | "SPELL_PERIODIC_HEAL" | "SPELL_ABSORBED" | "SPELL_ENERGIZE"
+                | "SPELL_CAST_SUCCESS" | "SPELL_CAST_START" | "SPELL_EMPOWER_START"
+                | "SPELL_AURA_APPLIED" | "SPELL_AURA_REMOVED" | "SPELL_AURA_APPLIED_DOSE" | "SPELL_AURA_REMOVED_DOSE"
+                | "SPELL_INTERRUPT" | "SPELL_DISPEL" | "SPELL_RESURRECT" | "SPELL_SUMMON"
+        );
+    if unused {
+        crate::tokenizer::split_first(rest, f, 9);
+    } else {
+        crate::tokenizer::split_fields(rest, f);
+    }
 }
 
 /// Bloco do advanced combat logging.
@@ -125,8 +164,28 @@ pub(crate) struct Advanced<'a> {
     pub(crate) len: usize,
 }
 
-fn is_decimal(s: &str) -> bool {
-    s.contains('.') && s.parse::<f64>().is_ok()
+fn decimal(s: &str) -> Option<f32> {
+    // `-1234.56`: até 2^24 o numerador e a potência de dez são exatos em f32, e uma divisão só arredonda
+    // como o parse; o resto (expoente, sinal de mais, número longo) fica com ele
+    let (minus, digits) = match s.as_bytes() {
+        [b'-', d @ ..] => (true, d),
+        d => (false, d),
+    };
+    if (3..=9).contains(&digits.len()) {
+        let (mut n, mut dot, mut plain) = (0u32, usize::MAX, true);
+        for (i, &b) in digits.iter().enumerate() {
+            match b {
+                b'0'..=b'9' => n = n * 10 + u32::from(b - b'0'),
+                b'.' if dot == usize::MAX => dot = i,
+                _ => plain = false,
+            }
+        }
+        if plain && dot != usize::MAX && n < 1 << 24 {
+            let v = n as f32 / [1.0f32, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8][digits.len() - 1 - dot];
+            return Some(if minus { -v } else { v });
+        }
+    }
+    if s.contains('.') { s.parse().ok() } else { None }
 }
 
 /// O bloco começa com guid,owner,hp,maxHp e termina com posX,posY,uiMapID,facing,level.
@@ -137,25 +196,23 @@ pub(crate) fn advanced_at<'a>(f: &[&'a str], at: usize) -> Option<Advanced<'a>> 
     }
     let hp = f[at + 2].parse::<i64>().ok()?;
     let max_hp = f[at + 3].parse::<i64>().ok()?;
-    let len = ADVANCED_LENS.into_iter().find(|&len| {
-        f.len() >= at + len && {
-            let end = &f[at + len - 5..at + len];
-            is_decimal(end[0])
-                && is_decimal(end[1])
-                && end[2].parse::<i64>().is_ok()
-                && (is_decimal(end[3]) || end[3] == "nil")
-                && end[4].parse::<i64>().is_ok()
+    let (len, x, y, facing) = ADVANCED_LENS.into_iter().find_map(|len| {
+        let end = f.get(at + len - 5..at + len)?;
+        let (x, y) = (decimal(end[0])?, decimal(end[1])?);
+        end[2].parse::<i64>().ok()?;
+        let facing = decimal(end[3]);
+        if facing.is_none() && end[3] != "nil" {
+            return None;
         }
+        end[4].parse::<i64>().ok()?;
+        Some((len, x, y, facing.filter(|angle| angle.is_finite())))
     })?;
-    let x = f[at + len - 5].parse().unwrap_or(0.0);
-    let y = f[at + len - 4].parse().unwrap_or(0.0);
-    let facing = f[at + len - 2].parse::<f32>().ok().filter(|angle| angle.is_finite());
     // powerType, currentPower, maxPower, powerCost vêm logo antes da posição (no 12.x há dois campos a mais no meio)
     let power = (|| Some((f[at + len - 9].parse().ok()?, f[at + len - 8].parse().ok()?, f[at + len - 7].parse().ok()?)))();
     Some(Advanced { info_guid: f[at], owner_guid: f[at + 1], hp, max_hp, x, y, facing, power, len })
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct PlayerAcc {
     name: String,
     spec_id: Option<u32>,
@@ -229,6 +286,7 @@ fn add_at(v: &mut Vec<i64>, rel: i64, amount: i64) {
     v[i] += amount;
 }
 
+#[derive(Clone)]
 struct ActiveDebuff {
     name: String,
     stacks: u32,
@@ -236,6 +294,7 @@ struct ActiveDebuff {
     applied_t: i64,
 }
 
+#[derive(Clone)]
 struct UnitHp {
     name: String,
     hp: i64,
@@ -243,7 +302,7 @@ struct UnitHp {
     pos: Option<(f32, f32, i64)>,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct EnemySpellAcc {
     name: String,
     sources: HashSet<String>,
@@ -288,13 +347,13 @@ fn by_target(m: &HashMap<String, Vec<i64>>, analyzed_ms: i64) -> Vec<TargetDamag
 fn by_spell(m: &HashMap<(u32, bool), (String, i64)>) -> Vec<SpellAmount> {
     let mut v: Vec<SpellAmount> =
         m.iter().filter(|(_, (_, a))| *a > 0).map(|((id, pet), (name, amount))| SpellAmount { spell_id: *id, name: name.clone(), amount: *amount, pet: *pet }).collect();
-    v.sort_by(|a, b| b.amount.cmp(&a.amount).then(a.spell_id.cmp(&b.spell_id)));
+    v.sort_by(|a, b| b.amount.cmp(&a.amount).then(a.spell_id.cmp(&b.spell_id)).then(a.pet.cmp(&b.pet)));
     v
 }
 
 /// Note de CDs de cura: a raide sem tanks segundo a segundo (vivos, abaixo de LOW_PCT, vida máxima e
 /// dano inevitável) e o dano inevitável por spell inimiga, só com o que passa de ENEMY_HIT_FLOOR.
-fn raid_series(players: &HashMap<String, PlayerAcc>, n: usize, data: &GameData) -> (Option<RaidSeries>, Vec<(u32, u32, i64)>) {
+fn raid_series(players: &GuidMap<PlayerAcc>, n: usize, data: &GameData) -> (Option<RaidSeries>, Vec<(u32, u32, i64)>) {
     let raid: Vec<&PlayerAcc> = players
         .values()
         .filter(|p| p.spec_id.and_then(|s| data.specs.get(&s)).is_none_or(|s| s.role != "tank"))
@@ -304,7 +363,7 @@ fn raid_series(players: &HashMap<String, PlayerAcc>, n: usize, data: &GameData) 
         return (None, Vec::new());
     }
     let mut s = RaidSeries { alive: vec![0; n], low: Some(vec![0; n]), max_hp_k: vec![0; n], unavoidable_k: vec![0; n] };
-    let mut hits: HashMap<(u32, u32), i64> = HashMap::new();
+    let mut hits: HashMap<(u32, u32), i64> = HashMap::default();
     for p in &raid {
         for (i, &st) in p.sec_state.iter().enumerate().take(n) {
             if st > 0 {
@@ -377,11 +436,13 @@ fn start_rotation(p: &mut PlayerAcc) {
 }
 
 /// Morte ainda sem a checagem de defensivos disponíveis (feita depois, com dados do log inteiro).
+#[derive(Clone)]
 pub(crate) struct PendingDeath {
     pub death: Death,
     pub casts_before: Vec<(u32, i64)>,
 }
 
+#[derive(Clone)]
 pub(crate) struct PullBuilder {
     /// quem gravou o log (flag "meu" nos eventos do próprio player)
     owner: Option<String>,
@@ -393,9 +454,9 @@ pub(crate) struct PullBuilder {
     start_local: String,
     tz_offset_hours: f64,
     last_ms: i64,
-    players: HashMap<String, PlayerAcc>,
-    pet_owner: HashMap<String, String>,
-    enemies: HashMap<String, UnitHp>,
+    players: GuidMap<PlayerAcc>,
+    pet_owner: GuidMap<String>,
+    enemies: GuidMap<UnitHp>,
     enemy_spells: HashMap<u32, EnemySpellAcc>,
     deaths: Vec<PendingDeath>,
     rules: Option<RuleTracker>,
@@ -419,7 +480,7 @@ pub(crate) struct PullBuilder {
     /// segundos do pull em que alguém da raid acertou um inimigo
     raid_active: Vec<bool>,
     /// players vivos abaixo de INJURED_PCT agora, e os segundos do pull com alguém assim
-    injured: HashSet<String>,
+    injured: GuidSet,
     injured_secs: Vec<bool>,
     /// note de CDs de cura: até qual segundo o estado de cada player já foi guardado, e os CDs de
     /// cura (spell de cura → cast do CD)
@@ -502,48 +563,48 @@ impl PullBuilder {
             start_local: start_local.to_string(),
             tz_offset_hours: tz,
             last_ms: t,
-            players: HashMap::new(),
-            pet_owner: HashMap::new(),
-            enemies: HashMap::new(),
-            enemy_spells: HashMap::new(),
+            players: GuidMap::default(),
+            pet_owner: GuidMap::default(),
+            enemies: GuidMap::default(),
+            enemy_spells: HashMap::default(),
             deaths: Vec::new(),
             death_cutoff,
             cutoff_t: None,
-            hp_at_cutoff: HashMap::new(),
+            hp_at_cutoff: HashMap::default(),
             phase_hp_at_cutoff: None,
             boss_hp_line: Vec::new(),
             boss_hp_at: None,
             cut_at: None,
-            last_cast: HashMap::new(),
+            last_cast: HashMap::default(),
             rezzes: Vec::new(),
             raid_active: Vec::new(),
-            injured: HashSet::new(),
+            injured: GuidSet::default(),
             injured_secs: Vec::new(),
             secs_done: 0,
-            heal_cds: HashMap::new(),
+            heal_cds: HashMap::default(),
             trails: Trails::default(),
             ground_kinds: Vec::new(),
             ground_marks: Vec::new(),
             spot_hits: Vec::new(),
             blast_events: Vec::new(),
             markers: Vec::new(),
-            ground_last: HashMap::new(),
+            ground_last: HashMap::default(),
             boss_casts: Vec::new(),
-            boss_target: HashMap::new(),
-            open_casts: HashMap::new(),
-            pickup_since: HashMap::new(),
+            boss_target: HashMap::default(),
+            open_casts: HashMap::default(),
+            pickup_since: HashMap::default(),
             pickups: Vec::new(),
             unit_auras: Vec::new(),
-            unit_aura_open: HashMap::new(),
-            wave_marks: HashMap::new(),
+            unit_aura_open: HashMap::default(),
+            wave_marks: HashMap::default(),
             waves: Vec::new(),
-            seen: HashMap::new(),
+            seen: HashMap::default(),
             seen_npcs,
-            last_line: HashMap::new(),
+            last_line: HashMap::default(),
             last_line_npcs,
             clear_auras,
             aura_gains: Vec::new(),
-            cast_slows: HashMap::new(),
+            cast_slows: HashMap::default(),
             fight: None,
         }
     }
@@ -577,12 +638,30 @@ impl PullBuilder {
         self.cutoff_t.is_some()
     }
 
+    /// Sem corte de mortes: ele teria valido com `cutoff`? (antes do corte toda morte conta)
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn reached(&self, cutoff: u32) -> bool {
+        cutoff > 0 && self.deaths.len() >= cutoff as usize
+    }
+
     fn counting(&self) -> bool {
         self.cutoff_t.is_none()
     }
 
-    fn rel(&self, t: i64) -> i64 {
+    pub(crate) fn rel(&self, t: i64) -> i64 {
         t - self.start_ms
+    }
+
+    /// Já morreu alguém e as estatísticas ainda contam: uma releitura pode partir daqui.
+    pub(crate) fn worth_saving(&self) -> bool {
+        !self.deaths.is_empty() && self.cutoff_t.is_none()
+    }
+
+    /// O builder como a releitura o teria neste ponto: sem corte de mortes, cortando em `cut_at`.
+    pub(crate) fn for_reread(mut self, cut_at: Option<i64>) -> Self {
+        self.death_cutoff = 0;
+        self.cut_at = cut_at;
+        self
     }
 
     fn is_group_player(guid: &str, flags: u32) -> bool {
@@ -600,7 +679,10 @@ impl PullBuilder {
     }
 
     fn player(&mut self, guid: &str, name: &str) -> &mut PlayerAcc {
-        let p = self.players.entry(guid.to_string()).or_default();
+        if !self.players.contains_key(guid) {
+            self.players.insert(guid.to_string(), PlayerAcc::default());
+        }
+        let p = self.players.get_mut(guid).expect("player inserted above");
         if p.name.is_empty() && !name.is_empty() && name != "nil" {
             p.name = name.to_string();
         }
@@ -608,6 +690,14 @@ impl PullBuilder {
     }
 
     /// Dono (player) de uma unidade: o próprio player, ou o dono do pet/guardião.
+    /// `owner_of` sem copiar o guid quando a unidade já é o player.
+    fn owner_ref<'g>(&self, guid: &'g str, flags: u32) -> Option<std::borrow::Cow<'g, str>> {
+        if Self::is_group_player(guid, flags) {
+            return Some(std::borrow::Cow::Borrowed(guid));
+        }
+        self.owner_of(guid, flags).map(std::borrow::Cow::Owned)
+    }
+
     fn owner_of(&self, guid: &str, flags: u32) -> Option<String> {
         if Self::is_group_player(guid, flags) {
             return Some(guid.to_string());
@@ -671,7 +761,10 @@ impl PullBuilder {
             return;
         }
         let pct = (adv.hp as f32 / adv.max_hp as f32 * 100.0).clamp(0.0, 100.0);
-        if adv.owner_guid != NIL_GUID && adv.owner_guid.starts_with("Player-") {
+        if adv.owner_guid != NIL_GUID
+            && adv.owner_guid.starts_with("Player-")
+            && self.pet_owner.get(adv.info_guid).is_none_or(|o| o != adv.owner_guid)
+        {
             self.pet_owner.insert(adv.info_guid.to_string(), adv.owner_guid.to_string());
         }
         let rel = self.last_ms - self.start_ms;
@@ -696,7 +789,9 @@ impl PullBuilder {
                 fc.hp(adv.info_guid, pct, rel);
             }
             if pct < INJURED_PCT && adv.hp > 0 {
-                self.injured.insert(adv.info_guid.to_string());
+                if !self.injured.contains(adv.info_guid) {
+                    self.injured.insert(adv.info_guid.to_string());
+                }
             } else {
                 self.injured.remove(adv.info_guid);
             }
@@ -717,12 +812,10 @@ impl PullBuilder {
             return;
         };
         if Self::is_enemy(adv.info_guid, flags) {
-            let e = self.enemies.entry(adv.info_guid.to_string()).or_insert_with(|| UnitHp {
-                name: name.to_string(),
-                hp: adv.hp,
-                max_hp: adv.max_hp,
-                pos: None,
-            });
+            if !self.enemies.contains_key(adv.info_guid) {
+                self.enemies.insert(adv.info_guid.to_string(), UnitHp { name: name.to_string(), hp: adv.hp, max_hp: adv.max_hp, pos: None });
+            }
+            let e = self.enemies.get_mut(adv.info_guid).expect("enemy inserted above");
             // vida chegou a 0 agora (boss que vira outra fase sem morrer no log, ex.: o Zul'jan no fim da P1)
             // (a vida pode parar em 1 ponto, imune na troca de fase: conta abaixo de 0,1%)
             let zeroed = e.hp * 1000 > e.max_hp && adv.hp * 1000 <= adv.max_hp;
@@ -783,7 +876,7 @@ impl PullBuilder {
             .iter()
             .filter(|(_, e)| e.hp > 0 && top > 0 && e.max_hp as f64 >= top as f64 * 0.3 && e.pos.is_some_and(|(_, _, seen)| rel - seen <= SNAPSHOT_ENEMY_MS))
             .collect();
-        enemies.sort_by_key(|(_, e)| std::cmp::Reverse(e.max_hp));
+        enemies.sort_by(|(ga, a), (gb, b)| b.max_hp.cmp(&a.max_hp).then_with(|| ga.cmp(gb)));
         for (guid, e) in enemies.into_iter().take(6) {
             let (x, y, seen) = e.pos.unwrap_or_default();
             units.push(UnitPos { guid: guid.clone(), name: e.name.clone(), kind: "enemy".into(), x, y, age_ms: rel - seen });
@@ -847,8 +940,8 @@ impl PullBuilder {
         if self.owner.is_none() && f[1].starts_with("Player-") && f[3].starts_with("0x") && hex(f[3]) & AFFILIATION_MINE != 0 {
             self.owner = Some(f[1].to_string());
         }
-        // eventos SPELL_* precisam do prefixo spellId,spellName,school
-        if event.starts_with("SPELL_") && f.len() < 12 {
+        // eventos SPELL_* e RANGE_* precisam do prefixo spellId,spellName,school
+        if (event.starts_with("SPELL_") || event.starts_with("RANGE_")) && f.len() < 12 {
             return;
         }
         match event {
@@ -1386,9 +1479,9 @@ impl PullBuilder {
         let (src_guid, src_name, src_flags) = (f[1], f[2], hex(f[3]));
         let (dst_guid, dst_name, dst_flags) = (f[5], f[6], hex(f[7]));
         let (spell_id, spell_name) = match f[0] {
-            "SWING_DAMAGE" => (1u32, "Melee".to_string()),
-            "ENVIRONMENTAL_DAMAGE" => (0u32, env_type.to_string()),
-            _ => (f[9].parse().unwrap_or(0), f[10].to_string()),
+            "SWING_DAMAGE" => (1u32, "Melee"),
+            "ENVIRONMENTAL_DAMAGE" => (0u32, env_type),
+            _ => (f[9].parse().unwrap_or(0), f[10]),
         };
 
         let counting = self.counting();
@@ -1398,7 +1491,7 @@ impl PullBuilder {
         }
         // dano causado por player (ou pet) em inimigo
         if counting && Self::is_enemy(dst_guid, dst_flags) {
-            if let Some(owner) = self.owner_of(src_guid, src_flags) {
+            if let Some(owner) = self.owner_ref(src_guid, src_flags) {
                 let pet = owner != src_guid;
                 let done = (amount - overkill).max(0);
                 let rel = self.rel(t);
@@ -1421,14 +1514,17 @@ impl PullBuilder {
                 p.damage_done += done;
                 add_at(&mut p.damage_timeline, rel, done);
                 if done > 0 {
-                    let per_sec = p.damage_by_target.entry(dst_name.to_string()).or_default();
+                    if !p.damage_by_target.contains_key(dst_name) {
+                        p.damage_by_target.insert(dst_name.to_string(), Vec::new());
+                    }
+                    let per_sec = p.damage_by_target.get_mut(dst_name).expect("target inserted above");
                     let sec = (rel.max(0) / 1000) as usize;
                     if per_sec.len() <= sec {
                         per_sec.resize(sec + 1, 0);
                     }
                     per_sec[sec] += done;
                 }
-                p.damage_by_spell.entry((spell_id, pet)).or_insert_with(|| (spell_name.clone(), 0)).1 += done;
+                p.damage_by_spell.entry((spell_id, pet)).or_insert_with(|| (spell_name.to_string(), 0)).1 += done;
             }
         }
 
@@ -1441,8 +1537,8 @@ impl PullBuilder {
             };
             if counting && (Self::is_enemy(src_guid, src_flags) || src_guid == NIL_GUID) {
                 let e = self.enemy_spells.entry(spell_id).or_default();
-                e.name = spell_name.clone();
-                e.sources.insert(source_label.clone());
+                if e.name != spell_name { e.name = spell_name.to_string(); }
+                if !e.sources.contains(&source_label) { e.sources.insert(source_label.clone()); }
                 e.hits += 1;
                 e.damage += amount + absorbed;
                 let rel = self.rel(t);
@@ -1485,12 +1581,12 @@ impl PullBuilder {
                 }
             }
             if let Some(fc) = self.fight.as_mut() {
-                fc.event(rel, fight::EV_DAMAGE, dst_guid, spell_id, &spell_name, amount + absorbed, &source_label);
+                fc.event(rel, fight::EV_DAMAGE, dst_guid, spell_id, spell_name, amount + absorbed, &source_label);
             }
             let p = self.player(dst_guid, dst_name);
             if counting {
                 p.damage_taken += amount + absorbed;
-                let entry = p.taken.entry((spell_id, source_label.clone())).or_insert((spell_name.clone(), 0, 0));
+                let entry = p.taken.entry((spell_id, source_label.clone())).or_insert_with(|| (spell_name.to_string(), 0, 0));
                 entry.1 += amount + absorbed;
                 entry.2 += 1;
             }
@@ -1503,7 +1599,7 @@ impl PullBuilder {
                     t: rel,
                     kind: RecapKind::Damage,
                     spell_id,
-                    spell_name,
+                    spell_name: spell_name.to_string(),
                     source: source_label,
                     amount,
                     overkill,
@@ -1552,7 +1648,7 @@ impl PullBuilder {
         let (src_guid, src_name, src_flags) = (f[1], f[2], hex(f[3]));
         let (dst_guid, dst_name, dst_flags) = (f[5], f[6], hex(f[7]));
         if self.counting() {
-            if let Some(owner) = self.owner_of(src_guid, src_flags) {
+            if let Some(owner) = self.owner_ref(src_guid, src_flags) {
                 let pet = owner != src_guid;
                 let rel = self.rel(t);
                 if let Some(fc) = self.fight.as_mut() {
@@ -2000,7 +2096,7 @@ impl PullBuilder {
                 tip: None,
             })
             .collect();
-        debuffs.sort_by_key(|d| d.applied_t);
+        debuffs.sort_by_key(|d| (d.applied_t, d.spell_id));
         let mut death = Death {
             order,
             guid: dst_guid.to_string(),
@@ -2044,12 +2140,13 @@ impl PullBuilder {
     /// vista por último (o Zul'jan da P3 é outra unidade, com outra vida máxima).
     fn phase_hp(&self, t: i64) -> Option<f32> {
         let (_, npcs) = self.rules.as_ref()?.phase_hp_at(t);
-        let mut latest: HashMap<u32, (i64, i64, i64)> = HashMap::new();
+        let mut latest: HashMap<u32, (i64, i64, i64, &String)> = HashMap::default();
         for (guid, e) in &self.enemies {
             let Some(n) = npc_id(guid).filter(|n| npcs.contains(n)) else { continue };
             let seen = e.pos.map_or(0, |p| p.2);
-            if e.max_hp > 0 && latest.get(&n).is_none_or(|l| seen >= l.2) {
-                latest.insert(n, (e.hp, e.max_hp, seen));
+            // vistas no mesmo instante: vale o guid maior, não a ordem do HashMap
+            if e.max_hp > 0 && latest.get(&n).is_none_or(|l| (seen, guid) > (l.2, l.3)) {
+                latest.insert(n, (e.hp, e.max_hp, seen, guid));
             }
         }
         let (hp, max) = latest.values().fold((0, 0), |a, v| (a.0 + v.0, a.1 + v.1));
@@ -2111,8 +2208,8 @@ impl PullBuilder {
         };
         let phase_count = self.rules.as_ref().map_or(0, |r| r.phase_count()) as u32;
 
-        let mut defensives_by_player: HashMap<String, HashSet<u32>> = HashMap::new();
-        let mut healthstone_users = HashSet::new();
+        let mut defensives_by_player: HashMap<String, HashSet<u32>> = HashMap::default();
+        let mut healthstone_users = HashSet::default();
         let mut players: Vec<PlayerStats> = Vec::new();
         // leitura da rotação: até o corte de mortes, como o resto das estatísticas
         let mut rotations: HashMap<String, RotationTracker> = self.players.iter_mut().filter_map(|(g, p)| Some((g.clone(), p.rotation.take()?))).collect();
@@ -2348,7 +2445,7 @@ impl PullBuilder {
             .collect();
         // unidades que o log nunca mata (o orb no chão, o ovo): somem no que vier antes: o soak que as limpa,
         // o fim da vida, a última linha que as cita ou a aura de quem as pegou
-        let mut exits: HashMap<String, (Option<i64>, Option<i64>)> = HashMap::new();
+        let mut exits: HashMap<String, (Option<i64>, Option<i64>)> = HashMap::default();
         for c in &unit_clears {
             let mut guids: Vec<String> = self.trails.guids().filter(|g| npc_id(g) == Some(c.npc)).cloned().collect();
             guids.sort();
@@ -2403,7 +2500,7 @@ impl PullBuilder {
         let arena = tracks.as_ref().and_then(|_| self.trails.arena());
         let casts = {
             let bosses: HashSet<&str> = tracks.iter().flat_map(|t| t.units.iter()).filter(|u| u.kind == "enemy").map(|u| u.guid.as_str()).collect();
-            let mut per_spell: HashMap<u32, u32> = HashMap::new();
+            let mut per_spell: HashMap<u32, u32> = HashMap::default();
             for c in self.boss_casts.iter().filter(|c| bosses.contains(c.guid.as_str())) {
                 *per_spell.entry(c.spell_id).or_default() += 1;
             }
@@ -2639,7 +2736,7 @@ const CAST_SLOWS: [(u32, u8); 3] = [(1714, 30), (442804, 30), (5760, 18)];
 /// Tempo de cast de cada spell: a mediana dos casts que terminaram (começo do cast até o fim, sem os
 /// cortados e sem os instantâneos).
 fn cast_times(casts: &[BossCast]) -> std::collections::BTreeMap<u32, i64> {
-    let mut by: HashMap<u32, Vec<i64>> = HashMap::new();
+    let mut by: HashMap<u32, Vec<i64>> = HashMap::default();
     for c in casts.iter().filter(|c| !c.interrupted) {
         if let Some(end) = c.end.filter(|&e| e - c.t >= MIN_CAST_MS) {
             // com curse, o cast terminou mais devagar: volta ao tempo base
@@ -2680,7 +2777,7 @@ const AURA_CLEAR_POS_MAX_AGE_MS: i64 = 3_000;
 /// unidade mais perto do player (até `radius`) cuja última linha vem até `within_ms` depois da aura. As
 /// auras vão por ordem de tempo e cada uma tira uma unidade só; uma unidade sai por uma aura só.
 fn match_aura_clears(a: &AuraClear, guids: &[String], gains: &[(i64, u32, f32, f32)], last_line: &HashMap<String, i64>, trails: &Trails) -> HashMap<String, i64> {
-    let mut out: HashMap<String, i64> = HashMap::new();
+    let mut out: HashMap<String, i64> = HashMap::default();
     let mut gains: Vec<&(i64, u32, f32, f32)> = gains.iter().filter(|g| g.1 == a.aura).collect();
     gains.sort_by_key(|g| g.0);
     for &&(t, _, px, py) in &gains {
@@ -2763,7 +2860,7 @@ fn angle_dist(a: f32, b: f32) -> f32 {
 /// replay fica com quem chama) e o resumo de cada mecânica, contado no pull inteiro.
 fn build_cast_waves(hits: &[(i64, f32, f32, usize, String)], infos: &[CastWaveInfo], casts: &[BossCast]) -> (Vec<WaveView>, HashMap<String, CastWaveSummary>) {
     let mut views = Vec::new();
-    let mut sums = HashMap::new();
+    let mut sums = HashMap::default();
     let spread = CAST_WAVE_SPREAD_DEG.to_radians();
     for info in infos {
         let mut sum = CastWaveSummary::default();
@@ -2845,12 +2942,12 @@ fn build_cast_waves(hits: &[(i64, f32, f32, usize, String)], infos: &[CastWaveIn
         }
         // 6. uma por player por cast (o de menor erro), e a onda
         for (i, gs) in groups.into_iter().enumerate() {
-            let mut best: HashMap<&str, f32> = HashMap::new();
+            let mut best: HashMap<&str, f32> = HashMap::default();
             for h in gs.iter().flatten() {
                 let e = best.entry(h.guid).or_insert(h.err);
                 *e = e.min(h.err);
             }
-            let mut kept: HashSet<&str> = HashSet::new();
+            let mut kept: HashSet<&str> = HashSet::default();
             let (c, at, x0, y0) = origins[i];
             let mut angles = Vec::new();
             let mut reach = 0.0f32;
@@ -2896,7 +2993,7 @@ fn build_cast_waves(hits: &[(i64, f32, f32, usize, String)], infos: &[CastWaveIn
 /// ao mesmo tempo viram vários soaks); o centro é o meio de quem entrou. Só os que algum replay mostra.
 fn build_soaks(hits: &[(i64, f32, f32, usize, String)], meta: &HashMap<usize, SoakInfo>, casts: &[BossCast], refs: &[&ReplayRef], trails: &Trails) -> Vec<SoakView> {
     let mut out = Vec::new();
-    let mut by_mech: HashMap<usize, Vec<(i64, f32, f32, &str)>> = HashMap::new();
+    let mut by_mech: std::collections::BTreeMap<usize, Vec<(i64, f32, f32, &str)>> = Default::default();
     for (t, x, y, i, g) in hits {
         by_mech.entry(*i).or_default().push((*t, *x, *y, g.as_str()));
     }
@@ -2925,7 +3022,7 @@ fn build_soaks(hits: &[(i64, f32, f32, usize, String)], meta: &HashMap<usize, So
             let end = hs[k..].iter().position(|h| h.0 - t0 > SOAK_HIT_WINDOW_MS).map_or(hs.len(), |p| k + p);
             // círculos do mesmo instante: junta cada acerto ao centro mais perto (ou abre outro)
             // cada player conta uma vez (dois ticks, ou dois spells do mesmo soak)
-            let mut seen: HashSet<&str> = HashSet::new();
+            let mut seen: HashSet<&str> = HashSet::default();
             let mut groups: Vec<(f32, f32, u32)> = Vec::new();
             for &(_, x, y, g) in &hs[k..end] {
                 if !seen.insert(g) {
@@ -2959,7 +3056,7 @@ fn build_soaks(hits: &[(i64, f32, f32, usize, String)], meta: &HashMap<usize, So
             k = end;
         }
     }
-    out.sort_by_key(|s| s.at);
+    out.sort_by(|a, b| a.at.cmp(&b.at).then_with(|| a.key.cmp(&b.key)));
     out
 }
 
@@ -3028,7 +3125,7 @@ pub const MIN_PULL_MS: i64 = 30_000;
 /// foram descartados.
 pub(crate) fn finalize(mut finished: Vec<FinishedPull>, data: &GameData) -> (Vec<Pull>, u32) {
     // numeração com todos os pulls (igual à do Warcraft Logs), antes de descartar os curtos
-    let mut all: HashMap<(u32, u32), u32> = HashMap::new();
+    let mut all: HashMap<(u32, u32), u32> = HashMap::default();
     for fp in &mut finished {
         let c = all.entry((fp.pull.encounter_id, fp.pull.difficulty_id)).or_insert(0);
         *c += 1;
@@ -3039,11 +3136,11 @@ pub(crate) fn finalize(mut finished: Vec<FinishedPull>, data: &GameData) -> (Vec
         finished.into_iter().filter(|fp| fp.pull.success || fp.pull.duration_ms >= MIN_PULL_MS).collect();
     let ignored = (total - finished.len()) as u32;
 
-    let mut known: HashMap<String, HashSet<u32>> = HashMap::new();
-    let mut hs_known: HashSet<String> = HashSet::new();
+    let mut known: HashMap<String, HashSet<u32>> = HashMap::default();
+    let mut hs_known: HashSet<String> = HashSet::default();
     // casts inimigos cortados em algum pull = interrompíveis; players que tentaram cortar algo
-    let mut interruptible: HashSet<u32> = HashSet::new();
-    let mut kickers: HashSet<String> = HashSet::new();
+    let mut interruptible: HashSet<u32> = HashSet::default();
+    let mut kickers: HashSet<String> = HashSet::default();
     for fp in &finished {
         for (guid, set) in &fp.defensives_by_player {
             known.entry(guid.clone()).or_default().extend(set.iter().copied());
@@ -3054,7 +3151,7 @@ pub(crate) fn finalize(mut finished: Vec<FinishedPull>, data: &GameData) -> (Vec
     }
 
     // tempo de cast de cada spell no log inteiro (o mesmo add castando em vários pulls)
-    let mut durations: HashMap<u32, Vec<i64>> = HashMap::new();
+    let mut durations: HashMap<u32, Vec<i64>> = HashMap::default();
     for fp in &finished {
         for (&spell, &ms) in &fp.pull.cast_ms {
             durations.entry(spell).or_default().push(ms);
@@ -3062,7 +3159,7 @@ pub(crate) fn finalize(mut finished: Vec<FinishedPull>, data: &GameData) -> (Vec
     }
     let cast_ms: std::collections::BTreeMap<u32, i64> = durations.into_iter().map(|(s, mut v)| (s, median(&mut v))).collect();
 
-    let mut counters: HashMap<(u32, u32), u32> = HashMap::new();
+    let mut counters: HashMap<(u32, u32), u32> = HashMap::default();
     let pulls = finished
         .into_iter()
         .enumerate()
@@ -3099,7 +3196,7 @@ pub(crate) fn finalize(mut finished: Vec<FinishedPull>, data: &GameData) -> (Vec
                         })
                         .map(|def| AvailableSpell { spell_id: def.id, name: def.name.clone(), kind: def.kind.clone() })
                         .collect();
-                    available.sort_by(|a, b| a.name.cmp(&b.name));
+                    available.sort_by(|a, b| a.name.cmp(&b.name).then(a.spell_id.cmp(&b.spell_id)));
                     d.defensives_available = available;
                     d
                 })
@@ -3115,7 +3212,7 @@ mod tests {
 
     #[test]
     fn damage_by_target_keeps_the_cutoff_and_sorts_by_total() {
-        let mut m = HashMap::new();
+        let mut m = HashMap::default();
         m.insert("Add".to_string(), vec![5, 5, 0, 7, 0, 0]);
         m.insert("Boss".to_string(), vec![100, 0, 0]);
         m.insert("Nada".to_string(), vec![0, 0]);
@@ -3224,7 +3321,7 @@ mod tests {
             facing: None, x: None, y: None, interrupted: false, interrupted_by: None, slow_pct: None, cone: None,
             target: Some("Player-1-A".into()), line: None,
         };
-        let meta = HashMap::from([(0, SoakInfo { key: "guillotine".into(), name: "Guillotine".into(), spell_id: 1283594, cast_id: Some(1283489), radius: 9.0, players: Some(5), ahead: None })]);
+        let meta = HashMap::from_iter([(0, SoakInfo { key: "guillotine".into(), name: "Guillotine".into(), spell_id: 1283594, cast_id: Some(1283489), radius: 9.0, players: Some(5), ahead: None })]);
         let hits = vec![(8_000, 55.0, 0.0, 0, "Player-1-B".into()), (8_010, 57.0, 0.0, 0, "Player-1-C".into()), (8_020, 57.0, 0.0, 0, "Player-1-C".into())];
         let reference = replay::around(8_000, 1_000, vec![]);
         let soaks = build_soaks(&hits, &meta, &[cast], &[&reference], &trails);
@@ -3245,14 +3342,14 @@ mod tests {
         let a = AuraClear { aura: 9, radius: 15.0, within_ms: 3_000 };
         let guids: Vec<String> = ["Egg-A", "Egg-B", "Egg-C"].iter().map(|g| g.to_string()).collect();
         // B some 2 s depois da aura; A fica no chão (última linha 20 s depois); C está longe demais
-        let last = HashMap::from([("Egg-A".to_string(), 25_000), ("Egg-B".to_string(), 7_000), ("Egg-C".to_string(), 6_000)]);
+        let last = HashMap::from_iter([("Egg-A".to_string(), 25_000), ("Egg-B".to_string(), 7_000), ("Egg-C".to_string(), 6_000)]);
         // a aura do player perto de A e B, e outra aura sem relação (id 8)
         let gains = vec![(5_000, 9, 0.5, 0.0), (5_000, 8, 0.5, 0.0)];
         let out = match_aura_clears(&a, &guids, &gains, &last, &trails);
         // A é o mais perto, mas não some até 3 s depois: sai o B, na hora da aura
-        assert_eq!(out, HashMap::from([("Egg-B".to_string(), 5_000)]));
+        assert_eq!(out, HashMap::from_iter([("Egg-B".to_string(), 5_000)]));
         // duas auras no mesmo lugar: cada uma tira um ovo; uma terceira não acha mais nenhum
-        let last2 = HashMap::from([("Egg-A".to_string(), 6_000), ("Egg-B".to_string(), 6_500), ("Egg-C".to_string(), 6_000)]);
+        let last2 = HashMap::from_iter([("Egg-A".to_string(), 6_000), ("Egg-B".to_string(), 6_500), ("Egg-C".to_string(), 6_000)]);
         let out2 = match_aura_clears(&a, &guids, &[(5_200, 9, 1.0, 0.0), (5_000, 9, 1.0, 0.0), (5_400, 9, 1.0, 0.0)], &last2, &trails);
         assert_eq!(out2.len(), 2);
         assert_eq!((out2.get("Egg-A"), out2.get("Egg-B")), (Some(&5_000), Some(&5_200)));
@@ -3294,7 +3391,7 @@ mod tests {
             t, end: Some(t + 1_500), guid: "Boss".into(), spell_id: 7, name: "Stone Breaker".into(),
             facing: Some(facing), x: None, y: None, interrupted: false, interrupted_by: None, slow_pct: None, cone: None, target: None, line: None,
         };
-        let meta = HashMap::from([(0, SoakInfo { key: "smash".into(), name: "Stone Breaker".into(), spell_id: 8, cast_id: Some(7), radius: 3.0, players: Some(1), ahead: Some(25.0) })]);
+        let meta = HashMap::from_iter([(0, SoakInfo { key: "smash".into(), name: "Stone Breaker".into(), spell_id: 8, cast_id: Some(7), radius: 3.0, players: Some(1), ahead: Some(25.0) })]);
         // o tank pega o primeiro (a 1 jd do ponto); ninguém pega o segundo, virado para o outro lado
         let hits = vec![(1_500, 76.0, 1.0, 0, "Player-1-T".into())];
         let reference = replay::around(2_000, 5_000, vec![]);
@@ -3394,7 +3491,7 @@ mod tests {
         feed(&mut b, shield(adds[1].0, "SPELL_AURA_REMOVED", ""), 8_501);
         let ranges: HashMap<String, String> =
             [("Player-1-A", "ranged"), ("Player-1-B", "ranged"), ("Player-1-C", "melee"), ("Player-1-D", "melee")].iter().map(|(g, r)| (g.to_string(), r.to_string())).collect();
-        let results = b.rules.take().unwrap().finish(&HashMap::new(), &ranges);
+        let results = b.rules.take().unwrap().finish(&HashMap::default(), &ranges);
         let m = results.iter().find(|m| m.key == "spirit_shield").expect("Spirit Shield");
         assert_eq!(m.failures, 1);
         assert_eq!(m.players.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), vec!["Bob"]);
@@ -3452,7 +3549,7 @@ mod tests {
         }
         rules.on_aura_from(ghost, 1285911, "Player-1-A", "Alice", false, 6_000);
         rules.ghost_paths();
-        let results = builder.rules.take().unwrap().finish(&HashMap::new(), &HashMap::new());
+        let results = builder.rules.take().unwrap().finish(&HashMap::default(), &HashMap::default());
         let yards = results.iter().find_map(|m| m.ghost_yards.as_ref()).expect("jardas do fantasma");
         assert_eq!((yards.spell_id, yards.players.len(), yards.players[0].ghosts), (1285911, 1, 1));
         // anda a partir da espera (2s) até a fixação acabar (6s), a 4,5 jd/s
@@ -3599,5 +3696,406 @@ mod tests {
         assert_eq!(p.damage_taken, 44148);
         let e = p.recap.back().unwrap();
         assert_eq!((e.spell_name.as_str(), e.source.as_str()), ("Falling", ENVIRONMENT));
+    }
+
+    fn pull_sem_regras() -> PullBuilder {
+        let start = ["ENCOUNTER_START", "1", "Boss", "16", "20", "1"];
+        PullBuilder::start(&start, 0, "", 0.0, &RuleBook::default(), 0)
+    }
+
+    fn alimenta(b: &mut PullBuilder, data: &GameData, line: &str, t: i64) {
+        let mut f = Vec::new();
+        split_fields(line, &mut f);
+        b.feed(&f, t, data);
+    }
+
+    const MORTE_DA_ALICE: &str = "UNIT_DIED,0000000000000000,nil,0x80000000,0x80000000,Player-1-A,\"Alice\",0x512,0x80000000,0";
+
+    fn inimigos_na_morte(enemies: &[(&str, i64)]) -> Vec<String> {
+        let mut b = pull_sem_regras();
+        for &(guid, max_hp) in enemies {
+            b.enemies.insert(guid.to_string(), UnitHp { name: "Boss".into(), hp: max_hp, max_hp, pos: Some((1.0, 1.0, 1_000)) });
+        }
+        b.snapshot(1_000).units.into_iter().map(|u| u.guid).collect()
+    }
+
+    #[test]
+    fn empate_de_vida_na_morte_mostra_sempre_os_mesmos_inimigos() {
+        let mut enemies = [("E7", 1_000), ("E3", 1_000), ("E5", 1_000), ("E1", 1_000), ("E6", 1_000), ("E2", 1_000), ("E4", 1_000)];
+        for _ in 0..32 {
+            enemies.rotate_left(1);
+            assert_eq!(inimigos_na_morte(&enemies), ["E1", "E2", "E3", "E4", "E5", "E6"]);
+        }
+    }
+
+    #[test]
+    fn vida_maior_vem_antes_do_guid_na_morte() {
+        let mut enemies = [("E9", 1_000), ("E6", 900), ("E5", 900), ("E4", 900), ("E3", 900), ("E2", 900), ("E1", 900)];
+        for _ in 0..32 {
+            enemies.rotate_left(1);
+            assert_eq!(inimigos_na_morte(&enemies), ["E1", "E2", "E3", "E4", "E5", "E9"]);
+        }
+    }
+
+    /// P1 do Coiled Altar (só o Zul'jan) com várias unidades dele: (fim do guid, vida, visto em).
+    fn vida_do_zuljan(units: &[(u32, i64, i64)]) -> Option<f32> {
+        let start = ["ENCOUNTER_START", "3429", "The Coiled Altar", "16", "20", "1"];
+        let mut b = PullBuilder::start(&start, 0, "", 0.0, &RuleBook::embedded(), 0);
+        for &(n, hp, t) in units {
+            let unit = UnitHp { name: String::new(), hp, max_hp: 1_000, pos: Some((0.0, 0.0, t)) };
+            b.enemies.insert(format!("Creature-0-1-3004-1-257911-0{n}"), unit);
+        }
+        b.phase_hp(1_000)
+    }
+
+    #[test]
+    fn boss_visto_no_mesmo_instante_vale_o_guid_maior() {
+        let mut units = [(3, 300, 1_000), (1, 100, 1_000), (5, 500, 1_000), (2, 200, 1_000), (4, 400, 1_000)];
+        for _ in 0..32 {
+            units.rotate_left(1);
+            assert_eq!(vida_do_zuljan(&units), Some(50.0));
+        }
+    }
+
+    #[test]
+    fn boss_visto_por_ultimo_vale_mais_que_o_guid() {
+        let mut units = [(1, 100, 900), (5, 500, 800), (3, 300, 700)];
+        for _ in 0..32 {
+            units.rotate_left(1);
+            assert_eq!(vida_do_zuljan(&units), Some(10.0));
+        }
+    }
+
+    /// Um soak por mecânica, cada uma com um acerto: (chave, hora do acerto), na ordem dada.
+    fn ordem_dos_soaks(mechs: &[(&str, i64)]) -> Vec<String> {
+        let mut meta = HashMap::default();
+        let mut hits = Vec::new();
+        for (i, &(key, at)) in mechs.iter().enumerate() {
+            meta.insert(i, SoakInfo { key: key.into(), name: key.into(), spell_id: 1, cast_id: None, radius: 3.0, players: None, ahead: None });
+            hits.push((at, 0.0, 0.0, i, "Player-1-A".to_string()));
+        }
+        let reference = replay::around(2_000, 5_000, vec![]);
+        build_soaks(&hits, &meta, &[], &[&reference], &Trails::default()).into_iter().map(|s| s.key).collect()
+    }
+
+    #[test]
+    fn soaks_no_mesmo_instante_saem_pela_chave_da_mecanica() {
+        let mut mechs = [("d", 1_500), ("a", 1_500), ("f", 1_500), ("c", 1_500), ("e", 1_500), ("b", 1_500)];
+        for _ in 0..32 {
+            mechs.rotate_left(1);
+            assert_eq!(ordem_dos_soaks(&mechs), ["a", "b", "c", "d", "e", "f"]);
+        }
+    }
+
+    #[test]
+    fn soak_que_cai_antes_vem_antes_da_chave() {
+        let mut mechs = [("z", 1_000), ("a", 3_000), ("m", 2_000)];
+        for _ in 0..32 {
+            mechs.rotate_left(1);
+            assert_eq!(ordem_dos_soaks(&mechs), ["z", "m", "a"]);
+        }
+    }
+
+    /// Debuffs que a Alice tinha ao morrer: (spell, hora em que entrou), aplicados na ordem dada.
+    fn debuffs_na_morte(debuffs: &[(u32, i64)]) -> Vec<u32> {
+        let data = GameData::embedded();
+        let mut b = pull_sem_regras();
+        for &(spell, t) in debuffs {
+            let line = format!("SPELL_AURA_APPLIED,Creature-0-1-1-1-999-0001,\"Boss\",0xa48,0x80000000,Player-1-A,\"Alice\",0x512,0x80000000,{spell},\"Debuff\",0x20,DEBUFF");
+            alimenta(&mut b, &data, &line, t);
+        }
+        alimenta(&mut b, &data, MORTE_DA_ALICE, 5_000);
+        b.deaths[0].death.debuffs.iter().map(|d| d.spell_id).collect()
+    }
+
+    #[test]
+    fn debuffs_no_mesmo_milissegundo_saem_por_spell() {
+        let mut debuffs = [(900_004, 1_000), (900_001, 1_000), (900_006, 1_000), (900_002, 1_000), (900_005, 1_000), (900_003, 1_000)];
+        for _ in 0..32 {
+            debuffs.rotate_left(1);
+            assert_eq!(debuffs_na_morte(&debuffs), [900_001, 900_002, 900_003, 900_004, 900_005, 900_006]);
+        }
+    }
+
+    #[test]
+    fn debuff_mais_antigo_vem_antes_do_spell() {
+        let mut debuffs = [(900_009, 1_000), (900_005, 2_000), (900_001, 3_000)];
+        for _ in 0..32 {
+            debuffs.rotate_left(1);
+            assert_eq!(debuffs_na_morte(&debuffs), [900_009, 900_005, 900_001]);
+        }
+    }
+
+    fn ordem_por_spell(entries: &[(u32, bool, i64)]) -> Vec<(u32, bool)> {
+        let m: HashMap<(u32, bool), (String, i64)> = entries.iter().map(|&(id, pet, amount)| ((id, pet), ("Spell".to_string(), amount))).collect();
+        by_spell(&m).into_iter().map(|s| (s.spell_id, s.pet)).collect()
+    }
+
+    #[test]
+    fn player_e_pet_empatados_no_spell_saem_o_player_primeiro() {
+        let mut entries = [(1, true, 50), (2, false, 50), (3, true, 50), (1, false, 50), (2, true, 50), (3, false, 50)];
+        for _ in 0..32 {
+            entries.rotate_left(1);
+            assert_eq!(ordem_por_spell(&entries), [(1, false), (1, true), (2, false), (2, true), (3, false), (3, true)]);
+        }
+    }
+
+    #[test]
+    fn valor_e_spell_vem_antes_do_pet() {
+        let mut entries = [(2, false, 10), (1, true, 10), (9, true, 90)];
+        for _ in 0..32 {
+            entries.rotate_left(1);
+            assert_eq!(ordem_por_spell(&entries), [(9, true), (1, true), (2, false)]);
+        }
+    }
+
+    /// Defensivos disponíveis na morte da Alice, que usou em algum pull os `(id, nome)` dados.
+    fn disponiveis_na_morte(defensives: &[(u32, &str)]) -> Vec<u32> {
+        let mut data = GameData::embedded();
+        let base = data.defensives.values().next().expect("tabela de defensivos").clone();
+        for &(id, name) in defensives {
+            data.defensives.insert(id, crate::data::Defensive { id, name: name.into(), ..base.clone() });
+        }
+        let mut b = pull_sem_regras();
+        alimenta(&mut b, &data, MORTE_DA_ALICE, 5_000);
+        let end = ["ENCOUNTER_END", "1", "Boss", "16", "20", "0", "40000"];
+        let mut done = b.finish(Some((&end, 40_000)), 0, &data);
+        done.defensives_by_player.insert("Player-1-A".to_string(), defensives.iter().map(|d| d.0).collect());
+        let (pulls, _) = finalize(vec![done], &data);
+        pulls[0].deaths[0].defensives_available.iter().map(|s| s.spell_id).collect()
+    }
+
+    #[test]
+    fn defensivos_de_mesmo_nome_saem_por_spell() {
+        let mut defs = [(900_004, "Mesmo"), (900_001, "Mesmo"), (900_006, "Mesmo"), (900_002, "Mesmo"), (900_005, "Mesmo"), (900_003, "Mesmo")];
+        for _ in 0..32 {
+            defs.rotate_left(1);
+            assert_eq!(disponiveis_na_morte(&defs), [900_001, 900_002, 900_003, 900_004, 900_005, 900_006]);
+        }
+    }
+
+    #[test]
+    fn nome_do_defensivo_vem_antes_do_spell() {
+        let mut defs = [(900_009, "Alfa"), (900_001, "Gama"), (900_005, "Beta")];
+        for _ in 0..32 {
+            defs.rotate_left(1);
+            assert_eq!(disponiveis_na_morte(&defs), [900_009, 900_005, 900_001]);
+        }
+    }
+
+#[test]
+fn numbers_and_advanced_block_equal_the_old_parsers() {
+    let odd = ["", "0", "007", "+5", "-5", "1e3", "-1.5e2", "999999999999999", "000000000000001", "9999999999999999", "9007199254740993", "99999999999999999999", "NaN", "inf", "-inf", "1.", ".5", ".", "1.0e40", "1.0e400", "-1.0e-60", "nil", "0x10", "٣", "1 "];
+    for s in odd {
+        let old = Some(&s).and_then(|v| v.parse::<f64>().ok()).map(|v| v as i64).unwrap_or(0);
+        assert_eq!(num(Some(&s)), old, "{s:?}");
+    }
+    assert_eq!(num(None), 0);
+    let is_decimal = |s: &str| s.contains('.') && s.parse::<f64>().is_ok();
+    for total in 16..=23usize {
+        for len in ADVANCED_LENS {
+            for slot in 1..=5usize {
+                for v in odd {
+                    let mut f = vec!["1"; total];
+                    f[0] = "Player-3209-0A1B2C3D";
+                    f[1] = NIL_GUID;
+                    for (back, x) in [(5, "12.5"), (4, "-3.25"), (3, "2900"), (2, "1.57"), (1, "80")] {
+                        if len <= total { f[len - back] = x; }
+                    }
+                    if len <= total { f[len - slot] = v; }
+                    let old = (total >= 17).then(|| ADVANCED_LENS.into_iter().find(|&l| total >= l && {
+                        let e = &f[l - 5..l];
+                        is_decimal(e[0]) && is_decimal(e[1]) && e[2].parse::<i64>().is_ok() && (is_decimal(e[3]) || e[3] == "nil") && e[4].parse::<i64>().is_ok()
+                    })).flatten().map(|l| {
+                        let x: f32 = f[l - 5].parse().unwrap_or(0.0);
+                        let y: f32 = f[l - 4].parse().unwrap_or(0.0);
+                        let facing = f[l - 2].parse::<f32>().ok().filter(|a| a.is_finite());
+                        (l, x.to_bits(), y.to_bits(), facing.map(f32::to_bits))
+                    });
+                    let new = advanced_at(&f, 0).map(|a| (a.len, a.x.to_bits(), a.y.to_bits(), a.facing.map(f32::to_bits)));
+                    assert_eq!(new, old, "{f:?}");
+                }
+            }
+        }
+    }
+}
+}
+
+#[cfg(test)]
+mod values {
+    use super::*;
+
+    /// sorteio fixo (xorshift)
+    fn dice(mut x: u64) -> impl FnMut(usize) -> usize {
+        move |n| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            (x >> 33) as usize % n
+        }
+    }
+
+    #[test]
+    fn hex_e_decimal_iguais_ao_parse() {
+        let slow_hex = |s: &str| u32::from_str_radix(s.trim_start_matches("0x"), 16).unwrap_or(0);
+        let slow_decimal = |s: &str| if s.contains('.') { s.parse::<f32>().ok() } else { None };
+        let check = |s: &str| {
+            assert_eq!(hex(s), slow_hex(s), "{s:?}");
+            assert_eq!(decimal(s).map(f32::to_bits), slow_decimal(s).map(f32::to_bits), "{s:?}");
+        };
+        for s in ["", "0x", "0x0", "0x0x5", "0x+5", "+5", "0xFFFFFFFF", "0x100000000", "0xç", "nil", ".", "-.", "1.", ".5", "-.5", "-0.00", "0.0", "1..2", ".1.2", "1.2.3", "-", "--1.5", "+1.5", "1e3.", "1.5e3", "16777216.0", "16777215.", "1677721.5", "1677721.7", "NaN", "inf", "-inf.", "0.00000001", "00000000.1"] {
+            check(s);
+        }
+        let mut n = dice(0xDEAD_BEEF_CAFE_F00D);
+        let bits = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "9", "a", "F", "x", "0x", "-", ".", ".", "+", "e", "ç", "g"];
+        for _ in 0..1_000_000 {
+            check(&(0..n(11)).map(|_| bits[n(bits.len())]).collect::<String>());
+        }
+        // números como os do log, e todo numerador possível com duas e com quatro casas
+        for _ in 0..1_000_000 {
+            check(&format!("{}{}.{:02}", ["", "-"][n(2)], n(20_000), n(100)));
+            check(&format!("{}.{:04}", n(700), n(10_000)));
+        }
+    }
+}
+
+#[cfg(test)]
+mod unused_events {
+    use super::*;
+    use crate::tokenizer::split_fields;
+
+    /// Os eventos que o `feed` não usa dão o mesmo pull com 9 campos ou com todos; os outros vêm inteiros.
+    #[test]
+    fn nove_campos_bastam() {
+        let (book, data) = (RuleBook::embedded(), GameData::shared());
+        let who = "Player-1-0A,\"Um, Dois\",0x511,0x0,Creature-0-1-2-3-257361-5,\"B\",0x10a48,0x0";
+        let tail = "1,\"X\",0x1,Creature-0-1-2-3-257361-5,0000000000000000,50,100,0,0,0,0,0,0,0,0,0,0,1.00,2.00,2607,0.5000,80,10,10,-1,1,0,0,0,nil,nil,nil";
+        let names = [
+            "SPELL_AURA_REFRESH", "SPELL_CAST_FAILED", "SPELL_DAMAGE_SUPPORT", "SPELL_PERIODIC_DAMAGE_SUPPORT", "SWING_DAMAGE_LANDED_SUPPORT", "SPELL_HEAL_SUPPORT", "SPELL_PERIODIC_ENERGIZE",
+            "SPELL_DRAIN", "SPELL_LEECH", "SPELL_CREATE", "SPELL_STOLEN", "SPELL_EXTRA_ATTACKS", "SPELL_INSTAKILL", "SPELL_AURA_BROKEN_SPELL", "SPELL_EMPOWER_END", "SPELL_HEAL_ABSORBED", "RANGE_MISSED", "SPELL_X(1,2)",
+            "SPELL_DAMAGE", "SPELL_PERIODIC_DAMAGE", "RANGE_DAMAGE", "SPELL_BUILDING_DAMAGE", "SWING_DAMAGE", "ENVIRONMENTAL_DAMAGE", "SPELL_MISSED", "SPELL_PERIODIC_MISSED", "SWING_MISSED", "SWING_DAMAGE_LANDED",
+            "SPELL_HEAL", "SPELL_PERIODIC_HEAL", "SPELL_ABSORBED", "SPELL_CAST_SUCCESS", "SPELL_ENERGIZE", "SPELL_CAST_START", "SPELL_EMPOWER_START", "SPELL_AURA_APPLIED", "SPELL_AURA_REMOVED",
+            "SPELL_AURA_APPLIED_DOSE", "SPELL_AURA_REMOVED_DOSE", "SPELL_INTERRUPT", "SPELL_RESURRECT", "SPELL_DISPEL", "SPELL_SUMMON", "UNIT_DIED", "PARTY_KILL", "\"SPELL_DAMAGE\"", "\"SPELL_AURA_REFRESH\"", "ENCOUNTER_END", "COMBATANT_INFO", "WORLD_MARKER_PLACED",
+        ];
+        let mut short = 0;
+        for name in names {
+            let line = format!("{name},{who},{tail}");
+            let (mut all, mut some) = (Vec::new(), Vec::new());
+            split_fields(&line, &mut all);
+            feed_fields(&line, &mut some);
+            if some.len() < all.len() {
+                short += 1;
+                assert_eq!(some, all[..9], "{name}");
+                assert!(!names[18..].contains(&name), "{name} é usado");
+            } else {
+                assert_eq!(some, all, "{name}");
+            }
+            let start = ["ENCOUNTER_START", "3421", "The Twin Fangs", "16", "20", "1"];
+            let pull = |f: &[&str]| {
+                let mut b = PullBuilder::start(&start, 0, "", 0.0, &book, 0).capture_fight(data);
+                for t in [1_000, 2_000, 40_000] {
+                    b.feed(f, t, data);
+                }
+                serde_json::to_value(b.finish(None, 0, data).pull).unwrap()
+            };
+            assert_eq!(pull(&all), pull(&some), "{name}");
+        }
+        assert_eq!(short, 18);
+    }
+}
+
+#[cfg(test)]
+mod npc_ids {
+    use super::*;
+
+    #[test]
+    fn npc_id_igual_ao_rsplit() {
+        let slow = |g: &str| if g.starts_with("Creature-") || g.starts_with("Vehicle-") { g.rsplit('-').nth(1).and_then(|s| s.parse::<u32>().ok()) } else { None };
+        let bits = ["Creature-", "Vehicle-", "Creature", "Player-", "-", "0", "1", "2900", "257361", "4294967295", "4294967296", "+7", " ", "é", "0000ABCDEF", "x", ""];
+        let (mut x, mut found) = (0x9E37_79B9_7F4A_7C15u64, 0);
+        for _ in 0..300_000 {
+            let mut g = String::new();
+            for k in 0..8 {
+                x ^= x << 13;
+                x ^= x >> 7;
+                x ^= x << 17;
+                g.push_str(bits[if k == 0 { (x >> 33) as usize % 4 } else { (x >> 33) as usize % bits.len() }]);
+            }
+            assert_eq!(npc_id(&g), slow(&g), "{g}");
+            found += usize::from(npc_id(&g).is_some());
+        }
+        assert!(found > 1_000);
+        assert_eq!(npc_id("Creature-0-3767-2769-12345-257361-0000ABCDEF"), Some(257361));
+        assert_eq!(npc_id("Creature-"), None);
+    }
+}
+
+#[cfg(test)]
+mod short_lines {
+    use super::*;
+
+    /// Todo evento do `feed`, cortado em todo número de campos, com e sem replay: nenhum panic.
+    #[test]
+    fn linha_cortada_em_qualquer_campo() {
+        const EVENTS: [&str; 34] = [
+            "SPELL_DAMAGE", "SPELL_PERIODIC_DAMAGE", "RANGE_DAMAGE", "RANGE_MISSED", "SPELL_BUILDING_DAMAGE", "SWING_DAMAGE", "ENVIRONMENTAL_DAMAGE",
+            "SPELL_MISSED", "SPELL_PERIODIC_MISSED", "SWING_MISSED", "SWING_DAMAGE_LANDED", "SPELL_HEAL", "SPELL_PERIODIC_HEAL", "SPELL_ABSORBED",
+            "SPELL_CAST_SUCCESS", "SPELL_ENERGIZE", "SPELL_CAST_START", "SPELL_EMPOWER_START", "SPELL_AURA_APPLIED", "SPELL_AURA_REMOVED",
+            "SPELL_AURA_APPLIED_DOSE", "SPELL_AURA_REMOVED_DOSE", "SPELL_INTERRUPT", "SPELL_RESURRECT", "SPELL_DISPEL", "SPELL_SUMMON", "UNIT_DIED",
+            "COMBATANT_INFO", "WORLD_MARKER_PLACED", "WORLD_MARKER_REMOVED", "SPELL_AURA_REFRESH", "PARTY_KILL", "ENCOUNTER_START", "ENCOUNTER_END",
+        ];
+        let (book, data) = (RuleBook::embedded(), GameData::embedded());
+        let data = &data;
+        let player = ["Player-1-00000001", "P-X", "0x511", "0x0"];
+        let boss = ["Creature-0-1-2900-1-250000-0000000001", "Boss", "0xa48", "0x0"];
+        let spell = ["1234", "Crush", "0x1"];
+        let state = ["Player-1-00000001", NIL_GUID, "500000", "900000", "0", "0", "0", "0", "0", "0", "100", "100", "0", "10.50", "20.50", "2900", "1.5000", "80"];
+        let end = ["500", "500", "-1", "1", "0", "0", "0", "nil", "nil", "nil"];
+        let odd = ["x", "", "-", "4294967296", "[(1", "nil"];
+        for encounter in ["3421", "3429", "3492", "9999"] {
+            let start = ["ENCOUNTER_START", encounter, "T", "15", "20", "2900"];
+            for replay in [false, true] {
+                let mut b = PullBuilder::start(&start, 0, "9/28/2026 21:00:00.000", 0.0, &book, 0);
+                if replay {
+                    b = b.capture_fight(data);
+                }
+                let mut t = 1_000;
+                for (event, (src, dst), advanced, bad) in EVENTS.iter().flat_map(|e| {
+                    [(boss, player), (player, boss), (player, player), (boss, boss)].into_iter().flat_map(move |u| [true, false].into_iter().flat_map(move |a| (0..=odd.len()).map(move |i| (*e, u, a, i))))
+                }) {
+                    let mut f = vec![event];
+                    f.extend(src.iter().chain(&dst));
+                    if !event.starts_with("SWING_") && event != "ENVIRONMENTAL_DAMAGE" {
+                        f.extend(spell);
+                    }
+                    if advanced {
+                        f.extend(state);
+                    }
+                    f.extend(end);
+                    for n in 1..=f.len() {
+                        let mut cut = f[..n].to_vec();
+                        // o último campo cortado no meio ou estragado
+                        if let Some(v) = odd.get(bad) {
+                            cut[n - 1] = v;
+                        }
+                        t += 1;
+                        b.feed(&cut, t, data);
+                    }
+                }
+                b.finish(None, 0, data);
+                // a linha que abre e a que fecha o pull, também cortadas
+                let over = ["ENCOUNTER_END", encounter, "T", "15", "20", "1", "60000"];
+                for n in 1..=start.len() {
+                    PullBuilder::start(&start[..n], 0, "", 0.0, &book, 0).finish(None, 0, data);
+                }
+                for n in 1..=over.len() {
+                    let mut b = PullBuilder::start(&start, 0, "9/28/2026 21:00:00.000", 0.0, &book, 0);
+                    if replay {
+                        b = b.capture_fight(data);
+                    }
+                    b.finish(Some((&over[..n], 60_000)), 0, data);
+                }
+            }
+        }
     }
 }

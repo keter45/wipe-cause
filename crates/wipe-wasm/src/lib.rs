@@ -26,10 +26,10 @@ pub fn set_english(en: bool) {
 }
 
 /// Regras embutidas + os ajustes do usuário (lista de `Tuning` em JSON).
-fn rule_book(tunings: &str) -> RuleBook {
-    let mut book = RuleBook::embedded();
+fn rule_book(tunings: &str) -> std::borrow::Cow<'static, RuleBook> {
+    let mut book = RuleBook::embedded_shared();
     for t in serde_json::from_str::<Vec<Tuning>>(tunings).unwrap_or_default() {
-        let _ = book.apply_tuning(&t);
+        let _ = book.to_mut().apply_tuning(&t);
     }
     book
 }
@@ -71,15 +71,44 @@ impl Seek for JsFile {
 }
 
 /// Relatório + o resumo que o histórico guarda (título, boss, melhor tentativa).
-fn with_summary(report: &LogReport) -> Result<String, JsError> {
+fn with_summary(mut report: LogReport) -> Result<String, JsError> {
     let summary = json!({
-        "raid": has_raid(report),
-        "title": title_of(report),
-        "encounterId": main_encounter(report),
-        "bestHp": best_hp(report),
-        "bestPhase": best_phase(report),
+        "raid": has_raid(&report),
+        "title": title_of(&report),
+        "encounterId": main_encounter(&report),
+        "bestHp": best_hp(&report),
+        "bestPhase": best_phase(&report),
     });
-    serde_json::to_string(&json!({ "report": report, "summary": summary })).map_err(err)
+    // um pull por vez: a árvore JSON da noite inteira não fica na memória
+    let mut pulls = std::mem::take(&mut report.pulls);
+    let Value::Object(head) = serde_json::to_value(&report).map_err(err)? else {
+        return Err(err("invalid report"));
+    };
+    let mut out = b"{\"report\":{".to_vec();
+    for (i, (key, value)) in head.iter().enumerate() {
+        if i > 0 {
+            out.push(b',');
+        }
+        serde_json::to_writer(&mut out, key).map_err(err)?;
+        out.push(b':');
+        if key != "pulls" {
+            serde_json::to_writer(&mut out, value).map_err(err)?;
+            continue;
+        }
+        out.push(b'[');
+        for (j, pull) in std::mem::take(&mut pulls).into_iter().enumerate() {
+            if j > 0 {
+                out.push(b',');
+            }
+            let pull = serde_json::to_value(pull).map_err(err)?;
+            serde_json::to_writer(&mut out, &pull).map_err(err)?;
+        }
+        out.push(b']');
+    }
+    out.extend_from_slice(b"},\"summary\":");
+    serde_json::to_writer(&mut out, &summary).map_err(err)?;
+    out.push(b'}');
+    String::from_utf8(out).map_err(err)
 }
 
 /// Analisa um combat log escolhido no navegador. `name` vira o `file` do relatório (e o
@@ -97,7 +126,7 @@ pub fn analyze_file(name: &str, size: f64, read: Function, progress: Function, d
     for p in &mut report.pulls {
         p.log_file = Some(name.to_string());
     }
-    with_summary(&report)
+    with_summary(report)
 }
 
 /// Os encontros de um log (bosses, pulls, kills, players), sem analisar: a lista da Nova análise
@@ -122,7 +151,7 @@ pub fn fight_replay(name: &str, size: f64, read: Function, offset: f64, tunings:
 /// Regra de um boss como está no app (sem ajustes), para a tela de ajustes.
 #[wasm_bindgen(js_name = rulesBase)]
 pub fn rules_base(encounter_id: u32) -> Result<String, JsError> {
-    let book = RuleBook::embedded();
+    let book = RuleBook::embedded_shared();
     let base = book.base(encounter_id);
     let mechanics: Vec<Value> = base.map(|b| b.raw_mechanics().iter().filter_map(|m| serde_json::to_value(m).ok()).collect()).unwrap_or_default();
     serde_json::to_string(&json!({
@@ -138,14 +167,14 @@ pub fn rules_base(encounter_id: u32) -> Result<String, JsError> {
 /// leitura da interface.
 #[wasm_bindgen(js_name = rulesViewBase)]
 pub fn rules_view_base() -> Result<String, JsError> {
-    serde_json::to_string(&RuleBook::embedded().view_base()).map_err(err)
+    serde_json::to_string(&RuleBook::embedded_shared().view_base()).map_err(err)
 }
 
 /// Confere um ajuste antes de salvar (o mesmo que o app faz).
 #[wasm_bindgen(js_name = checkTuning)]
 pub fn check_tuning(tuning: &str) -> Result<(), JsError> {
     let t: Tuning = serde_json::from_str(tuning).map_err(err)?;
-    RuleBook::embedded().apply_tuning(&t).map_err(err)
+    RuleBook::embedded_shared().to_mut().apply_tuning(&t).map_err(err)
 }
 
 /// Análise a partir do Warcraft Logs: o navegador baixa e entrega aqui, report a report e
@@ -182,7 +211,7 @@ pub struct WclSession {
 impl WclSession {
     #[wasm_bindgen(constructor)]
     pub fn new(death_cutoff: u32, tz_hours: f64, tunings: &str) -> WclSession {
-        WclSession { analyzer: Some(WclAnalyzer::new(rule_book(tunings), death_cutoff, tz_hours)) }
+        WclSession { analyzer: Some(WclAnalyzer::new(rule_book(tunings).into_owned(), death_cutoff, tz_hours)) }
     }
 
     fn analyzer(&mut self) -> Result<&mut WclAnalyzer, JsError> {
@@ -243,6 +272,30 @@ impl WclSession {
         let mut r = analyzer.finish();
         r.file = file.to_string();
         r.wcl_pulls = r.pulls.len() as u32;
-        with_summary(&r)
+        with_summary(r)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn streamed_report_is_byte_identical() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../wipe-core/tests/fixtures/twin-fangs.txt");
+        let full = wipe_core::analyze_file(&path, &Default::default(), |_, _| {}).unwrap();
+        for n in 0..=full.pulls.len() {
+            let mut r = full.clone();
+            r.pulls.truncate(n);
+            r.file = "a\"b\\ação\u{1}.txt".into();
+            r.wcl_pulls = n as u32;
+            r.local_logs = vec!["x".into(); n];
+            if let Some(b) = r.pulls.first_mut().and_then(|p| p.bosses.first_mut()) {
+                b.hp_pct_at_cutoff = Some(f32::NAN); // vira null nos dois
+            }
+            let summary = json!({ "raid": has_raid(&r), "title": title_of(&r), "encounterId": main_encounter(&r), "bestHp": best_hp(&r), "bestPhase": best_phase(&r) });
+            let old = serde_json::to_string(&json!({ "report": &r, "summary": summary })).unwrap();
+            assert!(with_summary(r).ok().unwrap() == old, "{n} pulls");
+        }
     }
 }

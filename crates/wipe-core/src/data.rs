@@ -1,7 +1,7 @@
 //! Tabelas de dados do jogo (defensivos, specs, consumíveis, interrupts) vindas de `data/*.json`.
 
 use serde::Deserialize;
-use std::collections::HashMap;
+use crate::HashMap;
 
 const DEFENSIVES_JSON: &str = include_str!("../../../data/defensives.json");
 const CONSUMABLES_JSON: &str = include_str!("../../../data/consumables.json");
@@ -146,6 +146,12 @@ pub struct GameData {
 }
 
 impl GameData {
+    /// As tabelas embutidas, lidas uma vez por processo.
+    pub fn shared() -> &'static GameData {
+        static DATA: std::sync::OnceLock<GameData> = std::sync::OnceLock::new();
+        DATA.get_or_init(GameData::embedded)
+    }
+
     pub fn embedded() -> Self {
         let d: DefensivesFile = serde_json::from_str(DEFENSIVES_JSON).expect("data/defensives.json inválido");
         let c: ConsumablesFile = serde_json::from_str(CONSUMABLES_JSON).expect("data/consumables.json inválido");

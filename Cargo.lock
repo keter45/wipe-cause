@@ -5491,6 +5491,7 @@ dependencies = [
 name = "wipe-core"
 version = "0.78.0"
 dependencies = [
+ "rustc-hash",
  "serde",
  "serde_json",
  "web-time",

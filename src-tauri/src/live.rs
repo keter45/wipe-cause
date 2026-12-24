@@ -99,9 +99,10 @@ pub fn live_status() -> LiveStatus {
 
 fn watch(app: AppHandle, s: Arc<Session>, mut file: PathBuf, dir: Option<PathBuf>, death_cutoff: u32) {
     // a raid pode já estar em andamento: mostra o que já aconteceu
-    analyze(&app, &s, &file, death_cutoff, false);
-    let mut offset = std::fs::metadata(&file).map(|m| m.len()).unwrap_or(0);
     let mut carry: Vec<u8> = Vec::new();
+    // só o fim do log: o bastante para ter a linha que ainda está pela metade
+    let tail = std::fs::metadata(&file).map(|m| m.len()).unwrap_or(0).saturating_sub(4096);
+    let mut offset = analyze_from(&file, tail, &mut carry, || analyze(&app, &s, &file, death_cutoff, false));
 
     while !s.stop.load(Ordering::Relaxed) {
         std::thread::sleep(POLL);
@@ -150,9 +151,7 @@ fn watch(app: AppHandle, s: Arc<Session>, mut file: PathBuf, dir: Option<PathBuf
                 }),
                 Encounter::End => {
                     std::thread::sleep(SETTLE);
-                    analyze(&app, &s, &file, death_cutoff, true);
-                    offset = std::fs::metadata(&file).map(|m| m.len()).unwrap_or(offset);
-                    carry.clear();
+                    offset = analyze_from(&file, offset, &mut carry, || analyze(&app, &s, &file, death_cutoff, true));
                 }
             }
         }
@@ -206,6 +205,15 @@ fn parse_encounter(line: &[u8]) -> Option<Encounter> {
     } else {
         None
     }
+}
+
+/// Analisa e devolve de onde continuar: o que chegou durante a análise ainda tem que ser olhado.
+fn analyze_from(file: &Path, offset: u64, carry: &mut Vec<u8>, run: impl FnOnce()) -> u64 {
+    let seen = std::fs::metadata(file).map(|m| m.len()).unwrap_or(offset);
+    // os encontros até `seen` já entram nesta análise; a linha pela metade fica em `carry`
+    let covered = seen >= offset && read_new(file, offset, seen, carry).is_ok();
+    run();
+    if covered { seen } else { offset }
 }
 
 fn analyze(app: &AppHandle, s: &Session, file: &Path, death_cutoff: u32, after_pull: bool) {
@@ -292,5 +300,22 @@ mod tests {
         assert!(matches!(ev[1], Encounter::End));
         assert_eq!(ev.len(), 2);
         assert!(carry.is_empty());
+    }
+
+    #[test]
+    fn end_written_during_the_analysis_is_not_lost() {
+        use std::io::Write;
+        let path = std::env::temp_dir().join(format!("live-during-{}.txt", std::process::id()));
+        std::fs::write(&path, "9/28/2026 21:00:00.000-3  ENCOUNTER_START,3429,\"Boss\",16,20,3004\n9/28/2026 21:01:00.000-3  ENCOUN").unwrap();
+        let mut carry = Vec::new();
+        let offset = analyze_from(&path, 0, &mut carry, || {
+            let mut f = std::fs::OpenOptions::new().append(true).open(&path).unwrap();
+            f.write_all(b"TER_END,3429,\"Boss\",16,20,1,60000\n").unwrap();
+        });
+        let len = std::fs::metadata(&path).unwrap().len();
+        let ev = read_new(&path, offset, len, &mut carry).unwrap();
+        std::fs::remove_file(&path).ok();
+        assert_eq!(ev.len(), 1);
+        assert!(matches!(ev[0], Encounter::End));
     }
 }

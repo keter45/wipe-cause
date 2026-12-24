@@ -57,7 +57,7 @@ fn default_max_initial() -> u32 {
 }
 
 /// Tudo do pull que a reconstrução precisa (alimentado pelo streaming).
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct PairLog {
     trails: HashMap<String, Vec<(i64, f32, f32)>>,
     names: HashMap<String, String>,
@@ -70,7 +70,10 @@ pub struct PairLog {
 
 impl PairLog {
     pub fn on_player_pos(&mut self, guid: &str, x: f32, y: f32, t: i64) {
-        let tr = self.trails.entry(guid.to_string()).or_default();
+        let tr = match self.trails.get_mut(guid) {
+            Some(tr) => tr,
+            None => self.trails.entry(guid.to_string()).or_default(),
+        };
         if tr.last().is_none_or(|&(lt, lx, ly)| lt != t || lx != x || ly != y) {
             tr.push((t, x, y));
         }
@@ -402,7 +405,7 @@ pub fn faults(cfg: &PairDetect, log: &PairLog) -> Vec<PairFault> {
                             let p = log.pos(&spans[o].guid, m.t)?;
                             Some((o, (p.0 - here.0).hypot(p.1 - here.1)))
                         })
-                        .min_by(|a, b| a.1.total_cmp(&b.1))
+                        .min_by(|a, b| a.1.total_cmp(&b.1).then_with(|| spans[a.0].guid.cmp(&spans[b.0].guid)).then(a.0.cmp(&b.0)))
                         .map(|(o, d)| PairHint { guid: spans[o].guid.clone(), name: log.name(&spans[o].guid).to_string(), stacks: need, dist_yd: round1(d) })
                 })
                 .collect();
@@ -653,5 +656,39 @@ mod tests {
         assert!((b - 15867.0).abs() / 15867.0 < 0.06, "{b}");
         assert_eq!(stacks_of(95208.0, b), Some(6));
         assert_eq!(stacks_of(491909.0, b), Some(31));
+    }
+
+    /// Alice (3) encosta em Bob (3); Carol e Dan têm 1. Os quatro parados: (guid, lugar, dano do
+    /// tick), aplicados na ordem dada. Devolve o parceiro sugerido para a Alice.
+    fn parceiro_sugerido(players: &[(&str, (f32, f32), i64)]) -> String {
+        let c = cfg();
+        let mut log = PairLog::default();
+        for &(g, at, tick) in players {
+            log.on_aura(&c, 10, g, g, 1, 0);
+            log.on_tick(&c, 11, g, tick, 2_000);
+            walk(&mut log, g, at, at, 0, 6_000);
+        }
+        log.on_aura(&c, 10, "A", "A", 6, 5_000);
+        log.on_aura(&c, 10, "B", "B", 6, 5_000);
+        let f = faults(&c, &log);
+        f[0].members.iter().find(|m| m.guid == "A").and_then(|m| m.better.as_ref()).expect("parceiro").guid.clone()
+    }
+
+    #[test]
+    fn parceiros_a_mesma_distancia_saem_por_guid() {
+        let mut players = [("A", (0.0, 0.0), 3000), ("B", (20.0, 0.0), 3150), ("C", (0.0, 10.0), 1000), ("D", (0.0, -10.0), 950)];
+        for _ in 0..32 {
+            players.rotate_left(1);
+            assert_eq!(parceiro_sugerido(&players), "C");
+        }
+    }
+
+    #[test]
+    fn parceiro_mais_perto_vem_antes_do_guid() {
+        let mut players = [("A", (0.0, 0.0), 3000), ("B", (20.0, 0.0), 3150), ("C", (0.0, 10.0), 1000), ("D", (0.0, -5.0), 950)];
+        for _ in 0..32 {
+            players.rotate_left(1);
+            assert_eq!(parceiro_sugerido(&players), "D");
+        }
     }
 }

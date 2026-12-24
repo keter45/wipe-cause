@@ -4,7 +4,8 @@
 use crate::analysis::advanced_at;
 use crate::tokenizer::{split_fields, split_timestamp};
 use serde::Serialize;
-use std::collections::{BTreeMap, HashMap};
+use crate::HashMap;
+use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{self, BufRead, BufReader};
 use std::path::Path;
@@ -88,10 +89,10 @@ pub fn radius_probe(path: &Path, damage: u32, aura: Option<u32>, npc: Option<u32
     const RECENT_MS: i64 = 1_000;
     let mut r = BufReader::with_capacity(1 << 20, File::open(path)?);
     let mut buf = String::new();
-    let mut pos: HashMap<String, (f32, f32, i64)> = HashMap::new();
+    let mut pos: HashMap<String, (f32, f32, i64)> = HashMap::default();
     // portadores da aura: guid -> quando saiu (None = ainda com ela); quem acabou de perder conta (o
     // splash costuma sair quando a aura acaba)
-    let mut holders: HashMap<String, Option<i64>> = HashMap::new();
+    let mut holders: HashMap<String, Option<i64>> = HashMap::default();
     let mut out = Vec::new();
     let mut inside = false;
     loop {

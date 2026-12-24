@@ -10,7 +10,8 @@
 use crate::report::{FightAura, FightBoss, FightCc, FightData, FightEvent, FightGateway, FightZone};
 use crate::data::{CcAt, CcDef, GatewayDef, ZoneAt, ZoneDef};
 use crate::replay::Trails;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use crate::{HashMap, HashSet};
+use std::collections::BTreeMap;
 
 /// Vida nova só entra se mudou ao menos isto (pontos de %) ou depois deste tempo.
 const HP_MIN_DELTA: f32 = 1.0;
@@ -37,7 +38,7 @@ pub const NO_UNIT: u16 = u16::MAX;
 /// Vida de um inimigo: (nome, vida máxima, [(t, por mil)]).
 type EnemyHp = (String, i64, Vec<(i64, u16)>);
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct FightCapture {
     players: Vec<String>,
     pidx: HashMap<String, u16>,
@@ -444,7 +445,7 @@ impl FightCapture {
             .partition(|b| top > 0 && b.max_hp as f64 >= top as f64 * BOSS_MIN_HP_SHARE);
         bosses.sort_by(|a, b| b.max_hp.cmp(&a.max_hp).then(a.name.cmp(&b.name)).then(a.guid.cmp(&b.guid)));
         bosses.truncate(MAX_BOSSES);
-        adds.sort_by_key(|a| a.hp.first().map_or(0, |h| h.0));
+        adds.sort_by(|a, b| a.hp.first().map_or(0, |h| h.0).cmp(&b.hp.first().map_or(0, |h| h.0)).then_with(|| a.guid.cmp(&b.guid)));
         let mut done: Vec<(u32, u16, u16, i64)> = self.done.into_iter().map(|((s, p, t), v)| (s, p, t, v)).collect();
         done.sort_unstable();
         let sums = |m: HashMap<(u32, u16), i64>| {
@@ -492,7 +493,7 @@ mod tests {
         c.aura(300, "P1", 8, "Own Debuff", true, false, 1); // debuff de player: fora
         c.aura(300, "P1", 100, "Shield Wall", false, false, 1);
         c.died("P1", 1000);
-        let f = c.finish(2000, BTreeMap::new(), &HashSet::new(), &Trails::default());
+        let f = c.finish(2000, BTreeMap::new(), &HashSet::default(), &Trails::default());
         assert_eq!(f.players, vec!["P1"]);
         assert_eq!(f.hp[0], vec![(0, 100), (200, 80), (1000, 0)]);
         assert_eq!(f.sources, vec!["Boss"]);
@@ -506,7 +507,7 @@ mod tests {
     #[test]
     fn portal_pelas_passagens_e_cc_no_caster_e_no_alvo() {
         let data = crate::data::GameData::embedded();
-        let mut c = FightCapture::new(HashSet::new()).with_utility(data.cc.clone(), data.gateway);
+        let mut c = FightCapture::new(HashSet::default()).with_utility(data.cc.clone(), data.gateway);
         // o warlock abre o portal parado em (0, 0); dois players atravessam até ~(40, 0) (a viagem leva ~1s)
         c.cast_start(1_000, "WL", 111771);
         c.utility_cast(2_000, "WL", 111771, "Demonic Gateway", Some((0.0, 0.0)), "");
@@ -522,7 +523,7 @@ mod tests {
         c.utility_cast(3_000, "MK", 119381, "Leg Sweep", Some((5.0, 5.0)), "");
         c.utility_cast(4_000, "WR", 107570, "Storm Bolt", Some((1.0, 1.0)), "Creature-0-1-2-3-4-5");
         c.utility_cast(4_500, "WR", 107570, "Storm Bolt", Some((1.0, 1.0)), "Player-1-A");
-        let f = c.finish(60_000, BTreeMap::new(), &HashSet::new(), &trails);
+        let f = c.finish(60_000, BTreeMap::new(), &HashSet::default(), &trails);
         assert_eq!(f.gateways.len(), 1);
         let g = &f.gateways[0];
         assert_eq!((g.cast_from, g.cast_at, g.a, g.uses.len()), (Some(1_000), Some(2_000), Some((0.0, 0.0)), 2));
@@ -536,7 +537,7 @@ mod tests {
     fn areas_de_defensivo_no_caster_no_totem_e_no_meio_dos_buffados() {
         let zone = |at, buff| ZoneDef { radius: 10.0, duration: 8.0, at, buff };
         let defs = [(1, zone(ZoneAt::Caster, None)), (2, zone(ZoneAt::Summon, None)), (3, zone(ZoneAt::Buffed, Some(30)))].into_iter().collect();
-        let mut c = FightCapture::new(HashSet::new()).with_zones(defs);
+        let mut c = FightCapture::new(HashSet::default()).with_zones(defs);
         c.zone_cast(1000, "DK", 1, "AMZ", Some((5.0, 5.0)));
         c.zone_cast(2000, "SH", 2, "Totem", Some((0.0, 0.0)));
         c.zone_summon(2, "Totem-1");
@@ -546,8 +547,37 @@ mod tests {
         c.zone_buff(3200, 30, Some((20.0, 0.0)));
         c.zone_buff(9000, 30, Some((90.0, 0.0))); // tarde demais: não conta
         c.zone_cast(4000, "DH", 4, "Nada", Some((0.0, 0.0))); // não é área
-        let f = c.finish(5000, BTreeMap::new(), &HashSet::new(), &Trails::default());
+        let f = c.finish(5000, BTreeMap::new(), &HashSet::default(), &Trails::default());
         let at: Vec<(u32, f32, f32, i64)> = f.zones.iter().map(|z| (z.spell_id, z.x, z.y, z.end)).collect();
         assert_eq!(at, vec![(1, 5.0, 5.0, 5000), (2, 3.0, 4.0, 5000), (3, 15.0, 0.0, 5000)]);
+    }
+
+    /// Um boss e os adds (npc 500, vida pequena) na ordem dada: (fim do guid, primeira leitura).
+    fn ordem_dos_adds(adds: &[(u32, i64)]) -> Vec<String> {
+        let mut c = FightCapture::new(HashSet::default());
+        c.enemy_hp("Creature-0-1-1-1-900-0000", "Boss", 1_000, 1_000, 0);
+        for &(n, t) in adds {
+            c.enemy_hp(&format!("Creature-0-1-1-1-500-{n}"), "Add", 100, 100, t);
+        }
+        let f = c.finish(5_000, BTreeMap::new(), &[500].into_iter().collect(), &Trails::default());
+        f.adds.into_iter().map(|a| a.guid.rsplit('-').next().unwrap().to_string()).collect()
+    }
+
+    #[test]
+    fn adds_vistos_juntos_saem_por_guid() {
+        let mut adds = [(5, 100), (2, 100), (6, 100), (1, 100), (4, 100), (3, 100)];
+        for _ in 0..32 {
+            adds.rotate_left(1);
+            assert_eq!(ordem_dos_adds(&adds), ["1", "2", "3", "4", "5", "6"]);
+        }
+    }
+
+    #[test]
+    fn add_visto_antes_vem_antes_do_guid() {
+        let mut adds = [(9, 100), (1, 300), (5, 200)];
+        for _ in 0..32 {
+            adds.rotate_left(1);
+            assert_eq!(ordem_dos_adds(&adds), ["9", "5", "1"]);
+        }
     }
 }

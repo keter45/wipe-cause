@@ -18,7 +18,7 @@
 
 use crate::i18n::Text;
 use serde::Deserialize;
-use std::collections::{HashMap, HashSet};
+use crate::{HashMap, HashSet};
 
 /// Pegar do chão: o orb parado mais perto do player até esta distância.
 const PICKUP_MAX_YD: f32 = 10.0;
@@ -112,7 +112,7 @@ fn default_window() -> i64 {
 }
 
 /// Tudo do pull que a reconstrução precisa (alimentado pelo streaming).
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct OrbLog {
     /// posições de cada player (t, x, y), em ordem
     trails: HashMap<String, Vec<(i64, f32, f32)>>,
@@ -137,7 +137,10 @@ pub struct OrbLog {
 
 impl OrbLog {
     pub fn on_player_pos(&mut self, guid: &str, x: f32, y: f32, t: i64) {
-        let tr = self.trails.entry(guid.to_string()).or_default();
+        let tr = match self.trails.get_mut(guid) {
+            Some(tr) => tr,
+            None => self.trails.entry(guid.to_string()).or_default(),
+        };
         if tr.last().is_none_or(|&(lt, lx, ly)| lt != t || lx != x || ly != y) {
             tr.push((t, x, y));
         }
@@ -289,7 +292,7 @@ fn alive(g: &Ground, t: i64) -> bool {
 /// depois (None = a regra não tem `count_aura`).
 fn broken_count(b: &Breaker, log: &OrbLog, t: i64) -> Option<usize> {
     b.count_aura?;
-    let mut per: HashMap<&str, (u32, u32)> = HashMap::new();
+    let mut per: HashMap<&str, (u32, u32)> = HashMap::default();
     for (_, g, before, after) in log.counts.iter().filter(|c| c.0 >= t && c.0 <= t + COUNT_WINDOW_MS) {
         let e = per.entry(g.as_str()).or_insert((*before, *after));
         e.1 = *after;
