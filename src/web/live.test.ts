@@ -103,6 +103,41 @@ describe('ao vivo no site', () => {
     expect(analyze).toHaveBeenLastCalledWith(second.name, 0);
   });
 
+  it('o pull que termina durante a análise entra na olhada seguinte', async () => {
+    const log = growingLog('WoWCombatLog-4.txt');
+    // o que o WoW escreve enquanto cada análise roda
+    const during = [START + END, '', END.slice(30), ''];
+    const analyze = vi.fn(async (name: string) => {
+      log.write(during.shift() ?? '');
+      return { file: name, pulls: [] } as unknown as LogReport;
+    });
+    await liveStart(null, 0, analyze, { newest: async () => log.file(), file: async () => log.file(), sleep: async () => {} });
+    await flush();
+    expect(analyze).toHaveBeenCalledTimes(1);
+    await tick(currentSession()!); // terminou durante a análise do começo
+    expect(analyze).toHaveBeenCalledTimes(2);
+
+    // a análise começa com a linha seguinte pela metade, que se completa durante ela
+    log.write(START + END + END.slice(0, 30));
+    await tick(currentSession()!);
+    expect(analyze).toHaveBeenCalledTimes(3);
+    await tick(currentSession()!);
+    expect(analyze).toHaveBeenCalledTimes(4);
+    await tick(currentSession()!); // nada novo: não reanalisa
+    expect(analyze).toHaveBeenCalledTimes(4);
+  });
+
+  it('o que chega durante a espera já está na análise: não reanalisa', async () => {
+    const log = growingLog('WoWCombatLog-5.txt');
+    const analyze = vi.fn(async (name: string) => ({ file: name, pulls: [] }) as unknown as LogReport);
+    await liveStart(null, 0, analyze, { newest: async () => log.file(), file: async () => log.file(), sleep: async () => log.write(START + END) });
+    await flush();
+    log.write(START + END);
+    await tick(currentSession()!);
+    await tick(currentSession()!);
+    expect(analyze).toHaveBeenCalledTimes(2);
+  });
+
   it('sem log na pasta: avisa e não liga', async () => {
     await expect(liveStart(null, 0, vi.fn(), { newest: async () => null })).rejects.toMatch(/WoWCombatLog/);
     expect(liveStatus().active).toBe(false);
