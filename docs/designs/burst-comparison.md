@@ -1,0 +1,277 @@
+# Por que a referência bate mais: causas, bursts e uma referência para a noite
+
+* **Author:** @keter45
+* **Status:** Proposed
+* **Date:** 2026-12-24 (pedido do desenvolvedor: "vamos analisar tambem o que a referência faz dentro da
+  sua janela de burst e o que o raider selecionado fez, compara os 2, o tanto de dano que deram de
+  diferente, mostrar a taxa de crit. isso para todos os bursts dentro da luta"; e depois: "a gente tem que
+  entender o porquê dessa pessoa estar batendo mais" [...] "de forma gráfica, com pouquíssimo texto")
+
+Convenção: títulos do template em inglês; o resto, em português.
+
+Rascunho visual: [mockups/burst-comparison.html](mockups/burst-comparison.html), com nomes e números
+inventados. Ele serve para escolher o que fica e o que sai. O visual final segue a regra 5 e os componentes
+do app.
+
+## Overview
+
+O Desempenho passa a responder **por que** a referência bate mais, e **onde**:
+
+1. **Quatro causas no topo.** A diferença de dano por segundo é dividida em Ritmo, Casts, Crítico e Força
+   do golpe. A soma das quatro é a diferença. Clicar numa causa mostra os números por trás dela.
+2. **Aba Bursts.** O 1º burst contra o 1º, o 2º contra o 2º, com o dano, o crítico e os casts dos dois.
+   Tempo diferente é avisado, e a comparação sai mesmo assim.
+3. **Uma referência para a noite.** O log dela é baixado uma vez, fica na memória até fechar o app e vale
+   para todos os pulls do boss.
+4. **Página Você:** "Onde você perdeu dano", com os três momentos que mais custaram e o link para cada um.
+5. **O robô na mesma tela:** o resultado do SimulationCraft passa a usar as mesmas causas e abas.
+
+A peça que permite tudo isso: a referência passa a ser lida **pelo mesmo núcleo** que lê o raider. Hoje ela é
+montada à mão com seis consultas e chega sem tempo parado, rotação, procs, movimento nem crítico.
+
+## The Problem
+
+- **A tela diz quanto, não por quê.** Mostra −19% contra o top e uma lista de erros. Não diz quanto veio do
+  ritmo, da escolha de casts, do crítico ou do equipamento.
+- **O burst está escondido.** Só abre no clique num uso, na aba Cooldowns, e só compara casts. Não tem dano
+  nem crítico.
+- **O crítico não existe no app.** O núcleo lê o golpe crítico do log e joga a informação fora.
+- **O burst nem sempre é reconhecido.** A lista de cooldowns de `src/lib/cooldowns.ts` não acha nenhum em
+  Frost Mage, Survival Hunter e Devourer (0 de 8 tops em cada). No Havoc, só acha The Hunt.
+- **A referência se perde.** Ela é cortada no tempo vivo de cada pull e guardada dentro da tela: trocar de
+  jogador ou de boss baixa de novo.
+- **A tela do robô ficou para trás**, e cada uma tem coisa que a outra não tem:
+
+| Informação | Robô hoje | Abas hoje | Neste design |
+| :--- | :---: | :---: | :--- |
+| Casts por minuto no total | ✓ | não | Causa Ritmo |
+| Tempo parado, rotação, procs e movimento **da referência** | não | não | Causas Ritmo e Casts |
+| Com o proc ativo: você casta X, ela casta Y | ✓ | só em "Mais N" | Aba Casts |
+| Buffs de fora (Bloodlust, Power Infusion) e consumíveis | ✓ | só as poções | Aba Personagem |
+| Itens, status e talentos lado a lado | não | escondido em Casts | Aba Personagem e causa Força |
+| Alvos, movimento e vida do boss ao longo da luta | ✓ | não | Fica no robô, recolhido |
+| % do potencial, com a faixa da sorte | ✓ | não | Fica no robô, no lugar do "−19%" |
+| Linha do tempo de cooldowns, trecho a trecho, casts com régua | não (versão antiga) | ✓ | Passa a valer no robô |
+| Taxa de crítico | não | não | Causa Crítico e aba Bursts |
+
+## Goals
+
+1. **Explicar a diferença em quatro causas que somam o total**, em dano por segundo.
+2. **Comparar todos os bursts da luta, por ordem**, com dano, crítico e casts, avisando o tempo diferente e o
+   burst que faltou.
+3. **Baixar a referência uma vez** e usar em todos os pulls do boss na noite.
+4. **Ler a referência com a mesma régua do raider**: o mesmo núcleo dos dois lados.
+5. **Levar a perda para a página Você**, com link que abre o burst ou o trecho certo.
+6. **Uma tela só** para Tops, Na raide e Robô.
+7. **Gráfico antes de texto.** Cada número com barra ou posição; rótulo de até três palavras.
+
+## Non-Goals
+
+- **Healer.** A comparação de cura segue como está, só com logs de fora (regra 2).
+- **Augmentation Evoker nas causas.** Boa parte do dano dela é creditada aos aliados. Fica só a comparação de
+  casts, com o aviso.
+- **Mudar a nota da rotação ou o custo dos erros** de "Para o próximo pull".
+- **Afirmar sorte com certeza.** A tela mostra quando o crítico não se explica pelo status, nada além disso.
+- **Comparar com a média de vários tops.** É uma pessoa por vez; os tops do boss continuam no `bench`.
+
+## Open Questions
+
+Cada uma com a proposta deste design.
+
+1. **O placar de hoje (dano, tempo parado, cooldowns, rotação).**
+   *Proposta:* com uma referência, as quatro causas entram no lugar dele. Tempo parado e rotação viram os
+   números de Ritmo e de Casts; cooldowns já têm a aba. Sem referência, o placar de hoje continua.
+2. **Aba Abertura.** O primeiro burst é a abertura.
+   *Proposta:* a aba sai, e o burst 1 mostra também o que faltou na abertura. Ficam seis abas: Onde perdeu
+   dano, Bursts, Cooldowns, Casts, Personagem e Guia da spec.
+3. **Quanto dura a janela.** Se cada um tivesse a sua duração, o dano não seria comparável.
+   *Proposta:* a mesma duração para os dois, por spec, tirada do buff principal (padrão 20 s). Começa no
+   primeiro cooldown de burst.
+4. **Baixar a referência sozinho na página Você.** Custa 8 a 9 dos 3.600 pontos por hora do Warcraft Logs,
+   uma vez por boss.
+   *Proposta:* sim, quando a conta do Warcraft Logs estiver ligada. Sem ela, usa o melhor da mesma spec na
+   noite, como hoje.
+5. **Noites já salvas.** Elas não têm crítico nem bursts.
+   *Proposta:* a tela mostra o que tem e um botão "Reanalisar". Nada é refeito sozinho.
+
+## Critical User Journeys
+
+### CUJ 1: "por que ele bate mais?"
+
+O raider abre Desempenho. Vê −19%, e Ritmo com a maior barra: −27 mil. Embaixo, ficou parado 12% do tempo
+contra 4%, e andou 31% contra 22%. Clica em Crítico: 27% contra 33%, com o status quase igual e o selo
+"sorte".
+
+### CUJ 2: "meus bursts foram bons?"
+
+Na aba Bursts, as duas linhas do tempo mostram os cinco bursts da referência e os quatro dele. As ligações
+tortas mostram que ele saiu 14 s depois a partir do segundo. O quinto está tracejado: ele não usou. Abre o
+burst 2: −27% de dano, crítico 22% contra 36%, um buraco de 3 s parado e dois Lava Burst a menos.
+
+### CUJ 3: a noite inteira contra a mesma pessoa
+
+Escolhe a referência no pull 14. A faixa Noite mostra a % dele contra ela em cada pull, no mesmo tempo de
+luta. Clica no pull 7: a referência é a mesma, a aba também, e nada é baixado.
+
+### CUJ 4: página Você
+
+No modo Solo, abre o pull. O gráfico mostra as duas linhas e três trechos marcados. Clica em
+"Burst 5 · não usou · −6,8 mi", e o Desempenho abre na aba Bursts, com o burst 5 aberto.
+
+## Technical Plan
+
+### Referências consultadas
+
+| Fonte | O que orientou |
+| :--- | :--- |
+| NN/g, dashboards e atributos pré-atentivos ([artigo](https://www.nngroup.com/articles/dashboards-preattentive/)) | Dano em comprimento, crítico em posição na mesma régua; cor só com significado |
+| NN/g, tabelas de comparação ([artigo](https://www.nngroup.com/articles/comparison-tables/)) | Os dois lados sempre visíveis na mesma linha, um burst por linha |
+| NN/g, mostrar aos poucos ([artigo](https://www.nngroup.com/articles/progressive-disclosure/)) | Primeiro a causa, depois os números dela; os casts só no clique |
+| Baymard, ferramentas de comparação ([artigo](https://baymard.com/blog/provide-comparison-features)) | A referência escolhida sempre à vista; no celular, os dois lados empilhados na mesma linha, e não em colunas |
+| WoWAnalyzer, cada uso de cooldown com a sequência de casts e o dano ([guia no Wowhead](https://cn.tbc.wowhead.com/how-to-use-wowanalyzer)) | Uma linha por burst, com casts e dano |
+| Viserio, "Compare vs Top" ([v2.4.0](https://wowutils.com/viserio-cooldowns/news/v2.4.0-wcl-compare-top)) | Escolher uma pessoa e pôr as duas linhas do tempo juntas |
+| Telemetria de simulador de corrida, volta contra volta ([Delta Data](https://coachdaveacademy.com/announcements/delta-data-telemetry-tool/)) | O tempo perdido por trecho; daí "Onde você perdeu dano", com três momentos clicáveis |
+| Datawrapper, gráfico de cascata ([guia](https://www.datawrapper.de/blog/waterfall-charts-guide)) | As causas somam o total. Em vez da cascata, um cartão por causa: elas podem ser positivas, e o cartão é clicável |
+
+Não achamos ferramenta que divida a diferença entre dois jogadores em causas. Essa parte é nossa.
+
+### O que foi medido (2026-12-24)
+
+- **A referência pelo núcleo dá os mesmos números.** Num pull mítico de 9:39, recortamos os eventos de cinco
+  DPS (Assassination, Arcane, Frost Mage, Devourer e Elemental) e comparamos com a luta inteira. Dano, casts,
+  usos de cooldown, movimento, linha do tempo e itens saíram iguais. O tempo parado e a nota diferem, porque
+  o núcleo só conta parado quando a raide está batendo. Com o dano de um colega junto, como o
+  `scripts/rotation/tops.mjs` já faz, a diferença fica em até 9 s (1,5% da luta) e 1 ponto de nota.
+- **Custa menos.** Três tops: hoje são 11 pontos em 6 consultas. A consulta filtrada custa 8 a 9 (1 a 3
+  páginas, 10 a 28 mil eventos, cerca de 3 s).
+- **É rápido:** 0,3 s para analisar a referência; 4 s para o pull inteiro no mesmo teste.
+- **As causas somam o total e fazem sentido.** 22 pares da mesma spec em seis lutas. Exemplo: Arcane Mage
+  −28% = ritmo −11%, casts −9%, crítico +1%, força −12%.
+- **Limite: specs de pet.** Só 12 a 18% do dano da Demonology sai de uma habilidade com o mesmo nome do cast
+  (Havoc 31%, Frost Death Knight 32%). Nelas, a causa Casts não é confiável.
+- **Crítico numa janela é ruidoso:** 100 a 250 golpes por janela. Cinco pontos de diferença podem ser acaso.
+- **Nos 15 s depois dos cooldowns principais, o dano é de 2 a 4 vezes a média.**
+
+### As quatro causas
+
+Conta em `src/lib/causes.ts`, pura e testada. Usa os dois no mesmo tempo vivo. Para cada lado: `D` é o dano
+por segundo, `n` os casts por segundo das habilidades do guia da spec (`rotations/`), e `B` o dano por segundo
+sem o bônus do crítico (`D` − metade do dano crítico).
+
+| Causa | Razão entre você e a referência | Números ao abrir |
+| :--- | :--- | :--- |
+| **Ritmo** | casts por segundo | parado, intervalo entre casts, andando, casts por minuto |
+| **Casts** | dano por cast da **sua** escolha ÷ o da escolha **dela**, os dois com o dano por cast **dela** | nota da rotação, habilidade com a maior falta, procs perdidos, usos do cooldown principal |
+| **Crítico** | `D/B` seu ÷ `D/B` dela | % de golpes críticos, status, % nos bursts, % do dano |
+| **Força do golpe** | o que sobra | item level, status com a maior falta, % do dano dentro dos bursts, poções e Power Infusion |
+
+- O produto das quatro razões é a razão total. Para virar dano por segundo que **soma**, cada causa vale
+  `(D₁ − D₂) ÷ ln(D₁/D₂) × ln(razão)`; com os dois iguais, o fator é `D₁`.
+- **Cobertura:** se menos de metade do dano da referência sai de habilidade do guia com cast, Casts e Força
+  viram uma causa só, **Golpes e pets**.
+- **Selo "sorte"** no crítico: a taxa difere mais do que o acaso explica (2 desvios), e o status de crítico
+  dos dois fica a menos de 5%. Se o status também difere, o selo é "status".
+- Força é resto de conta. A tela mostra os números ao lado, sem dizer que um item específico causou a perda.
+
+### Dados novos
+
+| Onde | Campo | Para quê |
+| :--- | :--- | :--- |
+| `rotations/*.yaml` | `burst: true` na habilidade; `burst_ms` na spec (padrão 20000) | O que abre uma janela e quanto ela dura |
+| `SpellAmount` (`report.rs`, `types.ts`) | `hits`, `crits`, `critAmount`, opcionais | Causa Crítico |
+| `PlayerStats` | `bursts`, opcional: início, cooldowns, dano, golpes, críticos e dano por habilidade | Aba Bursts |
+
+- Cooldowns de burst usados com até 6 s entre si são uma janela só (`BURST_MERGE_MS`, como hoje).
+- O núcleo guarda o burst já somado, e não o dano por segundo. A estimativa é de 25 KB por pull, contra 1 MB
+  dos jogadores no JSON de um pull mítico de 9:39.
+- `src/lib/guildCodec.ts` leva os campos novos. Noite antiga sem eles abre como hoje.
+- Marcar as 27 specs de dano e conferir: `scripts/rotation/burst-check.mjs` lista, por spec, os cooldowns com
+  os quais o dano sobe 1,5 vez ou mais. OK quando batem com o YAML, REVISAR quando não.
+
+### A referência
+
+- **Comando novo `wcl_reference`** (`src-tauri/src/wcl_source.rs` e o worker do site): recebe o report, o
+  fight, o jogador e o corte. Faz a consulta do fight e a de eventos com um filtro: os dela e dos pets, o que
+  cai nela, as mortes, os casts do boss e o dano de um colega. Passa pelo `WclAnalyzer` que já existe e
+  devolve o mesmo `Pull` de sempre, só com ela.
+- **Na memória até fechar:** os eventos de até 4 referências. Mudar o corte (o tempo vivo do pull) refaz a
+  análise, sem baixar. O cache em disco das respostas continua, então reabrir o app também não baixa.
+- **`src/lib/refStore.ts`:** a referência escolhida por boss, dificuldade e spec, fora da tela. Vale para o
+  Desempenho e a página Você.
+- **Substitui** a montagem à mão do `loadTop` para DPS e tank. Healer fica no caminho atual.
+- **Na raide:** a referência já está na noite, com tudo. Só muda o corte no tempo vivo.
+
+### Tela
+
+- **`perf/CauseCards.tsx`:** a diferença total e as quatro causas (cartão com valor, barra e uma linha), e os
+  números da causa aberta em `PairBars`. Abre na causa que mais custou. Causa a seu favor fica em verde.
+- **`perf/NightStrip.tsx`:** uma barra por pull com a % da referência no mesmo tempo. Sai da linha do tempo de
+  dano que ela já tem, sem nova análise.
+- **`perf/Bursts.tsx`:** o mapa (duas faixas ligadas por ordem) e uma linha por burst: horário, "+14 s" quando
+  passa de 5 s, cooldowns com ícone, duas barras de dano, diferença e crítico dos dois na mesma régua, com o
+  número de golpes na dica. O clique abre o `CastTimeline` que já existe, "A menos" e o Replay.
+  Burst sem par fica na lista: "não usou", com o seu dano naquele trecho, ou "só você".
+- **`perf/Character.tsx`:** itens diferentes, status em barras, buffs, consumíveis e talentos. Sai do rodapé
+  da aba Casts.
+- **Casts:** ganha os cartões "com o proc ativo" (`DecisionCards`, hoje só do robô).
+- **Para o próximo pull:** a mesma lista, ao lado dos números da causa.
+- **Você (`SoloPullView.tsx`):** "Onde você perdeu dano", com o gráfico e até três momentos: os bursts e
+  trechos com a maior perda, sem sobrepor. `onOpenPerf` passa a levar também o burst ou o trecho.
+- **Robô:** `BotComparison` monta a referência com `botSample` e usa as mesmas causas e abas. A ficha da
+  simulação fica recolhida. O robô não dá golpes críticos por janela: o crítico some, sem número inventado.
+- **Imagem de compartilhar (`PerfCard`):** usa as causas e os bursts novos.
+
+A regra de utilidade e racial da branch `fix/perf-utility-racials` vale aqui: racial que só um dos dois tem não
+abre burst. Esta feature começa depois que ela entrar na `main`.
+
+## Alternatives Considered
+
+- **Parear pelo horário mais próximo.** Descartada pelo desenvolvedor: "a gente tem que comparar o primeiro
+  burst com o primeiro burst". O horário diferente vira aviso.
+- **Só somar o crítico à montagem atual** (tabela com `critHitCount`). É mais barato de fazer, mas a referência
+  continuaria sem tempo parado, movimento, procs e nota, e a causa Ritmo não teria explicação.
+- **Baixar o fight inteiro da referência.** Mais de 580 mil eventos em vez de 10 a 28 mil.
+- **Guardar dano e golpes por segundo no núcleo.** Permitiria mudar a janela sem reanalisar, mas pesa mais em
+  toda noite salva e publicada.
+- **Usar a lista de cooldowns do TypeScript para o burst.** Falha em três specs, e o núcleo não a enxerga.
+- **Texto que explica a causa.** O pedido é bater o olho. As barras dizem o mesmo.
+
+## Non-Functional Requirements
+
+- **Rede:** nada é baixado ao trocar de pull, jogador da mesma spec ou aba. Até 10 pontos por referência.
+- **Tempo:** trocar de pull com a referência na memória em menos de 1 s.
+- **Tamanho:** o JSON do pull cresce até 5%.
+- **Compatível:** noite antiga, noite da guilda e site sem Warcraft Logs abrem sem erro, com o que têm.
+- **Acessível:** abas e linhas com teclado; cada barra com os dois números no `aria-label`; diferença com
+  sinal e texto, nunca só cor.
+- **Idiomas:** pt-BR e inglês na mesma mudança; habilidades e bosses em inglês. Habilidades são casadas pelo
+  id, porque o report pode vir em outro idioma.
+- **Privacidade:** a consulta leva só dados públicos da referência.
+
+## Detailed Implementation Plan
+
+1. **Núcleo:** crítico em `SpellAmount`, `burst` e `burst_ms` em `rotation.rs`, `bursts` no `PlayerStats`,
+   `types.ts` e codec da guilda.
+2. **Dados:** `burst-check.mjs` e a marca nas specs de dano; passo novo na skill `rotation-refresh`.
+3. **Referência:** `wcl_reference` no app e no site, `refStore.ts`, e o `loadTop` de DPS e tank por ele.
+4. **Contas:** `causes.ts`, pareamento por ordem e momentos de maior perda.
+5. **Tela do Desempenho:** causas, noite, Bursts, Personagem, Casts.
+6. **Página Você** e o link até o burst.
+7. **Robô** e imagem de compartilhar nas peças novas; o que ficou sem uso sai.
+8. **Docs:** APP-MAP, USAGE (pt e en), CONTRIBUTING (o campo `burst`).
+
+### Verification Plan
+
+- **Rust:** crítico por habilidade; janela com cooldowns juntos, na morte e no corte; toda spec de dano com
+  pelo menos um `burst`.
+- **TypeScript:** as causas somam a diferença (inclusive iguais e com ganho); cobertura baixa junta duas;
+  selo de sorte e de status; pareamento por ordem com sobra dos dois lados; codec ida e volta, com e sem os
+  campos.
+- **Contra a luta inteira:** o teste do recorte refeito com três lutas de bosses diferentes. Dano, casts e
+  golpes iguais; tempo parado a até 2% da luta.
+- **Contra o Warcraft Logs:** dano e críticos de três bursts conferidos à mão.
+- **Sem baixar de novo:** contar as consultas ao passar por todos os pulls da noite.
+- **No navegador e no app instalado:** Tops, Na raide e Robô; DPS, tank, healer e Augmentation; noite antiga;
+  celular; teclado.
+- Antes de aprovar a feature: a auditoria do design contra o código, com o prompt da variante de design de
+  [egm-adoption.md](egm-adoption.md), num subagente comum só de leitura.
