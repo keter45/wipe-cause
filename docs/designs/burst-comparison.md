@@ -1,11 +1,12 @@
 # Por que a referência bate mais: causas, bursts e uma referência para a noite
 
 * **Author:** @keter45
-* **Status:** Proposed
+* **Status:** Approved
 * **Date:** 2026-12-24 (pedido do desenvolvedor: "vamos analisar tambem o que a referência faz dentro da
   sua janela de burst e o que o raider selecionado fez, compara os 2, o tanto de dano que deram de
   diferente, mostrar a taxa de crit. isso para todos os bursts dentro da luta"; e depois: "a gente tem que
-  entender o porquê dessa pessoa estar batendo mais" [...] "de forma gráfica, com pouquíssimo texto")
+  entender o porquê dessa pessoa estar batendo mais" [...] "de forma gráfica, com pouquíssimo texto").
+  Aprovado em 2026-12-24, com as propostas das Open Questions: "Aprovo o design"
 
 Convenção: títulos do template em inglês; o resto, em português.
 
@@ -177,16 +178,18 @@ sem o bônus do crítico (`D` − metade do dano crítico).
 
 | Onde | Campo | Para quê |
 | :--- | :--- | :--- |
-| `rotations/*.yaml` | `burst: true` na habilidade; `burst_ms` na spec (padrão 20000) | O que abre uma janela e quanto ela dura |
+| `rotations/*.yaml` | `burst: true` na habilidade; `burst_buffs` na spec, para o que entra sem cast no log (Void Metamorphosis); `burst_ms` na spec (padrão 20000) | O que abre uma janela e quanto ela dura |
 | `SpellAmount` (`report.rs`, `types.ts`) | `hits`, `crits`, `critAmount`, opcionais | Causa Crítico |
 | `PlayerStats` | `bursts`, opcional: início, cooldowns, dano, golpes, críticos e dano por habilidade | Aba Bursts |
 
-- Cooldowns de burst usados com até 6 s entre si são uma janela só (`BURST_MERGE_MS`, como hoje).
-- O núcleo guarda o burst já somado, e não o dano por segundo. A estimativa é de 25 KB por pull, contra 1 MB
-  dos jogadores no JSON de um pull mítico de 9:39.
-- `src/lib/guildCodec.ts` leva os campos novos. Noite antiga sem eles abre como hoje.
+- Outro cooldown de burst com a janela aberta entra nela, sem esticar. Assim um Kingsbane 8 s depois do
+  Deathmark não vira um burst a mais e não desalinha o pareamento por ordem.
+- O núcleo guarda o burst já somado, com as 8 habilidades de mais dano, e não o dano por segundo: 56 KB num
+  pull de 7 minutos com 25 jogadores. A versão enxuta da Evolução não leva os bursts.
+- `src/lib/guildCodec.ts` leva os campos novos no JSON dos jogadores, sem mudança de formato. Noite antiga sem eles abre como hoje.
 - Marcar as 27 specs de dano e conferir: `scripts/rotation/burst-check.mjs` lista, por spec, os cooldowns com
-  os quais o dano sobe 1,5 vez ou mais. OK quando batem com o YAML, REVISAR quando não.
+  os quais o dano sobe. OK quando o marcado sobe 1,2 vez ou mais e nenhum outro sobe 1,5 vez fora das
+  janelas; REVISAR quando não.
 
 ### A referência
 

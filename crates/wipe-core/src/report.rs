@@ -29,6 +29,10 @@ pub struct LogReport {
     pub save_error: Option<String>,
 }
 
+fn is_zero_i64(n: &i64) -> bool {
+    *n == 0
+}
+
 fn is_zero(n: &u32) -> bool {
     *n == 0
 }
@@ -1042,6 +1046,9 @@ pub struct PlayerStats {
     /// cura e overheal por segundo dos CDs de data/heal-cooldowns.json: (segundo, cast do CD, cura, overheal)
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cd_heals: Vec<(u32, u32, i64, i64)>,
+    /// janelas de burst, para specs que marcam os cooldowns em `rotations/`
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub bursts: Vec<Burst>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -1069,6 +1076,30 @@ pub struct SpellAmount {
     pub amount: i64,
     /// veio de pet/guardião
     pub pet: bool,
+    /// golpes (acertos e ticks), quantos foram críticos e o dano deles; só no dano (0 = sem a conta)
+    #[serde(skip_serializing_if = "is_zero")]
+    pub hits: u32,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub crits: u32,
+    #[serde(skip_serializing_if = "is_zero_i64")]
+    pub crit_amount: i64,
+}
+
+/// Uma janela de burst do player (bursts.rs): do primeiro cooldown até a duração da spec ou o corte.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Burst {
+    pub start: i64,
+    pub end: i64,
+    pub cooldowns: Vec<SpellUse>,
+    /// dano com os pets, golpes e críticos dentro da janela
+    pub damage: i64,
+    pub hits: u32,
+    pub crits: u32,
+    pub crit_amount: i64,
+    /// as habilidades de mais dano na janela: (spell id, dano, golpes, críticos); os nomes estão em
+    /// `damage_by_spell`
+    pub spells: Vec<(u32, i64, u32, u32)>,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]

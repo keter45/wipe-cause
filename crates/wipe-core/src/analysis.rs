@@ -1,6 +1,7 @@
 //! Análise em streaming: cada linha dentro de um encontro alimenta um `PullBuilder`,
 //! que no ENCOUNTER_END vira um `Pull`. Nada do log fica em memória além do estado agregado.
 
+use crate::bursts::BurstTracker;
 use crate::data::{Consumable, GameData};
 use crate::fight::{self, FightCapture};
 use crate::report::*;
@@ -248,14 +249,16 @@ struct PlayerAcc {
     /// casts do próprio player (sem pets): spell -> (nome, tempos)
     casts: HashMap<u32, (String, Vec<i64>)>,
     /// dano/cura por habilidade: (spell, veio de pet) -> (nome, total)
-    damage_by_spell: HashMap<(u32, bool), (String, i64)>,
-    healing_by_spell: HashMap<(u32, bool), (String, i64)>,
+    damage_by_spell: HashMap<(u32, bool), SpellAcc>,
+    healing_by_spell: HashMap<(u32, bool), SpellAcc>,
     /// morto desde (até voltar a castar: battle rez) e tempo morto acumulado
     dead_since: Option<i64>,
     dead_ms: i64,
     setup: Option<Setup>,
     /// leitura da rotação, para specs com rotação base escrita
     rotation: Option<RotationTracker>,
+    /// janelas de burst, para specs que marcam os cooldowns
+    bursts: Option<BurstTracker>,
     /// dano e cura por janela de TIMELINE_MS (pets somados)
     damage_timeline: Vec<i64>,
     /// dano em cada inimigo (pelo nome: adds iguais somam juntos), por segundo, pets somados.
@@ -344,9 +347,26 @@ fn by_target(m: &HashMap<String, Vec<i64>>, analyzed_ms: i64) -> Vec<TargetDamag
     v
 }
 
-fn by_spell(m: &HashMap<(u32, bool), (String, i64)>) -> Vec<SpellAmount> {
-    let mut v: Vec<SpellAmount> =
-        m.iter().filter(|(_, (_, a))| *a > 0).map(|((id, pet), (name, amount))| SpellAmount { spell_id: *id, name: name.clone(), amount: *amount, pet: *pet }).collect();
+/// Total de uma habilidade; golpes e críticos só no dano.
+#[derive(Clone, Default)]
+struct SpellAcc {
+    name: String,
+    amount: i64,
+    hits: u32,
+    crits: u32,
+    crit_amount: i64,
+}
+
+fn spell_acc<'a>(m: &'a mut HashMap<(u32, bool), SpellAcc>, key: (u32, bool), name: &str) -> &'a mut SpellAcc {
+    m.entry(key).or_insert_with(|| SpellAcc { name: name.to_string(), ..Default::default() })
+}
+
+fn by_spell(m: &HashMap<(u32, bool), SpellAcc>) -> Vec<SpellAmount> {
+    let mut v: Vec<SpellAmount> = m
+        .iter()
+        .filter(|(_, x)| x.amount > 0)
+        .map(|((id, pet), x)| SpellAmount { spell_id: *id, name: x.name.clone(), amount: x.amount, pet: *pet, hits: x.hits, crits: x.crits, crit_amount: x.crit_amount })
+        .collect();
     v.sort_by(|a, b| b.amount.cmp(&a.amount).then(a.spell_id.cmp(&b.spell_id)).then(a.pet.cmp(&b.pet)));
     v
 }
@@ -406,7 +426,7 @@ fn raid_series(players: &GuidMap<PlayerAcc>, n: usize, data: &GameData) -> (Opti
 }
 
 fn overheal_list(m: &HashMap<u32, (String, i64)>) -> Vec<SpellAmount> {
-    let mut v: Vec<SpellAmount> = m.iter().map(|(id, (name, amount))| SpellAmount { spell_id: *id, name: name.clone(), amount: *amount, pet: false }).collect();
+    let mut v: Vec<SpellAmount> = m.iter().map(|(id, (name, amount))| SpellAmount { spell_id: *id, name: name.clone(), amount: *amount, pet: false, hits: 0, crits: 0, crit_amount: 0 }).collect();
     v.sort_by(|a, b| b.amount.cmp(&a.amount).then(a.spell_id.cmp(&b.spell_id)));
     v
 }
@@ -431,6 +451,7 @@ fn start_rotation(p: &mut PlayerAcc) {
     if p.rotation.is_none() {
         if let Some(spec) = p.spec_id.and_then(|s| RotationBook::embedded().get(s)) {
             p.rotation = Some(RotationTracker::new(spec));
+            p.bursts = BurstTracker::new(spec);
         }
     }
 }
@@ -1203,6 +1224,11 @@ impl PullBuilder {
         }
         // buffs no player: leitura da rotação (procs, Trick Shots...)
         if is_player && self.counting() {
+            if f[0] == "SPELL_AURA_APPLIED" {
+                if let Some(b) = self.players.get_mut(dst_guid).and_then(|p| p.bursts.as_mut()) {
+                    b.on_buff(rel, spell_id, f[10]);
+                }
+            }
             if let Some(r) = self.players.get_mut(dst_guid).and_then(|p| p.rotation.as_mut()) {
                 r.on_aura(rel, spell_id, stacks);
                 if f[1] == dst_guid {
@@ -1475,6 +1501,7 @@ impl PullBuilder {
         let amount = num(f.get(s));
         let overkill = num(f.get(s + 2)).max(0);
         let absorbed = num(f.get(s + 6));
+        let crit = f.get(s + 7).is_some_and(|v| *v == "1");
 
         let (src_guid, src_name, src_flags) = (f[1], f[2], hex(f[3]));
         let (dst_guid, dst_name, dst_flags) = (f[5], f[6], hex(f[7]));
@@ -1524,7 +1551,18 @@ impl PullBuilder {
                     }
                     per_sec[sec] += done;
                 }
-                p.damage_by_spell.entry((spell_id, pet)).or_insert_with(|| (spell_name.to_string(), 0)).1 += done;
+                let by = spell_acc(&mut p.damage_by_spell, (spell_id, pet), spell_name);
+                by.amount += done;
+                if done > 0 {
+                    by.hits += 1;
+                    if crit {
+                        by.crits += 1;
+                        by.crit_amount += done;
+                    }
+                    if let Some(b) = p.bursts.as_mut() {
+                        b.on_damage(rel, spell_id, done, crit);
+                    }
+                }
             }
         }
 
@@ -1660,7 +1698,7 @@ impl PullBuilder {
                 p.healing_done += effective;
                 add_at(&mut p.healing_timeline, rel, effective);
                 if effective > 0 {
-                    p.healing_by_spell.entry((id, pet)).or_insert_with(|| (name.to_string(), 0)).1 += effective;
+                    spell_acc(&mut p.healing_by_spell, (id, pet), name).amount += effective;
                 }
                 if overheal > 0 {
                     p.overheal_by_spell.entry(id).or_insert_with(|| (name.to_string(), 0)).1 += overheal;
@@ -1749,7 +1787,7 @@ impl PullBuilder {
         let p = self.player(&owner, if pet { "" } else { f[at + 1] });
         p.healing_done += amount;
         add_at(&mut p.healing_timeline, rel, amount);
-        p.healing_by_spell.entry((id, pet)).or_insert_with(|| (name.to_string(), 0)).1 += amount;
+        spell_acc(&mut p.healing_by_spell, (id, pet), name).amount += amount;
         if let Some(cd) = cd {
             p.cd_heals.entry(((rel.max(0) / 1000) as u32, cd)).or_default().0 += amount;
         }
@@ -1884,6 +1922,9 @@ impl PullBuilder {
             p.casts.entry(spell_id).or_insert_with(|| (spell_name.clone(), Vec::new())).1.push(rel);
             if let Some(r) = p.rotation.as_mut() {
                 r.on_cast(rel, spell_id);
+            }
+            if let Some(b) = p.bursts.as_mut() {
+                b.on_cast(rel, spell_id, &spell_name);
             }
         }
         match consumable {
@@ -2284,6 +2325,7 @@ impl PullBuilder {
                     v.sort_unstable();
                     v
                 },
+                bursts: p.bursts.as_ref().map(|b| b.finish(analyzed_ms)).unwrap_or_default(),
             });
         }
         players.sort_by(|a, b| b.damage_done.cmp(&a.damage_done).then(a.guid.cmp(&b.guid)));
@@ -3619,7 +3661,7 @@ mod tests {
         b.feed(&f, 2000, &data);
         let p = b.players.get("Player-3209-0B7FC171").unwrap();
         assert_eq!(p.healing_done, 25970);
-        assert_eq!(p.healing_by_spell.get(&(17, false)).map(|x| x.1), Some(25970));
+        assert_eq!(p.healing_by_spell.get(&(17, false)).map(|x| x.amount), Some(25970));
         assert_eq!(p.mana_timeline, vec![75]);
     }
 
@@ -3827,7 +3869,7 @@ mod tests {
     }
 
     fn ordem_por_spell(entries: &[(u32, bool, i64)]) -> Vec<(u32, bool)> {
-        let m: HashMap<(u32, bool), (String, i64)> = entries.iter().map(|&(id, pet, amount)| ((id, pet), ("Spell".to_string(), amount))).collect();
+        let m: HashMap<(u32, bool), SpellAcc> = entries.iter().map(|&(id, pet, amount)| ((id, pet), SpellAcc { amount, ..Default::default() })).collect();
         by_spell(&m).into_iter().map(|s| (s.spell_id, s.pet)).collect()
     }
 

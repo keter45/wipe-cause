@@ -38,8 +38,8 @@ abilities:
   aimed_shot: { id: 19434, name: Aimed Shot, cast_ms: 2500, cooldown_ms: 15000, charges: 2 }
   rapid_fire: { id: 257044, name: Rapid Fire, channel_ms: 2000, cooldown_ms: 16000 }
   explosive_shot: { id: 212431, name: Explosive Shot, cooldown_ms: 30000, uses_per_cooldown: 2 }
-  volley: { id: 260243, name: Volley, cooldown_ms: 45000 }
-  trueshot: { id: 288613, name: Trueshot, cooldown_ms: 120000 }
+  volley: { id: 260243, name: Volley, cooldown_ms: 45000, burst: true }
+  trueshot: { id: 288613, name: Trueshot, cooldown_ms: 120000, burst: true }
   arcane_shot: { id: 185358, name: Arcane Shot }
   multishot: { id: 257620, name: Multi-Shot }
   kill_shot: { id: 53351, name: Kill Shot }

@@ -29,10 +29,10 @@ hero_trees:
     markers: [] # quem não usa Infernal Bolt / Ruination
 
 abilities:
-  summon_demonic_tyrant: { id: 265187, name: Summon Demonic Tyrant, cast_ms: 2000, cooldown_ms: 60000 }
+  summon_demonic_tyrant: { id: 265187, name: Summon Demonic Tyrant, cast_ms: 2000, cooldown_ms: 60000, burst: true }
   call_dreadstalkers: { id: 104316, name: Call Dreadstalkers, cast_ms: 2000, cooldown_ms: 20000 }
   # Imp Lord ou Fel Ravager (mesmo cooldown, um ou outro)
-  grimoire: { id: 1276452, alt_ids: [1276467], name: "Grimoire: Imp Lord", cooldown_ms: 120000 }
+  grimoire: { id: 1276452, alt_ids: [1276467], name: "Grimoire: Imp Lord", cooldown_ms: 120000, burst: true }
   summon_doomguard: { id: 1276672, name: Summon Doomguard, cooldown_ms: 120000, optional: true }
   power_siphon: { id: 264130, name: Power Siphon, cooldown_ms: 30000, optional: true }
   implosion: { id: 196277, name: Implosion }

@@ -28,8 +28,8 @@ hero_trees:
     markers: [452201] # Tempest
 
 abilities:
-  stormkeeper: { id: 191634, name: Stormkeeper, cast_ms: 1500, cooldown_ms: 60000 }
-  ascendance: { id: 114050, name: Ascendance, cooldown_ms: 180000 }
+  stormkeeper: { id: 191634, name: Stormkeeper, cast_ms: 1500, cooldown_ms: 60000, burst: true }
+  ascendance: { id: 114050, name: Ascendance, cooldown_ms: 180000, burst: true }
   ancestral_swiftness: { id: 443454, name: Ancestral Swiftness, cooldown_ms: 30000, tree: farseer }
   voltaic_blaze: { id: 470057, name: Voltaic Blaze, cooldown_ms: 10000 }
   lava_burst: { id: 51505, name: Lava Burst, cast_ms: 2000 }

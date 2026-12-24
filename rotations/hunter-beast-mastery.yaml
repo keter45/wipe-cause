@@ -30,7 +30,7 @@ hero_trees:
     markers: [466930] # Black Arrow
 
 abilities:
-  bestial_wrath: { id: 19574, name: Bestial Wrath, cooldown_ms: 90000 }
+  bestial_wrath: { id: 19574, name: Bestial Wrath, cooldown_ms: 90000, burst: true }
   kill_command: { id: 34026, name: Kill Command, cooldown_ms: 7500, charges: 2 }
   barbed_shot: { id: 217200, name: Barbed Shot, cooldown_ms: 18000, charges: 2 }
   wild_thrash: { id: 1264359, name: Wild Thrash }

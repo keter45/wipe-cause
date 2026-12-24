@@ -28,7 +28,7 @@ hero_trees:
     markers: [452201, 454394]
 
 abilities:
-  ascendance: { id: 114051, name: "Ascendance", cooldown_ms: 180000, optional: true }
+  ascendance: { id: 114051, name: "Ascendance", cooldown_ms: 180000, optional: true, burst: true }
   sundering: { id: 197214, name: "Sundering", cooldown_ms: 30000 }
   surging_totem: { id: 444995, name: "Surging Totem", cooldown_ms: 25000, tree: totemic }
   lava_lash: { id: 60103, name: "Lava Lash", cooldown_ms: 18000, optional: true }
@@ -38,7 +38,7 @@ abilities:
   windstrike: { id: 115356, name: "Windstrike", cooldown_ms: 7500 }
   flame_shock: { id: 470411, name: "Flame Shock", cooldown_ms: 6000 }
   primordial_storm: { id: 1218090, name: "Primordial Storm" }
-  doom_winds: { id: 469270, name: "Doom Winds" }
+  doom_winds: { id: 469270, name: "Doom Winds", burst: true }
   tempest: { id: 452201, name: "Tempest", cast_ms: 2000, tree: stormbringer }
   lightning_bolt: { id: 188196, name: "Lightning Bolt", cast_ms: 2500 }
 

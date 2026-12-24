@@ -29,10 +29,10 @@ hero_trees:
 
 abilities:
   eclipse: { id: 1233346, alt_ids: [1233272], name: Eclipse, cooldown_ms: 32000, charges: 2 }
-  incarnation: { id: 102560, name: "Incarnation: Chosen of Elune", cooldown_ms: 180000, charges: 2 }
-  force_of_nature: { id: 205636, name: Force of Nature, cooldown_ms: 60000, tree: keeper_of_the_grove }
+  incarnation: { id: 102560, name: "Incarnation: Chosen of Elune", cooldown_ms: 180000, charges: 2, burst: true }
+  force_of_nature: { id: 205636, name: Force of Nature, cooldown_ms: 60000, tree: keeper_of_the_grove, burst: true }
   # no Keeper of the Grove o Fury of Elune é opcional (talento); só é cobrado no Elune's Chosen
-  fury_of_elune: { id: 202770, name: Fury of Elune, cooldown_ms: 60000, tree: elunes_chosen }
+  fury_of_elune: { id: 202770, name: Fury of Elune, cooldown_ms: 60000, tree: elunes_chosen, burst: true }
   wild_mushroom: { id: 88747, name: Wild Mushroom }
   starsurge: { id: 78674, name: Starsurge }
   starfall: { id: 191034, name: Starfall }

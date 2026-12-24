@@ -79,6 +79,9 @@ pub struct Ability {
     /// talento opcional: sem nenhum cast no pull, o cooldown não é cobrado
     #[serde(default)]
     pub optional: bool,
+    /// abre uma janela de burst (bursts.rs)
+    #[serde(default)]
+    pub burst: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -111,6 +114,10 @@ pub struct Opener {
     /// sequência por árvore de herói
     #[serde(flatten)]
     pub by_tree: BTreeMap<String, Vec<String>>,
+}
+
+fn default_burst_ms() -> i64 {
+    20_000
 }
 
 fn yes() -> bool {
@@ -252,6 +259,12 @@ pub struct RotationSpec {
     /// casts no log que não são o player apertando um botão (procs, pegar alma): não contam como ação
     #[serde(default)]
     pub ignore_casts: Vec<u32>,
+    /// buffs que abrem uma janela de burst sem um cast no log (Void Metamorphosis da Devourer)
+    #[serde(default)]
+    pub burst_buffs: Vec<BuffDef>,
+    /// duração da janela de burst: a do buff principal da spec
+    #[serde(default = "default_burst_ms")]
+    pub burst_ms: i64,
 }
 
 impl RotationSpec {

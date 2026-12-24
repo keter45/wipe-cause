@@ -31,8 +31,8 @@ hero_trees:
     markers: [442294] # Reaver's Glaive
 
 abilities:
-  metamorphosis: { id: 200166, alt_ids: [191427], name: Metamorphosis, cooldown_ms: 120000 }
-  the_hunt: { id: 370965, name: The Hunt, cast_ms: 1000, cooldown_ms: 90000 }
+  metamorphosis: { id: 200166, alt_ids: [191427], name: Metamorphosis, cooldown_ms: 120000, burst: true }
+  the_hunt: { id: 370965, name: The Hunt, cast_ms: 1000, cooldown_ms: 90000, burst: true }
   # Abyssal Gaze é o Eye Beam dentro da Meta (Fel-Scarred)
   eye_beam: { id: 198013, alt_ids: [452497], name: Eye Beam, channel_ms: 2000, cooldown_ms: 30000 }
   essence_break: { id: 258860, name: Essence Break, cooldown_ms: 40000 }

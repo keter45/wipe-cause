@@ -2,6 +2,7 @@
 
 pub mod analysis;
 pub mod assign;
+mod bursts;
 pub mod data;
 pub mod fight;
 pub mod gaze;

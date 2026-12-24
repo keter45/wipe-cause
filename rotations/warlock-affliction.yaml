@@ -28,9 +28,9 @@ hero_trees:
     markers: [] # quem não usa Wither / Malevolence
 
 abilities:
-  summon_darkglare: { id: 205180, name: Summon Darkglare, cooldown_ms: 120000 }
+  summon_darkglare: { id: 205180, name: Summon Darkglare, cooldown_ms: 120000, burst: true }
   dark_harvest: { id: 1257052, name: Dark Harvest, channel_ms: 3000, cooldown_ms: 60000 }
-  malevolence: { id: 442726, name: Malevolence, cooldown_ms: 60000, tree: hellcaller }
+  malevolence: { id: 442726, name: Malevolence, cooldown_ms: 60000, tree: hellcaller, burst: true }
   haunt: { id: 48181, name: Haunt, cast_ms: 1500, cooldown_ms: 15000 }
   agony: { id: 980, name: Agony }
   corruption: { id: 172, name: Corruption }

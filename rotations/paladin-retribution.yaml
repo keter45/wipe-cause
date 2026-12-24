@@ -28,8 +28,8 @@ hero_trees:
 
 abilities:
   # com Radiant Glory o Avenging Wrath vem sozinho (não é castado)
-  avenging_wrath: { id: 31884, name: Avenging Wrath, cooldown_ms: 120000, optional: true }
-  execution_sentence: { id: 343527, name: Execution Sentence, cooldown_ms: 60000 }
+  avenging_wrath: { id: 31884, name: Avenging Wrath, cooldown_ms: 120000, optional: true, burst: true }
+  execution_sentence: { id: 343527, name: Execution Sentence, cooldown_ms: 60000, burst: true }
   wake_of_ashes: { id: 255937, name: Wake of Ashes, cooldown_ms: 30000 }
   divine_toll: { id: 375576, name: Divine Toll, cooldown_ms: 60000 }
   hammer_of_light: { id: 427453, name: Hammer of Light, tree: templar }

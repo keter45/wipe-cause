@@ -33,8 +33,8 @@ hero_trees:
     markers: [] # quem não usa o Deep Breath do Scalecommander
 
 abilities:
-  dragonrage: { id: 375087, name: Dragonrage, cooldown_ms: 120000 }
-  deep_breath: { id: 433874, alt_ids: [357210], name: Deep Breath, cooldown_ms: 120000, tree: scalecommander }
+  dragonrage: { id: 375087, name: Dragonrage, cooldown_ms: 120000, burst: true }
+  deep_breath: { id: 433874, alt_ids: [357210], name: Deep Breath, cooldown_ms: 120000, tree: scalecommander, burst: true }
   tip_the_scales: { id: 370553, name: Tip the Scales, cooldown_ms: 120000 }
   eternity_surge: { id: 382411, alt_ids: [359073], name: Eternity Surge, cast_ms: 1000, cooldown_ms: 30000 }
   fire_breath: { id: 382266, alt_ids: [357208], name: Fire Breath, cast_ms: 1000, cooldown_ms: 30000 }

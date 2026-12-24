@@ -28,9 +28,9 @@ hero_trees:
 
 abilities:
   fury_of_the_aspects: { id: 390386, name: "Fury of the Aspects", cooldown_ms: 300000 }
-  time_skip: { id: 404977, name: "Time Skip", cooldown_ms: 180000 }
+  time_skip: { id: 404977, name: "Time Skip", cooldown_ms: 180000, burst: true }
   tip_the_scales: { id: 370553, name: "Tip the Scales", cooldown_ms: 120000, optional: true }
-  breath_of_eons: { id: 403631, name: "Breath of Eons", cooldown_ms: 120000 }
+  breath_of_eons: { id: 403631, name: "Breath of Eons", cooldown_ms: 120000, burst: true }
   upheaval: { id: 396286, name: "Upheaval", channel_ms: 2500, cooldown_ms: 40000 }
   ebon_might: { id: 395152, name: "Ebon Might", cast_ms: 1500, cooldown_ms: 30000 }
   fire_breath: { id: 357208, name: "Fire Breath", cooldown_ms: 30000 }

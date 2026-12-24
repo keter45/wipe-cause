@@ -31,9 +31,9 @@ hero_trees:
     markers: [263165, 450405] # Void Torrent, Void Blast
 
 abilities:
-  voidform: { id: 228260, name: Voidform, cast_ms: 1500, cooldown_ms: 120000 }
+  voidform: { id: 228260, name: Voidform, cast_ms: 1500, cooldown_ms: 120000, burst: true }
   power_infusion: { id: 10060, name: Power Infusion, cooldown_ms: 120000 }
-  halo: { id: 120644, name: Halo, cast_ms: 1500, cooldown_ms: 60000, tree: archon }
+  halo: { id: 120644, name: Halo, cast_ms: 1500, cooldown_ms: 60000, tree: archon, burst: true }
   void_torrent: { id: 263165, name: Void Torrent, channel_ms: 3000, cooldown_ms: 30000, tree: voidweaver }
   void_blast: { id: 450405, alt_ids: [450983], name: Void Blast, cast_ms: 1500, tree: voidweaver }
   void_volley: { id: 1242173, name: Void Volley }

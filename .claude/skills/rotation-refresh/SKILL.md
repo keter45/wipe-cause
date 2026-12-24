@@ -18,6 +18,18 @@ O `npm run refresh` faz sozinho tudo o que é número: metas das checagens, ids 
 4. **Validar**: `cargo test -p wipe-core` (o YAML vai embutido; erro de parse aparece aqui), depois `npm run refresh -- --dry <spec>` até não sobrar **revisar**, e `npx vitest run`. O item "A APL do SimulationCraft mudou" só aparece na rodada que baixou a APL nova (ela é gravada mesmo com `--dry`): ele some na rodada seguinte sem estar resolvido. A validação dele é comparar `.prev.simc` com a atual e conferir que a prioridade do YAML acompanha.
 5. **Mostrar ao usuário** o diff do YAML e o relatório antes/depois. Commit e release só com o "pode subir" dele.
 
+## Bursts da spec
+
+`burst: true` na habilidade (ou `burst_buffs` na spec, para o que entra sem cast no log) diz o que abre uma janela da aba Bursts do Desempenho. Ao trocar, criar ou tirar um cooldown de dano, confira a marca:
+
+`node scripts/rotation/burst-check.mjs samples/<pasta do wcl-fetch>#<fight> ...`
+
+- **REVISAR com o marcado abaixo de 1,2×**: o dano não sobe com ele; tire a marca, ou marque o cooldown que sobe.
+- **"sobe e não está marcado"**: é cooldown de dano → marque. É utilidade, ou sai junto de poção e trinket → deixe sem marca e diga por quê no commit.
+- **SEM DADO**: nenhum fight tem a spec. Marque pelo guia e pela APL, e diga ao usuário que não foi medido.
+
+A janela dura 20 s; só mude `burst_ms` se o buff principal durar bem menos ou bem mais.
+
 ## Cada tipo de item
 
 - **"A APL do SimulationCraft mudou"**: compare `.prev.simc` com a atual (ações que entraram/saíram e a ordem). Atualize `priority.<árvore>.st/aoe` na ordem nova; ações novas viram `abilities` (id, nome e cooldown pelo dump). Condições da APL viram `note` curta, pt e en.

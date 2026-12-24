@@ -451,6 +451,8 @@ export interface PlayerStats {
   /** Casts do próprio player (sem pets) até o corte. Ausente em análises antigas. */
   casts?: SpellCasts[];
   damageBySpell?: SpellAmount[];
+  /** janelas de burst, para specs que marcam os cooldowns em `rotations/`; ausente em análises antigas */
+  bursts?: Burst[];
   healingBySpell?: SpellAmount[];
   /** Tempo vivo dentro do tempo analisado */
   aliveMs?: number;
@@ -485,6 +487,23 @@ export interface SpellAmount {
   name: string;
   amount: number;
   pet: boolean;
+  /** golpes, quantos foram críticos e o dano deles; só no dano, ausente em análises antigas */
+  hits?: number;
+  crits?: number;
+  critAmount?: number;
+}
+
+/** Uma janela de burst: do primeiro cooldown até a duração da spec ou o corte do pull. */
+export interface Burst {
+  start: number;
+  end: number;
+  cooldowns: SpellUse[];
+  damage: number;
+  hits: number;
+  crits: number;
+  critAmount: number;
+  /** as de mais dano: [spell id, dano, golpes, críticos] */
+  spells: [number, number, number, number][];
 }
 
 export interface Setup {

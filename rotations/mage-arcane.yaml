@@ -28,8 +28,8 @@ hero_trees:
     markers: [] # quem não ganha os buffs do Sunfury
 
 abilities:
-  arcane_surge: { id: 365350, name: Arcane Surge, cast_ms: 2500, cooldown_ms: 90000 }
-  touch_of_the_magi: { id: 321507, name: Touch of the Magi, cooldown_ms: 45000 }
+  arcane_surge: { id: 365350, name: Arcane Surge, cast_ms: 2500, cooldown_ms: 90000, burst: true }
+  touch_of_the_magi: { id: 321507, name: Touch of the Magi, cooldown_ms: 45000, burst: true }
   arcane_orb: { id: 153626, name: Arcane Orb }
   arcane_missiles: { id: 5143, name: Arcane Missiles, channel_ms: 2500 }
   arcane_barrage: { id: 44425, name: Arcane Barrage }
