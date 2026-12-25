@@ -1,7 +1,7 @@
 # Por que a referência bate mais: causas, bursts e uma referência para a noite
 
 * **Author:** @keter45
-* **Status:** Approved
+* **Status:** Implemented
 * **Date:** 2026-12-24 (pedido do desenvolvedor: "vamos analisar tambem o que a referência faz dentro da
   sua janela de burst e o que o raider selecionado fez, compara os 2, o tanto de dano que deram de
   diferente, mostrar a taxa de crit. isso para todos os bursts dentro da luta"; e depois: "a gente tem que
