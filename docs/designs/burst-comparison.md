@@ -283,6 +283,7 @@ absorvido inteiro também conta: no log ele é um `*_MISSED` com `ABSORB`; na AP
 
 ### Utilidade e raciais
 
+- Poção de vida e Healthstone não se comparam (`isHealthConsumable`).
 - Utilidade não se compara com a referência: movimento, CC, buffs de raide, defensivos, Bloodlust e racial sem dano
   (`isUtility`). A lista de cooldowns da classe vale mais: Spirit Link Totem é cooldown do healer.
 - Racial de dano só se compara entre dois da mesma raça. O log não diz a raça: a prova é ter usado uma racial dela.

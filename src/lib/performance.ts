@@ -190,11 +190,11 @@ function bothCanUse(me: Sample, ref: Sample, spellId: number, info: CooldownInfo
 }
 
 /**
- * O cast entra na comparação? Fora utilidade (a lista de cooldowns da classe vale mais: Spirit Link Totem é
- * cooldown do healer) e racial que um dos dois não tem.
+ * O cast entra na comparação? Fora poção de vida e Healthstone, utilidade (a lista de cooldowns da classe vale
+ * mais: Spirit Link Totem é cooldown do healer) e racial que um dos dois não tem.
  */
 export const comparableCast = (me: Sample, ref: Sample, spellId: number, name: string): boolean =>
-  (!isUtility(spellId, name) || listedCooldown(me.player.class, me.player.role, spellId, name) != null) && bothCanUse(me, ref, spellId, undefined);
+  !isHealthConsumable(name) && (!isUtility(spellId, name) || listedCooldown(me.player.class, me.player.role, spellId, name) != null) && bothCanUse(me, ref, spellId, undefined);
 
 /** Cooldowns dos dois dentro da janela em que ambos estavam vivos (racial, só entre dois da mesma raça). */
 export function compareCooldowns(me: Sample, ref: Sample, cds: Map<number, CooldownInfo>): { windowMs: number; rows: CooldownRow[] } {

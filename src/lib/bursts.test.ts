@@ -87,10 +87,11 @@ describe('utilidade e racial de outra raça', () => {
   const [lava, fury] = [cast(51505, 'Lava Burst', [21_000]), cast(33697, 'Blood Fury', [20_000])];
   const totems = [cast(198103, 'Earth Elemental', [22_000]), cast(192058, 'Capacitor Totem', [23_000])];
   // o totem e a racial dão dano: sem o filtro, entrariam em "A menos"
-  const dmg = [line(51505, 'Lava Burst'), line(198103, 'Earth Elemental'), line(192058, 'Capacitor Totem'), line(33697, 'Blood Fury')];
-  const ref = sample('R', [burst(20_000, 2)], { ...shaman, casts: [lava, fury, ...totems], damageBySpell: dmg });
+  const health = [cast(6262, 'Healthstone', [24_000]), cast(1295247, 'Concentrated Silvermoon Health Potion', [25_000])];
+  const dmg = [line(51505, 'Lava Burst'), line(198103, 'Earth Elemental'), line(192058, 'Capacitor Totem'), line(33697, 'Blood Fury'), ...health.map((h) => line(h.spellId, h.name))];
+  const ref = sample('R', [burst(20_000, 2)], { ...shaman, casts: [lava, fury, ...totems, ...health], damageBySpell: dmg });
 
-  it('"A menos" não lista nenhuma das duas', () => {
+  it('"A menos" não lista nenhuma das duas, nem cura de consumível', () => {
     const me = sample('A', [burst(20_000, 1)], shaman);
     expect(burstMissing(me, ref, pairBursts(me, ref)[0]).map((d) => d.name)).toEqual(['Lava Burst']);
     const orc = sample('A', [burst(20_000, 1)], { ...shaman, casts: [cast(33697, 'Blood Fury', [150_000])] });
