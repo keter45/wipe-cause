@@ -1,11 +1,14 @@
 import { mmss, num } from '../../lib/format';
-import { outputPerSec, type CooldownInfo, type Sample, outputUnit } from '../../lib/performance';
-import { advantageWindows, castDiff, costLabel as costTierLabel, lateDeath, losses, myDeaths, myMechanicFailures, relevantSpells, takenMoreThan, type Loss } from '../../lib/solo';
+import { isHealer, outputPerSec, type CooldownInfo, type Sample, outputUnit } from '../../lib/performance';
+import { costLabel as costTierLabel, lateDeath, losses, myDeaths, myMechanicFailures, takenMoreThan, type Loss } from '../../lib/solo';
 import { specLabel } from '../../lib/specs';
 import { scoreTone } from '../../lib/score';
 import { SpellIcon, SpellName } from '../SpellIcon';
 import { BossName, Colored, PlayerName } from '../Names';
-import { CooldownCompare } from '../perf/CooldownCompare';
+import { canPairBursts } from '../../lib/bursts';
+import { Bursts } from '../perf/Bursts';
+import { CooldownTimeline } from '../perf/CooldownTimeline';
+import { LossMoments } from '../perf/LossMoments';
 import { Card, Section, type CardDetail } from './common';
 import { messagesOf, useMessages } from '../../i18n';
 import { shareMsg } from './share.i18n';
@@ -19,8 +22,8 @@ const costLabel = (l: Loss, unit: string) => {
 
 /**
  * Modo solo: o pull de um jogador, para mandar a ele (ou guardar). Resumo: os números contra a
- * referência, os 3 erros que mais custaram e as mortes/mecânicas. Completo: todos os erros, os
- * trechos em que a referência abriu vantagem, os cooldowns e o dano tomado a mais.
+ * referência, onde perdeu dano (o gráfico e os 3 momentos), os 3 erros que mais custaram e as
+ * mortes/mecânicas. Completo: todos os erros, os bursts, os cooldowns e o dano tomado a mais.
  */
 export function SoloShareCard({
   me,
@@ -91,6 +94,8 @@ export function SoloShareCard({
         </div>
       </div>
 
+      {ref_ && !isHealer(me.player) && <LossMoments me={me} ref_={ref_} refName={refLabel} unit={unit} />}
+
       <Section title={t.nextPull} aside={t.nextPullAside}>
         {shown.length ? (
           <ol className="share-losses">
@@ -114,44 +119,23 @@ export function SoloShareCard({
 
 function SoloDetails({ me, ref_, refLabel, unit, cds, sameSpec }: { me: Sample; ref_: Sample; refLabel: string; unit: string; cds: Map<number, CooldownInfo>; sameSpec: boolean }) {
   const t = useMessages(shareMsg);
-  const windows = advantageWindows(me, ref_);
-  const relevant = relevantSpells(me.player, ref_.player);
+  const healer = isHealer(me.player);
   const taken = takenMoreThan(me, ref_);
   return (
     <>
-      {windows.length > 0 && (
-        <Section title={t.refAdvantage}>
-          <ul>
-            {windows.map((w) => {
-              const sec = (w.endMs - w.startMs) / 1000;
-              const diff = sameSpec ? castDiff(w, relevant) : [];
-              return (
-                <li key={w.startMs}>
-                  <strong>
-                    {mmss(w.startMs)}–{mmss(w.endMs)}
-                  </strong>{' '}
-                  <span className="share-muted">
-                    {t.refVsYou(num(w.ref / sec), num(w.mine / sec), unit)}
-                  </span>
-                  {w.deadAt != null && <span className="share-bad">{t.youDiedAt(mmss(w.deadAt))}</span>}
-                  {diff.length > 0 && (
-                    <div className="small">
-                      {t.refUsedMore}{' '}
-                      {diff.map((d, i) => (
-                        <span key={d.name}>
-                          {i > 0 && ', '}
-                          <SpellName spellId={d.spellId} name={d.name} size={14} /> {d.ref}×{t.youCast(d.mine)}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </Section>
+      {healer && <LossMoments me={me} ref_={ref_} refName={refLabel} unit={unit} />}
+      {sameSpec && canPairBursts(me, ref_) && (
+        <section className="perf-section">
+          <h4>{t.bursts}</h4>
+          <Bursts me={me} ref_={ref_} refName={refLabel} expanded />
+        </section>
       )}
-      {sameSpec && <CooldownCompare me={me} ref_={ref_} cds={cds} refName={refLabel} expanded />}
+      {sameSpec && (
+        <section className="perf-section">
+          <h4>{t.cooldowns}</h4>
+          <CooldownTimeline me={me} ref_={ref_} cds={cds} refName={refLabel} still="all" />
+        </section>
+      )}
       {taken.length > 0 && (
         <Section title={t.takenMore(refLabel)} aside={t.perAliveMinute}>
           <table className="share-table">

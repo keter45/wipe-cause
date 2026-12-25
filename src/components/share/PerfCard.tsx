@@ -1,13 +1,16 @@
 import { mmss, num } from '../../lib/format';
 import { splitCauses } from '../../lib/causes';
 import { canPairBursts } from '../../lib/bursts';
-import { detectCooldowns, isHealer, outputPerSec, perfInsights, totalCpm, type Sample } from '../../lib/performance';
+import { detectCooldowns, isHealer, outputPerSec, outputUnit, perfInsights, totalCpm, type Sample } from '../../lib/performance';
 import { BossName, Colored, PlayerName } from '../Names';
 import { specLabel } from '../../lib/specs';
 import { SpellIcon } from '../SpellIcon';
 import type { PerfLink } from '../WclTops';
 import { wclTopsMsg } from '../WclTops.i18n';
-import { CooldownCompare } from '../perf/CooldownCompare';
+import { Advantage } from '../perf/Advantage';
+import { CooldownTimeline } from '../perf/CooldownTimeline';
+import { LossMoments } from '../perf/LossMoments';
+import { perfPageMsg } from '../perf/page.i18n';
 import { Brand, type CardDetail } from './common';
 
 import { Stat, Rotation } from '../perf/sections';
@@ -21,26 +24,30 @@ const SUMMARY_INSIGHTS = 5;
 
 /**
  * Desempenho de um jogador contra a referência, para mandar a quem não tem o app (PNG, HTML ou
- * PDF). Resumo: as causas da diferença, os pontos e os cooldowns principais. Completo: tudo o que
+ * PDF). Resumo: as causas da diferença, os pontos, onde perdeu dano e os cooldowns principais. Completo: tudo o que
  * a aba mostra, aberto, com os links do fight (clicáveis no PDF e no HTML).
  */
 export function PerfShareCard({
   me,
   ref_,
   refName,
+  refShort = refName,
   cds,
   links = [],
   detail = 'full',
 }: {
   me: Sample;
   ref_: Sample;
+  /** a referência por extenso, no título; `refShort` (só o nome) nos gráficos */
   refName: string;
+  refShort?: string;
   cds: ReturnType<typeof detectCooldowns>;
   links?: PerfLink[];
   detail?: CardDetail;
 }) {
   const full = detail === 'full';
   const t = messagesOf(perfViewMsg);
+  const p = messagesOf(perfPageMsg);
   const healer = isHealer(me.player);
   const [mo, ro] = [outputPerSec(me), outputPerSec(ref_)];
   const diff = ro > 0 ? ((mo - ro) / ro) * 100 : 0;
@@ -100,14 +107,26 @@ export function PerfShareCard({
         </section>
       )}
 
+      {full ? (
+        <section className="perf-section">
+          <h4>{healer ? p.lostHealing : p.tabs.lost}</h4>
+          <Advantage me={me} ref_={ref_} refLabel={refShort} unit={outputUnit(me.player)} casts still idle={me.player.rotation?.idle} />
+        </section>
+      ) : (
+        <LossMoments me={me} ref_={ref_} refName={refShort} unit={outputUnit(me.player)} />
+      )}
+
       {full && canPairBursts(me, ref_) && (
         <section className="perf-section">
           <h4>{t.bursts}</h4>
-          <Bursts me={me} ref_={ref_} refName={refName} expanded />
+          <Bursts me={me} ref_={ref_} refName={refShort} expanded />
         </section>
       )}
 
-      <CooldownCompare me={me} ref_={ref_} cds={cds} expanded={full} coreOnly={!full} />
+      <section className="perf-section">
+        <h4>{t.cooldowns}</h4>
+        <CooldownTimeline me={me} ref_={ref_} cds={cds} refName={refShort} still={full ? 'all' : 'core'} />
+      </section>
       {full && (
         <>
           <Rotation me={me} ref_={ref_} cds={cds} expanded />

@@ -1,12 +1,14 @@
 // Seções da comparação de desempenho: a tela e o cartão de compartilhar usam as mesmas.
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { mmss } from '../../lib/format';
 import { BURST_LEAD_MS, BURST_WINDOW_MS, compareRotation, detectCooldowns, isHealer, type BurstSide, type BurstWindow, type Sample } from '../../lib/performance';
 import { CastTimeline } from './CastTimeline';
 import { SpellName } from '../SpellIcon';
-import { signedSec } from './CooldownCompare';
+import { cooldownDamage } from '../../lib/bursts';
+import { WindowDamage } from './DamageCompare';
+import { burstsMsg } from './bursts.i18n';
 import { messagesOf, useMessages } from '../../i18n';
 import { perfViewMsg } from './perf.i18n';
 import { Stat as StatCard, type Tone } from '../ui/Stat';
@@ -20,35 +22,46 @@ export function Stat({ label, mine, ref, tone = '', extra, sub }: { label: strin
 
 // ---- janelas de burst
 
-/** Posição (%) na janela de −3s a +20s. */
+const signedSec = (ms: number) => (Math.abs(ms) < 500 ? '0s' : `${ms > 0 ? '+' : '−'}${Math.round(Math.abs(ms) / 1000)}s`);
 const signedS = (ms: number) => `${ms < 0 ? '−' : '+'}${(Math.abs(ms) / 1000).toFixed(1)}s`;
 
 /**
- * Casts da janela no tempo, na mesma linha do tempo dos trechos: você em cima, a referência
+ * O dano dos dois na janela e os casts no tempo, com as mesmas peças dos bursts: você em cima, a referência
  * embaixo, a régua em segundos desde o uso. `idle`: o tempo parado de cada um no pull (ms do pull).
  */
-export function BurstCompare({ w, idle }: { w: BurstWindow; idle?: { mine?: [number, number][]; ref?: [number, number][] } }) {
+export function BurstCompare({ w, me, ref_, refName, idle }: { w: BurstWindow; me: Sample; ref_: Sample; refName: string; idle?: { mine?: [number, number][]; ref?: [number, number][] } }) {
   const t = useMessages(perfViewMsg);
   const side = (s: BurstSide | null, xs?: [number, number][]) => ({
     casts: s ? s.casts.map((c) => ({ spellId: c.spellId, name: c.name, t: c.dt })) : null,
     idle: s && xs ? xs.map(([a, b]) => [a - s.start, b - s.start] as [number, number]) : undefined,
     empty: t.notUsedCd,
   });
+  const dmg = useMemo(() => cooldownDamage(me, ref_, w), [me, ref_, w]);
+  const b = useMessages(burstsMsg);
+  const cut = dmg.cut ? (
+    <span className="chip" title={b.cutEither}>
+      {b.cut}
+    </span>
+  ) : undefined;
   return (
     <div className="burst-compare">
+      <span className="muted small">{b.over(dmg.ms / 1000, dmg.bursts != null)}</span>
+      <WindowDamage you={dmg.you} other={dmg.other} refName={refName} crits={dmg.bursts && { mine: dmg.bursts.mine, theirs: dmg.bursts.ref }} approx={!dmg.bursts} note={cut} />
       <CastTimeline
         from={-BURST_LEAD_MS}
         to={BURST_WINDOW_MS}
         zero={0}
         lanes={[
           { label: t.you, ...side(w.mine, idle?.mine) },
-          { label: t.reference, ...side(w.ref, idle?.ref) },
+          { label: refName, ...side(w.ref, idle?.ref) },
         ]}
         fmt={signedS}
         tick={(x) => (x === 0 ? t.use : `${x < 0 ? '−' : '+'}${Math.abs(x) / 1000}s`)}
       />
       {w.mine && w.ref && (
-        <p className="muted small">{t.burstLine(w.mine.casts.length, w.ref.casts.length, signedSec(w.mine.start - w.ref.start), mmss(w.mine.start), mmss(w.ref.start))}</p>
+        <p className="muted small tabular">
+          {mmss(w.mine.start)} × {mmss(w.ref.start)} ({signedSec(w.mine.start - w.ref.start)})
+        </p>
       )}
     </div>
   );

@@ -309,7 +309,7 @@ function Comparison({
           <WclMenu links={links} />
           {ref && (
             <ShareMenu
-              posts={(detail) => [{ title: playerTitle(me.player.name, me.pull), view: { kind: 'pull', at: me.pull.startMs }, card: <PerfShareCard me={me} ref_={ref} refName={refName} cds={cds} links={links} detail={detail} /> }]}
+              posts={(detail) => [{ title: playerTitle(me.player.name, me.pull), view: { kind: 'pull', at: me.pull.startMs }, card: <PerfShareCard me={me} ref_={ref} refName={refName} refShort={refShort} cds={cds} links={links} detail={detail} /> }]}
             />
           )}
         </span>

@@ -2,9 +2,9 @@
 // você mais perdeu dano. As janelas vêm somadas do núcleo (crates/wipe-core/src/bursts.rs).
 // docs/designs/burst-comparison.md
 
-import type { Burst, Pull } from '../types';
-import { isHealer, type Sample } from './performance';
-import { advantageWindows, BUCKET_MS, castDiff, castsIn, relevantSpells, type AdvantageWindow } from './solo';
+import type { Burst, PlayerStats, Pull } from '../types';
+import { BURST_WINDOW_MS, burstSide, isHealer, type BurstWindow, type Sample } from './performance';
+import { advantageWindows, BUCKET_MS, castDiff, castsIn, relevantSpells, timelineOf, type AdvantageWindow } from './solo';
 
 /** Diferença de horário entre os dois bursts que vale avisar. */
 export const BURST_SHIFT_MS = 5_000;
@@ -42,8 +42,12 @@ export function damageBetween(timeline: number[] | undefined, from: number, to: 
   return sum;
 }
 
+/** A análise já lia bursts. Quem não usou nenhum também vem sem a lista: aí os golpes contados mostram que ela é nova. */
+export const burstsRead = (p: PlayerStats) => !!p.bursts || (p.damageBySpell ?? []).some((s) => (s.hits ?? 0) > 0);
+
 /** Os dois têm bursts lidos (análise nova, spec de dano). Uma lista vazia dos dois lados não compara nada. */
-export const canPairBursts = (me: Sample, ref: Sample) => !isHealer(me.player) && (me.player.bursts?.length ?? 0) + (ref.player.bursts?.length ?? 0) > 0;
+export const canPairBursts = (me: Sample, ref: Sample) =>
+  !isHealer(me.player) && burstsRead(me.player) && burstsRead(ref.player) && (me.player.bursts?.length ?? 0) + (ref.player.bursts?.length ?? 0) > 0;
 
 /** Os bursts pareados por ordem, até onde os dois estavam vivos. O que sobrar de um lado fica sem par. */
 export function pairBursts(me: Sample, ref: Sample): BurstPair[] {
@@ -72,7 +76,7 @@ export function pairBursts(me: Sample, ref: Sample): BurstPair[] {
   });
 }
 
-export const critRate = (b: Burst | null) => (b && b.hits > 0 ? b.crits / b.hits : null);
+export const critRate = (b: Pick<Burst, 'hits' | 'crits'> | null) => (b && b.hits > 0 ? b.crits / b.hits : null);
 
 /** Os casts de um player numa janela, contados do cooldown (com o preparo antes), e o tempo parado dela. */
 export function burstLane(s: Sample, from: number, to: number) {
@@ -88,6 +92,38 @@ export function burstMissing(me: Sample, ref: Sample, p: BurstPair) {
   const [mine, theirs] = [p.mine ?? p.ref!, p.ref ?? p.mine!];
   const w = { myCasts: castsIn(me.player, mine.start, mine.end), refCasts: castsIn(ref.player, theirs.start, theirs.end) } as AdvantageWindow;
   return castDiff(w, relevantSpells(me.player, ref.player));
+}
+
+// ---- a janela de um cooldown
+
+export interface CooldownDamage {
+  you: number | null;
+  other: number | null;
+  /** as janelas de burst que esse uso abriu, nos dois: dano exato, com golpes e críticos */
+  bursts: { mine: Burst; ref: Burst } | null;
+  /** quanto tempo se compara */
+  ms: number;
+  /** você ou ela não chegou ao fim da janela: não se compara */
+  cut: boolean;
+}
+
+/** O uso que abriu um burst seu se compara com o par dele na aba Bursts, e não com o uso mais perto no tempo. */
+export function pairedWindow(me: Sample, ref: Sample, w: BurstWindow): BurstWindow {
+  const theirs = canPairBursts(me, ref) ? pairBursts(me, ref).find((p) => p.mine && p.mine.start === w.mine?.start)?.ref : null;
+  return theirs ? { ...w, ref: burstSide(ref, theirs.start) } : w;
+}
+
+/**
+ * O dano dos dois na janela de um uso de cooldown. Se o uso abriu um burst nos dois, é o do burst; senão, o da
+ * linha do tempo de 5 s nos 20 s seguintes (aproximado, sem golpes nem críticos).
+ */
+export function cooldownDamage(me: Sample, ref: Sample, w: BurstWindow): CooldownDamage {
+  const burstAt = (s: Sample, t?: number) => s.player.bursts?.find((b) => b.start === t) ?? null;
+  const [mine, theirs] = [burstAt(me, w.mine?.start), burstAt(ref, w.ref?.start)];
+  if (mine && theirs) return { you: mine.damage, other: theirs.damage, bursts: { mine, ref: theirs }, ms: Math.max(mine.end - mine.start, theirs.end - theirs.start), cut: Math.abs(mine.end - mine.start - (theirs.end - theirs.start)) > CUT_SLACK_MS };
+  const side = (s: Sample, start?: number) => (start == null ? null : damageBetween(timelineOf(s.player), start, start + BURST_WINDOW_MS));
+  const short = (s: Sample, start?: number) => start != null && start + BURST_WINDOW_MS - CUT_SLACK_MS > aliveMs(s);
+  return { you: side(me, w.mine?.start), other: side(ref, w.ref?.start), bursts: null, ms: BURST_WINDOW_MS, cut: short(me, w.mine?.start) || short(ref, w.ref?.start) };
 }
 
 // ---- momentos
@@ -106,6 +142,13 @@ export interface LossMoment {
 
 const overlaps = (a: [number, number], b: [number, number]) => a[0] < b[1] && b[0] < a[1];
 
+/**
+ * Os trechos fora de burst em que a referência fez mais que você. O burst dela se compara por ordem
+ * (`pairBursts`), não pelo relógio: um burst seu feito antes do dela não vira perda aqui.
+ */
+export const lossStretches = (me: Sample, ref: Sample, count = 3): AdvantageWindow[] =>
+  advantageWindows(me, ref, 3, count, canPairBursts(me, ref) ? (ref.player.bursts ?? []).map((b) => [b.start, b.end]) : []);
+
 /** Onde você mais perdeu dano: bursts e trechos, os maiores primeiro, sem contar o mesmo tempo duas vezes. */
 export function lossMoments(me: Sample, ref: Sample, count = 3): LossMoment[] {
   type Found = LossMoment & { spans: [number, number][] };
@@ -117,7 +160,7 @@ export function lossMoments(me: Sample, ref: Sample, count = 3): LossMoment[] {
       const spans = [p.mine, p.ref].filter((x): x is Burst => !!x).map((x) => [x.start, x.end] as [number, number]);
       found.push({ target: { kind: 'burst', n: p.n }, startMs: w.start, endMs: w.end, lost: p.other - p.you, burst: p, spans });
     }
-  for (const w of advantageWindows(me, ref, 3, 6))
+  for (const w of lossStretches(me, ref, 6))
     found.push({ target: { kind: 'stretch', startMs: w.startMs }, startMs: w.startMs, endMs: w.endMs, lost: w.ref - w.mine, spans: [[w.startMs, w.endMs]] });
   const out: Found[] = [];
   for (const f of found.sort((a, b) => b.lost - a.lost)) {

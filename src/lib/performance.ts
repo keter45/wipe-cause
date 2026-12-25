@@ -254,7 +254,7 @@ export interface BurstWindow {
   ref: BurstSide | null;
 }
 
-function burstSide(s: Sample, start: number): BurstSide {
+export function burstSide(s: Sample, start: number): BurstSide {
   const casts: BurstCast[] = [];
   for (const c of castsOf(s.player))
     for (const t of c.times) if (t >= start - BURST_LEAD_MS && t <= start + BURST_WINDOW_MS) casts.push({ spellId: c.spellId, name: c.name, dt: t - start });

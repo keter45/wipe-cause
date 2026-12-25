@@ -37,6 +37,14 @@ describe('linha do tempo dos casts', () => {
     expect(html).toContain(`aria-label="${t.cast('Lightning Bolt', '3s')}"`);
   });
 
+  it('uma parada de Tab por linha; na imagem, nenhum botão', () => {
+    expect(html.match(/<button[^>]*tabindex="0"/g)).toHaveLength(2);
+    expect(html.match(/<button[^>]*tabindex="-1"/g)).toHaveLength(4);
+    const still = renderToStaticMarkup(<CastTimeline still from={0} to={5_000} lanes={[{ label: 'Você', casts: [bolt(1_000)] }]} fmt={String} tick={String} />);
+    expect(still).toContain('ctl-casts');
+    expect(still).not.toContain('<button');
+  });
+
   it('quem não usou mostra o aviso no lugar da linha', () => {
     const empty = renderToStaticMarkup(<CastTimeline from={0} to={5_000} lanes={[{ label: 'Você', casts: null, empty: 'não usou' }]} fmt={String} tick={String} />);
     expect(empty).toContain('não usou');

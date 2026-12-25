@@ -388,14 +388,18 @@ export const castsIn = (p: PlayerStats, from: number, to: number) =>
 
 /**
  * Trechos (de `span` janelas) em que a referência fez mais que você, maiores primeiro e sem
- * sobrepor. Compara pelo tempo desde o pull, até onde as duas linhas do tempo vão.
+ * sobrepor. Compara pelo tempo desde o pull, até onde as duas linhas do tempo vão. `skip`: intervalos
+ * comparados de outro jeito (os bursts da referência, por ordem); um trecho com metade ou mais neles não conta.
  */
-export function advantageWindows(me: Sample, ref: Sample, span = 3, count = 3): AdvantageWindow[] {
+export function advantageWindows(me: Sample, ref: Sample, span = 3, count = 3, skip: [number, number][] = []): AdvantageWindow[] {
   const [a, b] = [timelineOf(me.player), timelineOf(ref.player)];
   const n = Math.min(a.length, b.length);
   if (n < span) return [];
   const scored: { i: number; gap: number }[] = [];
   for (let i = 0; i + span <= n; i++) {
+    const [from, to] = [i * BUCKET_MS, (i + span) * BUCKET_MS];
+    const covered = skip.reduce((s, [x, y]) => s + Math.max(0, Math.min(y, to) - Math.max(x, from)), 0);
+    if (covered >= (to - from) / 2) continue;
     let gap = 0;
     for (let k = i; k < i + span; k++) gap += b[k] - a[k];
     scored.push({ i, gap });

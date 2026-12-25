@@ -54,6 +54,7 @@ export const perfPageMsg = defineMessages(
     cdNone: 'Sem cooldowns para comparar.',
     cdUse: (name: string, at: string) => `${name} em ${at}`,
     occasional: (n: number) => `Mostrar ${n} de uso ocasional`,
+    occasionalGroup: 'Uso ocasional',
     onlyMain: 'Só os principais',
     // casts
     onlyDiff: 'Só as diferenças',
@@ -107,6 +108,7 @@ export const perfPageMsg = defineMessages(
     cdNone: 'No cooldowns to compare.',
     cdUse: (name: string, at: string) => `${name} at ${at}`,
     occasional: (n: number) => `Show ${n} occasional`,
+    occasionalGroup: 'Occasional use',
     onlyMain: 'Only the main ones',
     onlyDiff: 'Only differences',
     all: 'All',

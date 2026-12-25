@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Burst, PlayerStats } from '../types';
-import { burstLane, burstMissing, damageBetween, lossMoments, nightAgainst, pairBursts } from './bursts';
-import type { Sample } from './performance';
+import { burstLane, burstMissing, canPairBursts, cooldownDamage, damageBetween, lossMoments, lossStretches, nightAgainst, pairBursts, pairedWindow } from './bursts';
+import type { BurstWindow, Sample } from './performance';
+import { advantageWindows } from './solo';
 import { player, pull } from './test-fixtures';
 
 const burst = (start: number, damage: number, end = start + 20_000): Burst => ({ start, end, cooldowns: [{ t: start, spellId: 191634, name: 'Stormkeeper', source: null }], damage, hits: 100, crits: 30, critAmount: 0, spells: [] });
@@ -61,6 +62,59 @@ describe('onde você perdeu dano', () => {
       [{ kind: 'burst', n: 2 }, 800],
       [{ kind: 'stretch', startMs: 150_000 }, 300],
     ]);
+  });
+});
+
+describe('um burst seu antes do dela não é perda', () => {
+  // o seu aos 60 s (1500), o dela aos 90 s (1200): no relógio, os 90 s parecem perda; no par, você ganhou
+  const [mine, theirs] = [flat(100), flat(100)];
+  for (const i of [12, 13, 14, 15]) mine[i] = 375;
+  for (const i of [18, 19, 20, 21]) theirs[i] = 300;
+  for (const i of [30, 31, 32]) theirs[i] = 150;
+  const me = sample('A', [burst(60_000, 1500)], { damageTimeline: mine });
+  const ref = sample('R', [burst(90_000, 1200)], { damageTimeline: theirs });
+  const covered = (w: { startMs: number; endMs: number }) => Math.max(0, Math.min(w.endMs, 110_000) - Math.max(w.startMs, 90_000)) / (w.endMs - w.startMs);
+
+  it('o trecho com metade ou mais no burst dela sai; o de fora fica', () => {
+    expect(advantageWindows(me, ref, 3, 6).some((w) => covered(w) >= 0.5)).toBe(true);
+    const ws = lossStretches(me, ref, 6);
+    expect(ws.every((w) => covered(w) < 0.5)).toBe(true);
+    expect(ws.map((w) => w.startMs)).toContain(150_000);
+    expect(lossMoments(me, ref).every((m) => m.target.kind === 'stretch' && covered(m) < 0.5)).toBe(true);
+  });
+
+  it('healer e análise antiga não têm bursts: vale o relógio', () => {
+    const heal = (s: Sample): Sample => ({ ...s, player: { ...s.player, role: 'healer', specId: 264, healingTimeline: s.player.damageTimeline } });
+    expect(lossStretches(heal(me), heal(ref))).toEqual(advantageWindows(heal(me), heal(ref)));
+    const old = { ...me, player: { ...me.player, bursts: undefined } };
+    expect(canPairBursts(old, ref)).toBe(false);
+    expect(lossStretches(old, ref)).toEqual(advantageWindows(old, ref));
+  });
+});
+
+describe('o dano na janela de um cooldown', () => {
+  const at = (a: number | null, b: number | null) => ({ mine: a != null ? { start: a, casts: [] } : null, ref: b != null ? { start: b, casts: [] } : null }) as unknown as BurstWindow;
+  const [me, ref] = [sample('A', [burst(60_000, 1500)]), sample('R', [burst(90_000, 1200)])];
+
+  it('abriu burst nos dois: o dano exato, com golpes e críticos', () => {
+    expect(cooldownDamage(me, ref, at(60_000, 90_000))).toMatchObject({ you: 1500, other: 1200, ms: 20_000, cut: false, bursts: { mine: { hits: 100 }, ref: { crits: 30 } } });
+  });
+
+  it('o uso que abriu um burst usa o mesmo par da aba Bursts', () => {
+    const top = sample('R', [burst(41_000, 1200), burst(87_000, 4900)]);
+    const w = pairedWindow(me, top, at(60_000, 87_000));
+    expect(w.ref?.start).toBe(41_000);
+    expect(cooldownDamage(me, top, w)).toMatchObject({ you: pairBursts(me, top)[0].you, other: pairBursts(me, top)[0].other });
+    expect(pairedWindow(me, top, at(120_000, 87_000)).ref?.start).toBe(87_000);
+  });
+
+  it('fora de burst: a linha do tempo, sem crítico', () => {
+    expect(cooldownDamage(me, ref, at(120_000, 90_000))).toEqual({ you: 400, other: 400, bursts: null, ms: 20_000, cut: false });
+    expect(cooldownDamage(me, ref, at(120_000, null))).toMatchObject({ you: 400, other: null });
+  });
+
+  it('a vida ou a luta acabou no meio: não compara', () => {
+    expect(cooldownDamage(me, ref, at(190_000, 120_000)).cut).toBe(true);
   });
 });
 

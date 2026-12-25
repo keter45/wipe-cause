@@ -152,6 +152,11 @@ Não achamos ferramenta que divida a diferença entre dois jogadores em causas. 
   (Havoc 31%, Frost Death Knight 32%). Nelas, a causa Casts não é confiável.
 - **Crítico numa janela é ruidoso:** 100 a 250 golpes por janela. Cinco pontos de diferença podem ser acaso.
 - **Nos 15 s depois dos cooldowns principais, o dano é de 2 a 4 vezes a média.**
+- **Trecho de perda × burst ganho (2026-12-25).** 144 comparações da mesma spec em duas noites: em 62, algum
+  trecho marcado como perda caía com metade ou mais num burst da referência que o jogador tinha ganhado. Com a
+  regra de "Onde perdeu dano", nenhuma. 134 das 144 ainda mostram três momentos.
+- **Dano em escudo de inimigo (2026-12-25).** O app contava só o que tirava vida. Com o escudo, o dano da raide
+  subiu 15,5% no Vashnik, 8,2% no Ula'tek mítico, cerca de 4% no Nek'zali e 3% no The Coiled Altar.
 
 ### As quatro causas
 
@@ -197,6 +202,25 @@ sem o bônus do crítico (`D` − metade do dano crítico).
   os quais o dano sobe. OK quando o marcado sobe 1,2 vez ou mais e nenhum outro do guia (recarga de 40 s ou
   mais, 10 usos ou mais) sobe 1,5 vez fora das janelas; REVISAR quando não; SEM DADO sem usos nos logs.
 
+### Dano em escudo de inimigo
+
+O dano em inimigo é o golpe sem o overkill mais o que o escudo absorveu, como no Warcraft Logs. O golpe
+absorvido inteiro também conta: no log ele é um `*_MISSED` com `ABSORB`; na API, um evento de dano com valor 0 e
+`absorbed`. Vale para dano, golpes, críticos, linha do tempo e bursts. Cura, dano tomado e mortes não mudam.
+
+- Bater num add de escudo passa a contar como raide ativa, então o tempo parado pode subir nesses bosses.
+- Noite salva antes fica com o dano antigo até reanalisar. Nos bosses com escudo, não dá para comparar o DPS
+  dela com o de uma noite nova.
+- **Fora:** o desconto que a tabela do Warcraft Logs aplica a alguns adds do Ula'tek (Weakened Doomscale e
+  Blightscale Rawling).
+
+### Onde perdeu dano
+
+- A perda dentro de um burst vem do par da aba Bursts (`pairBursts`). Um trecho de 15 s só vale fora deles: com
+  metade ou mais dentro de um burst da referência, não conta. Assim as duas abas não se contradizem.
+- A mesma regra (`lossStretches`) vale no Desempenho, na página Você e nas imagens. Healer fica como antes.
+- Sem bursts lidos dos dois lados (noite antiga), valem todos os trechos.
+
 ### A referência
 
 - **Comando novo `wcl_reference`** (`src-tauri/src/wcl_source.rs` e o worker do site): recebe o report, o
@@ -226,6 +250,14 @@ sem o bônus do crítico (`D` − metade do dano crítico).
   número de golpes na dica. O clique abre o `CastTimeline` que já existe e "A menos"; o ▶ do vídeo fica na linha.
   Burst sem par fica na lista: "não usou", com o seu dano naquele trecho, ou "só você". O da referência que
   começou perto da sua morte (menos de meia janela antes) não conta como falta.
+- **`perf/DamageCompare.tsx`:** as duas barras, a diferença e o crítico numa peça só, usada na aba Bursts, no
+  trecho de "Onde perdeu dano" e na janela de um cooldown. O crítico só existe dentro de um burst. Fora dele, o
+  dano vem da linha do tempo de 5 s: o do uso de um cooldown leva "≈", e nenhum crítico é estimado.
+- **`perf/CastTimeline.tsx`:** até 640 px, o nome e a contagem ficam acima da faixa. No teclado, cada faixa é uma
+  parada do Tab; ← →, Home e End andam pelos casts.
+- **Janela de um cooldown:** o uso que abre um burst seu se compara com o par dele na aba Bursts (`pairedWindow`), para
+  as duas abas darem a mesma diferença. Os outros usos ficam com o uso mais perto no tempo.
+- **Tempo parado:** sempre listrado, no gráfico e nos casts. A referência aparece pelo nome.
 - **`perf/Character.tsx`:** itens diferentes numa tabela (o seu, a diferença de item level e o da referência na
   mesma linha), status em barras, buffs, consumíveis e talentos. Sai do rodapé
   da aba Casts.
@@ -236,7 +268,8 @@ sem o bônus do crítico (`D` − metade do dano crítico).
 - **Robô:** `BotComparison` monta a referência com `botSample` e usa as mesmas causas e abas. A ficha da
   simulação fica recolhida. O robô não dá golpes críticos por janela: o crítico some, sem número inventado.
   Os bursts dele abrem só com os cooldowns que abriram os seus.
-- **Imagem de compartilhar (`PerfCard`):** usa as causas e os bursts novos.
+- **Imagens de compartilhar (`PerfCard`, `SoloCard`):** as peças da tela, sem botões nem dicas de clique. O resumo
+  traz "Onde você perdeu dano"; o completo abre todos os bursts e os cooldowns.
 
 Racial que só um dos dois tem não abre burst: só abrem janela as habilidades com `burst: true` e os
 `burst_buffs` do guia da spec.
@@ -287,8 +320,9 @@ Racial que só um dos dois tem não abre burst: só abrem janela as habilidades 
 - **Contra a luta inteira:** o teste do recorte refeito com três lutas de bosses diferentes. Dano, casts e
   golpes iguais; tempo parado a até 2% da luta.
 - **Contra o Warcraft Logs:** dano e críticos de três bursts conferidos à mão.
-  O dano absorvido por escudo de inimigo não conta no app (regra anterior a esta feature, igual para os dois),
-  então o total fica abaixo do da tabela do Warcraft Logs em luta com add de escudo.
+  Refeito com o dano em escudo (2026-12-25), contra os eventos da API: 104 de 106 janelas exatas em dano, golpes
+  e críticos, em cinco lutas; as outras duas, no Ula'tek mítico, diferem em um golpe. O total da luta bateu nos 11
+  jogadores conferidos.
 - **Sem baixar de novo:** contar as consultas ao passar por todos os pulls da noite.
 - **No navegador e no app instalado:** Tops, Na raide e Robô; DPS, tank, healer e Augmentation; noite antiga;
   celular; teclado.

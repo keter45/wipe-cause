@@ -547,8 +547,17 @@ fn to_fields(actors: &HashMap<i64, Actor>, abilities: &HashMap<i64, (String, i64
         return absorbed_fields(actors, abilities, e, out);
     }
     let event = match kind {
-        // golpes absorvidos por inteiro: no log são SPELL_MISSED (ABSORB), que o motor não conta
-        "damage" if int(&e["amount"]) == 0 => return false,
+        // golpe absorvido inteiro: no log é *_MISSED (ABSORB); aqui só interessa o que o escudo de um inimigo segurou
+        "damage" if int(&e["amount"]) == 0 => {
+            if int(&e["absorbed"]) <= 0 || dst_flags != FLAGS_ENEMY {
+                return false;
+            }
+            match (spell_id, tick) {
+                (1, _) => "SWING_MISSED",
+                (_, true) => "SPELL_PERIODIC_MISSED",
+                _ => "SPELL_MISSED",
+            }
+        }
         // queda, lava, afogamento...; magias sem origem (sourceID -1 também) são SPELL_DAMAGE
         "damage" if int(&e["sourceID"]) == -1 && (1..100).contains(&spell_id) => "ENVIRONMENTAL_DAMAGE",
         "damage" if spell_id == 1 => "SWING_DAMAGE",
@@ -582,6 +591,7 @@ fn to_fields(actors: &HashMap<i64, Actor>, abilities: &HashMap<i64, (String, i64
             out[3] = FLAGS_NONE.into();
             out.push("0".into());
         }
+        "SWING_MISSED" => missed_suffix(e, out),
         "SWING_DAMAGE" | "ENVIRONMENTAL_DAMAGE" => {
             advanced(actors, e, &src_guid, &dst_guid, out);
             if event == "ENVIRONMENTAL_DAMAGE" {
@@ -596,6 +606,7 @@ fn to_fields(actors: &HashMap<i64, Actor>, abilities: &HashMap<i64, (String, i64
                     advanced(actors, e, &src_guid, &dst_guid, out);
                     damage_suffix(e, &school, out);
                 }
+                "SPELL_MISSED" | "SPELL_PERIODIC_MISSED" => missed_suffix(e, out),
                 "SPELL_HEAL" | "SPELL_PERIODIC_HEAL" => {
                     advanced(actors, e, &src_guid, &dst_guid, out);
                     // 12.x: amount, baseAmount, overheal, absorbed, critical; no WCL amount já é o efetivo
@@ -655,6 +666,13 @@ fn aura_type(kind: &str) -> &'static str {
     } else {
         "BUFF"
     }
+}
+
+/// Golpe que o escudo segurou inteiro: missType, isOffHand, amountMissed, baseAmount, critical
+fn missed_suffix(e: &Value, out: &mut Vec<String>) {
+    let absorbed = int(&e["absorbed"]);
+    let crit = if int(&e["hitType"]) == 2 { "1" } else { "nil" };
+    out.extend(["ABSORB".into(), "nil".into(), absorbed.to_string(), int(&e["unmitigatedAmount"]).max(absorbed).to_string(), crit.into()]);
 }
 
 /// amount, baseAmount, overkill, school, resisted, blocked, absorbed, critical, glancing, crushing
@@ -1085,6 +1103,32 @@ mod tests {
         let kb = p.deaths[0].killing_blow.as_ref().expect("golpe final");
         assert_eq!((kb.spell_id, kb.overkill), (1_284_034, 5_000));
         assert_eq!(p.bosses[0].hp_pct, Some(90.0));
+    }
+
+    /// O escudo de um inimigo segurou parte de um golpe e outros inteiros: tudo conta como dano, com o crítico.
+    #[test]
+    fn damage_into_an_enemy_shield_counts() {
+        let mut a = WclAnalyzer::single(&report(), RuleBook::embedded(), 0, -3.0).unwrap();
+        a.begin_fight(0, 2).unwrap();
+        let hit = |t: i64, source: i64, target: i64, spell: i64, amount: i64, absorbed: i64, kind: i64| {
+            json!({ "timestamp": t, "type": "damage", "sourceID": source, "sourceIsFriendly": source != 30, "targetID": target, "targetIsFriendly": target != 30, "abilityGameID": spell, "amount": amount, "absorbed": absorbed, "hitType": kind })
+        };
+        // pelo mesmo corte de campos do download
+        a.push_events(&slim_events(vec![
+            json!({ "timestamp": 10_000, "type": "combatantinfo", "sourceID": 5, "specID": 63, "gear": [], "talentTree": [] }),
+            hit(12_000, 5, 30, 133, 600, 400, 1),
+            hit(13_000, 5, 30, 133, 0, 2_000, 2),
+            hit(14_000, 7, 30, 1, 0, 50, 1), // pet, corpo a corpo
+            hit(15_000, 5, 30, 133, 0, 0, 1), // imune
+            hit(16_000, 30, 6, 1284034, 0, 700, 1), // no player: segue fora
+        ]));
+        let p = &a.finish().pulls[0];
+        let mage = p.players.iter().find(|x| x.name == "Fulano-Azralon-US").expect("mage");
+        assert_eq!(mage.damage_done, 3_050);
+        let fireball = mage.damage_by_spell.iter().find(|s| s.spell_id == 133).expect("Fireball");
+        assert_eq!((fireball.amount, fireball.hits, fireball.crits, fireball.crit_amount), (3_000, 2, 1, 2_000));
+        assert_eq!(mage.damage_by_target.iter().map(|d| d.per_sec.iter().sum::<i64>()).sum::<i64>(), 3_050);
+        assert_eq!(p.players.iter().map(|x| x.damage_taken).sum::<i64>(), 0);
     }
 
     #[test]

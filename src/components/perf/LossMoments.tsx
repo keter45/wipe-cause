@@ -1,9 +1,9 @@
 import { useMemo } from 'react';
 import { ArrowRight, ChevronRight, Clock3 } from 'lucide-react';
-import { BURST_SHIFT_MS, lossMoments, type LossMoment, type PerfTarget } from '../../lib/bursts';
+import { BURST_SHIFT_MS, lossMoments, lossStretches, type LossMoment, type PerfTarget } from '../../lib/bursts';
 import { mmss, num, wholeSecs } from '../../lib/format';
-import type { Sample } from '../../lib/performance';
-import { advantageWindows, castDiff, relevantSpells, timelineOf } from '../../lib/solo';
+import { isHealer, type Sample } from '../../lib/performance';
+import { castDiff, relevantSpells, timelineOf } from '../../lib/solo';
 import { useMessages } from '../../i18n';
 import { OutputChart } from '../SoloCharts';
 import { SpellIcon } from '../SpellIcon';
@@ -24,7 +24,7 @@ export function LossMoments({ me, ref_, refName, unit, status, onOpen }: { me: S
   return (
     <section className="moments">
       <h4>
-        {t.lostTitle} {ref_ && <span className="muted small">{t.comparing(refName)}</span>}
+        {t.lostTitle(isHealer(me.player))} {ref_ && <span className="muted small">{t.comparing(refName)}</span>}
         {ref_ && onOpen && (
           <button className="link small moments-all" onClick={() => onOpen(null)}>
             {t.openPerf} <ArrowRight size={13} strokeWidth={1.75} aria-hidden />
@@ -50,8 +50,8 @@ function Moment({ n, m, me, ref_, onOpen }: { n: number; m: LossMoment; me: Samp
   const range = `${mmss(m.startMs)}–${mmss(m.endMs)}`;
   const title = m.burst ? t.burst(m.burst.n) : range;
   const lost = num(m.lost);
-  return (
-    <button type="button" className="moment" disabled={!onOpen} onClick={onOpen} aria-label={t.open(title, lost)}>
+  const body = (
+    <>
       <span className="out-band-n small" aria-hidden>
         {n}
       </span>
@@ -63,7 +63,14 @@ function Moment({ n, m, me, ref_, onOpen }: { n: number; m: LossMoment; me: Samp
         </span>
       </span>
       <strong className="serious tabular">−{lost}</strong>
-      <ChevronRight size={16} strokeWidth={1.75} className="muted" aria-hidden />
+      {onOpen && <ChevronRight size={16} strokeWidth={1.75} className="muted" aria-hidden />}
+    </>
+  );
+  // na imagem de compartilhar não há o que abrir
+  if (!onOpen) return <div className="moment still">{body}</div>;
+  return (
+    <button type="button" className="moment" onClick={onOpen} aria-label={t.open(title, lost)}>
+      {body}
     </button>
   );
 }
@@ -84,7 +91,7 @@ function Why({ m, me, ref_ }: { m: LossMoment; me: Sample; ref_: Sample }) {
   const idle = (me.player.rotation?.idle ?? []).reduce((s, [a, z]) => s + Math.max(0, Math.min(z, m.endMs) - Math.max(a, m.startMs)), 0);
   if (idle >= IDLE_MIN_MS) return <span className="warn">{t.idle(wholeSecs(idle))}</span>;
   if (b) return null;
-  const w = advantageWindows(me, ref_, 3, 6).find((x) => x.startMs === m.startMs);
+  const w = lossStretches(me, ref_, 6).find((x) => x.startMs === m.startMs);
   const miss = w ? castDiff(w, relevantSpells(me.player, ref_.player)).slice(0, 3) : [];
   return (
     <>
