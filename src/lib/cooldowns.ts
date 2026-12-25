@@ -288,16 +288,16 @@ const DAMAGE_RACES = new Set(['troll', 'orc', 'dark_iron_dwarf', 'maghar_orc', '
  */
 const UTILITY: [number, string][] = [
   // Death Knight
-  [207167, 'Blinding Sleet'], [61999, 'Raise Ally'], [212552, 'Wraith Walk'], [48265, "Death's Advance"], [3714, 'Path of Frost'],
+  [207167, 'Blinding Sleet'], [61999, 'Raise Ally'], [212552, 'Wraith Walk'], [48265, "Death's Advance"], [3714, 'Path of Frost'], [49039, 'Lichborne'],
   // Demon Hunter
-  [1234195, 'Void Nova'], [207684, 'Sigil of Misery'], [202138, 'Sigil of Chains'], [202137, 'Sigil of Silence'], [188501, 'Spectral Sight'],
+  [1234195, 'Void Nova'], [207684, 'Sigil of Misery'], [202138, 'Sigil of Chains'], [202137, 'Sigil of Silence'], [188501, 'Spectral Sight'], [131347, 'Glide'],
   // Druid
   [102401, 'Wild Charge'], [106898, 'Stampeding Roar'], [1126, 'Mark of the Wild'], [1850, 'Dash'], [252216, 'Tiger Dash'], [102793, "Ursol's Vortex"],
   [61391, 'Typhoon'], [20484, 'Rebirth'], [29166, 'Innervate'], [783, 'Travel Form'], [88423, "Nature's Cure"], [2782, 'Remove Corruption'], [2908, 'Soothe'],
-  [102359, 'Mass Entanglement'], [768, 'Cat Form'], [5487, 'Bear Form'],
+  [102359, 'Mass Entanglement'], [768, 'Cat Form'], [5487, 'Bear Form'], [24858, 'Moonkin Form'], [164862, 'Flap'],
   // Evoker
   [374968, 'Time Spiral'], [370665, 'Rescue'], [358267, 'Hover'], [357214, 'Wing Buffet'], [358385, 'Landslide'], [369459, 'Source of Magic'],
-  [364342, 'Blessing of the Bronze'], [365585, 'Expunge'], [374251, 'Cauterizing Flame'], [372048, 'Oppressing Roar'], [360806, 'Sleep Walk'],
+  [364342, 'Blessing of the Bronze'], [365585, 'Expunge'], [374251, 'Cauterizing Flame'], [372048, 'Oppressing Roar'], [360806, 'Sleep Walk'], [358733, 'Glide'],
   // Hunter
   [186257, 'Aspect of the Cheetah'], [781, 'Disengage'], [187650, 'Freezing Trap'], [187698, 'Tar Trap'], [19577, 'Intimidation'], [34477, 'Misdirection'],
   [109248, 'Binding Shot'], [5384, 'Feign Death'], [272678, 'Primal Rage'], [19801, 'Tranquilizing Shot'], [53271, "Master's Call"], [257284, "Hunter's Mark"],
@@ -322,7 +322,7 @@ const UTILITY: [number, string][] = [
   // Warlock
   [111771, 'Demonic Gateway'], [48018, 'Demonic Circle'], [48020, 'Demonic Circle: Teleport'], [20707, 'Soulstone'], [30283, 'Shadowfury'], [119914, 'Axe Toss'],
   [333889, 'Fel Domination'], [119905, 'Singe Magic'], [29893, 'Create Soulwell'], [691, 'Summon Felhunter'], [688, 'Summon Imp'], [30146, 'Summon Felguard'],
-  [334275, 'Curse of Exhaustion'], [1271802, 'Blight of Tongues'], [111400, 'Burning Rush'],
+  [334275, 'Curse of Exhaustion'], [1271802, 'Blight of Tongues'], [1271748, 'Blight of Weakness'], [702, 'Curse of Weakness'], [1714, 'Curse of Tongues'], [111400, 'Burning Rush'],
   // Warrior
   [6544, 'Heroic Leap'], [97462, 'Rallying Cry'], [6673, 'Battle Shout'], [18499, 'Berserker Rage'], [386164, 'Battle Stance'], [386208, 'Defensive Stance'],
   [12323, 'Piercing Howl'], [57755, 'Heroic Throw'], [384110, 'Wrecking Throw'], [64382, 'Shattering Throw'], [3411, 'Intervene'],

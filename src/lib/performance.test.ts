@@ -167,6 +167,14 @@ describe('o que não se compara', () => {
     expect(perfInsights(a, b, detectCooldowns([a, b])).map((i) => i.text).join()).not.toMatch(/Totem|Ghost Wolf|Heroism|Astral Shift/);
   });
 
+  it('forma, maldição, planeio e Lichborne também são utilidade', () => {
+    const leftovers: [number, string][] = [[24858, 'Moonkin Form'], [702, 'Curse of Weakness'], [1714, 'Curse of Tongues'], [1271748, 'Blight of Weakness'], [49039, 'Lichborne'], [131347, 'Glide'], [164862, 'Flap']];
+    const a = sample('A', [cast(114050, 'Ascendance', [5_000])]);
+    const b = sample('B', [cast(114050, 'Ascendance', [5_000]), ...leftovers.map(([id, name]) => cast(id, name, [60_000, 200_000]))]);
+    expect(names(a, b)).toEqual(['Ascendance']);
+    expect(perfInsights(a, b, detectCooldowns([a, b])).filter((i) => i.spellId != null)).toEqual([]);
+  });
+
   it('a lista da classe vale mais: Spirit Link Totem é cooldown do healer', () => {
     const healer = (guid: string) => ({ pull: pull(0, 0, 480_000), player: player(guid, { ...shaman, specId: 264, role: 'healer', casts: [cast(98008, 'Spirit Link Totem', [60_000, 250_000])] }) });
     expect(names(healer('A'), healer('B'))).toEqual(['Spirit Link Totem']);
