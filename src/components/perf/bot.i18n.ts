@@ -23,7 +23,6 @@ export const botMsg = defineMessages(
     oldSimc: 'Feita com uma versão antiga do SimulationCraft: simule de novo para usar a atual.',
     otherPull: (n: number) => `A comparação abaixo é do pull ${n} (o simulado), não do pull aberto.`,
     bot: 'Robô',
-    botValue: (v: string) => `robô: ${v}`,
     decisions: 'Decisões contra o robô',
     moreDecisions: 'Outras decisões contra o robô',
     decisionsHint:
@@ -130,7 +129,6 @@ export const botMsg = defineMessages(
     oldSimc: 'Made with an older SimulationCraft version: simulate again to use the current one.',
     otherPull: (n: number) => `The comparison below is for pull ${n} (the simulated one), not the open pull.`,
     bot: 'Bot',
-    botValue: (v: string) => `bot: ${v}`,
     decisions: 'Decisions against the bot',
     moreDecisions: 'Other decisions against the bot',
     decisionsHint:

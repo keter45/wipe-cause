@@ -28,8 +28,8 @@ hero_trees:
     markers: [] # quem não usa Vampiric Strike
 
 abilities:
-  army_of_the_dead: { id: 42650, name: Army of the Dead, cooldown_ms: 90000 }
-  dark_transformation: { id: 1233448, name: Dark Transformation, cooldown_ms: 45000 }
+  army_of_the_dead: { id: 42650, name: Army of the Dead, cooldown_ms: 90000, burst: true }
+  dark_transformation: { id: 1233448, name: Dark Transformation, cooldown_ms: 45000, burst: true }
   putrefy: { id: 1247378, name: Putrefy, cooldown_ms: 30000 }
   soul_reaper: { id: 343294, name: Soul Reaper }
   blightfall: { id: 1271967, name: Blightfall }

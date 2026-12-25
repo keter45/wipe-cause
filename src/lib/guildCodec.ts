@@ -924,6 +924,8 @@ type SlimPlayer = Omit<PlayerStats, 'setup' | 'rotation' | 'casts' | 'damageByTa
   setup?: SlimSetup | null;
   rotation?: SlimRotation;
   _cs?: number;
+  /** habilidades do guia da spec em `casts` (`SpellCasts.guide`) */
+  _gd?: number[];
   _dt?: number;
 };
 type SlimDeath = Omit<Death, 'recap'> & { recap?: RecapEntry[]; _rc?: number };
@@ -1020,6 +1022,8 @@ export function encodeReport(report: LogReport): Uint8Array {
           }
           if (casts?.length) {
             npl._cs = binCasts.push(casts) - 1;
+            const guide = casts.filter((c) => c.guide).map((c) => c.spellId);
+            if (guide.length) npl._gd = guide;
           }
           if (damageByTarget?.length) {
             npl._dt = binDmgTargets.push(damageByTarget) - 1;
@@ -1309,7 +1313,7 @@ export function decodeReport(buf: Uint8Array): LogReport {
         ...pRest,
         ...(tracks ? { tracks } : {}),
         players: (players ?? []).map((pl): PlayerStats => {
-          const { setup, rotation, _cs, _dt, ...plRest } = pl;
+          const { setup, rotation, _cs, _gd, _dt, ...plRest } = pl;
           const out: PlayerStats = { ...plRest };
           if (setup) {
             const restored: Setup = {
@@ -1357,7 +1361,7 @@ export function decodeReport(buf: Uint8Array): LogReport {
               ...(_bf !== undefined ? { buffs: binBuffs[_bf] } : {}),
             };
           }
-          if (_cs !== undefined) out.casts = binCasts[_cs];
+          if (_cs !== undefined) out.casts = _gd ? binCasts[_cs].map((c) => (_gd.includes(c.spellId) ? { ...c, guide: true } : c)) : binCasts[_cs];
           if (_dt !== undefined) out.damageByTarget = binDmgTargets[_dt];
           return out;
         }),

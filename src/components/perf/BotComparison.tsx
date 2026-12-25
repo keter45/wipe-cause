@@ -1,20 +1,18 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Bot, Play, RotateCcw, X } from 'lucide-react';
 import type { Pull } from '../../types';
-import { mmss, shortName, shortDateTime, shortSecs } from '../../lib/format';
-import { detectCooldowns, perfInsights, totalCpm, type Sample } from '../../lib/performance';
+import { shortName, shortDateTime, shortSecs } from '../../lib/format';
+import { detectCooldowns, type Sample } from '../../lib/performance';
+import { splitCauses } from '../../lib/causes';
+import { missedCooldowns } from '../../lib/solo';
 import { BOT_ITERATIONS, botMe, botSample, loadBotRun, NoPullError, runBot, type BotRun, type BotStep } from '../../lib/botSim';
 import { openExternal, simcCancel, simcStatus, type SimcStatus } from '../../lib/api';
 import { messagesOf, useMessages } from '../../i18n';
 import { botMsg } from './bot.i18n';
-import { perfViewMsg } from './perf.i18n';
-import { soloPullMsg } from '../SoloPullView.i18n';
-import { SpellIcon } from '../SpellIcon';
-import { Colored, useMentionsSpell } from '../Names';
+import { Colored } from '../Names';
 import { Hint } from '../ui/Hint';
-import { Stat, Bursts, Rotation, Potions } from './sections';
-import { CooldownCompare } from './CooldownCompare';
-import { Advantage } from './Advantage';
+import { PerfTabs, type PerfTab } from './PerfTabs';
+import { Why } from './CauseCards';
 import { specLabel } from '../../lib/specs';
 import { decisionRefFor } from '../../lib/bench';
 import { botDecisions, findingKey, type BotDecisions, type TopsDiff, type TopsNote } from '../../lib/botDecisions';
@@ -22,8 +20,8 @@ import { fixes, potential } from '../../lib/botView';
 import { DecisionCards, PotentialGauge, SimSheet, TOP_FIXES, TopFixes, fixCost } from './BotParts';
 
 
-/** "Comparar com o robô": simula o player com o SimulationCraft e compara como com um top. */
-export function BotComparison({ me, nightPulls }: { me: Sample; nightPulls: Pull[] }) {
+/** "Comparar com o robô": simula o player com o SimulationCraft e compara como com um top. `children`: o que a tela mostra enquanto não há simulação. */
+export function BotComparison({ me, nightPulls, tab, onTab, children }: { me: Sample; nightPulls: Pull[]; tab: PerfTab; onTab: (t: PerfTab) => void; children: ReactNode }) {
   const t = useMessages(botMsg);
   const name = me.player.name;
   const [status, setStatus] = useState<SimcStatus | null>(null);
@@ -108,7 +106,7 @@ export function BotComparison({ me, nightPulls }: { me: Sample; nightPulls: Pull
           </button>
         </div>
       </div>
-      {run && <BotResult run={run} nightPulls={nightPulls} name={name} />}
+      {run ? <BotResult run={run} nightPulls={nightPulls} name={name} tab={tab} onTab={onTab} /> : children}
     </>
   );
 }
@@ -134,57 +132,46 @@ function RunChips({ run }: { run: BotRun }) {
   );
 }
 
-function BotResult({ run, nightPulls, name }: { run: BotRun; nightPulls: Pull[]; name: string }) {
+function BotResult({ run, nightPulls, name, tab, onTab }: { run: BotRun; nightPulls: Pull[]; name: string; tab: PerfTab; onTab: (t: PerfTab) => void }) {
   const t = useMessages(botMsg);
-  const m = messagesOf(perfViewMsg);
-  const mentions = useMentionsSpell();
   const me = useMemo(() => botMe(nightPulls, run, name) ?? null, [nightPulls, run, name]);
   const ref = useMemo(() => (me ? botSample(me, run) : null), [me, run]);
   const cds = useMemo(() => (me && ref ? detectCooldowns([me, ref]) : new Map()), [me, ref]);
   const d: BotDecisions | null = useMemo(() => (me ? botDecisions(me, run, decisionRefFor(me.player)) : null), [me, run]);
+  const split = useMemo(() => (me && ref ? splitCauses(me, ref) : null), [me, ref]);
+  const missed = useMemo(() => new Set(me ? missedCooldowns(me) : []), [me]);
   if (!me || !ref) return <p className="muted small">{t.otherPull(run.pullNumber)}</p>;
 
   const pot = potential(me, run);
-  const insights = perfInsights(me, ref, cds);
+  const gauge = pot && <PotentialGauge p={pot} />;
   const notes = d ? Object.fromEntries(Object.entries(d.topsNotes).map(([k, n]) => [k, noteText(n)])) : {};
   const fixList = d ? fixes(me, run, d, findingKey) : [];
+  const top = <TopFixes list={fixList} windowMs={run.windowMs} notes={notes} />;
   return (
     <>
-      <SimSheet run={run} me={me} extra={<RunChips run={run} />} />
-      <div className="bot-top">
-        {pot && <PotentialGauge p={pot} />}
-        <div className="kpis">
-          <Stat label={m.timeAlive} mine={mmss(run.windowMs)} ref={mmss(run.windowMs)} sub={t.botValue} />
-          <Stat label={m.cpm} mine={totalCpm(me).toFixed(1)} ref={totalCpm(ref).toFixed(1)} sub={t.botValue} />
-        </div>
-      </div>
-
-      <TopFixes list={fixList} windowMs={run.windowMs} notes={notes} />
-      <BotDecisionsView me={me} d={d} notes={notes} costs={new Map(fixList.map((f) => [f.key, fixCost(f, run.windowMs)]))} shown={new Set(fixList.slice(0, TOP_FIXES).map((f) => f.key))} />
-
-      {insights.length > 0 && (
-        <section className="perf-section">
-          <h4>{m.keyPoints}</h4>
-          <ul className="perf-insights">
-            {insights.map((i, k) => (
-              <li key={k} className={`tone-${i.tone}`}>
-                {i.spellId != null && !mentions(i.text) && <SpellIcon spellId={i.spellId} size={16} />}
-                <Colored text={i.text} />
-              </li>
-            ))}
-          </ul>
-        </section>
+      {split ? (
+        <Why split={split} gap={gauge}>
+          {top}
+        </Why>
+      ) : (
+        <>
+          {gauge}
+          {top}
+        </>
       )}
-      <section className="perf-section">
-        <h4>
-          {messagesOf(soloPullMsg).advantage} <Hint>{messagesOf(soloPullMsg).alignedHint}</Hint>
-        </h4>
-        <Advantage me={me} ref_={ref} refLabel={t.bot} unit="DPS" casts />
-      </section>
-      <Bursts me={me} ref_={ref} cds={cds} />
-      <CooldownCompare me={me} ref_={ref} cds={cds} />
-      <Rotation me={me} ref_={ref} cds={cds} />
-      <Potions me={me} ref_={ref} />
+      <PerfTabs
+        me={me}
+        ref={ref}
+        refName={t.bot}
+        cds={cds}
+        bench={null}
+        unit="DPS"
+        tab={tab}
+        onTab={onTab}
+        missed={missed}
+        castsExtra={<BotDecisionsView me={me} d={d} notes={notes} costs={new Map(fixList.map((f) => [f.key, fixCost(f, run.windowMs)]))} shown={new Set(fixList.slice(0, TOP_FIXES).map((f) => f.key))} />}
+      />
+      <SimSheet run={run} me={me} extra={<RunChips run={run} />} />
     </>
   );
 }

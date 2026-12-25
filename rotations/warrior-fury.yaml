@@ -29,8 +29,8 @@ hero_trees:
     markers: [456120, 445606]
 
 abilities:
-  recklessness: { id: 1719, name: "Recklessness", cooldown_ms: 90000 }
-  avatar: { id: 107574, name: "Avatar", cooldown_ms: 90000, optional: true }
+  recklessness: { id: 1719, name: "Recklessness", cooldown_ms: 90000, burst: true }
+  avatar: { id: 107574, name: "Avatar", cooldown_ms: 90000, optional: true, burst: true }
   bladestorm: { id: 446035, name: "Bladestorm", cooldown_ms: 90000, optional: true }
   odyns_fury: { id: 385059, alt_ids: [385060, 385062], name: "Odyn's Fury", cooldown_ms: 45000 }
   crushing_blow: { id: 335097, name: "Crushing Blow", cooldown_ms: 8000 }

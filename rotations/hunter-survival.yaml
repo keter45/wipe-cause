@@ -32,8 +32,8 @@ hero_trees:
 
 abilities:
   aspect_of_the_eagle: { id: 186289, name: "Aspect of the Eagle", cooldown_ms: 90000 }
-  takedown: { id: 1250646, name: "Takedown", cooldown_ms: 90000 }
-  boomstick: { id: 1261193, name: "Boomstick", channel_ms: 3000, cooldown_ms: 60000 }
+  takedown: { id: 1250646, name: "Takedown", cooldown_ms: 90000, burst: true }
+  boomstick: { id: 1261193, name: "Boomstick", channel_ms: 3000, cooldown_ms: 60000, burst: true }
   wildfire_bomb: { id: 259495, name: "Wildfire Bomb", cooldown_ms: 18000 }
   kill_command: { id: 259489, name: "Kill Command", cooldown_ms: 5000, charges: 2 }
   moonlight_chakram: { id: 1264949, name: "Moonlight Chakram", tree: sentinel }

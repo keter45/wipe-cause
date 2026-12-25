@@ -98,7 +98,7 @@ type GateCast = (u16, Option<i64>, i64, Option<(f32, f32)>);
 type GateSums = ((f32, f32), (f32, f32), f32);
 
 fn gate_mean(sum: (f32, f32), n: f32) -> Option<(f32, f32)> {
-    (n > 0.0).then(|| (sum.0 / n, sum.1 / n))
+    (n > 0.0).then_some((sum.0 / n, sum.1 / n))
 }
 
 /// Buff que marca o centro de uma área: (área, até quando conta, posições de quem ganhou).

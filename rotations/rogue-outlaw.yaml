@@ -33,8 +33,8 @@ hero_trees:
 abilities:
   keep_it_rolling: { id: 381989, name: "Keep It Rolling", cooldown_ms: 360000 }
   preparation: { id: 1277933, name: "Preparation", cooldown_ms: 240000 }
-  adrenaline_rush: { id: 13750, name: "Adrenaline Rush", cooldown_ms: 180000 }
-  killing_spree: { id: 51690, name: "Killing Spree", cooldown_ms: 180000 }
+  adrenaline_rush: { id: 13750, name: "Adrenaline Rush", cooldown_ms: 180000, burst: true }
+  killing_spree: { id: 51690, name: "Killing Spree", cooldown_ms: 180000, burst: true }
   blade_rush: { id: 271877, name: "Blade Rush", cooldown_ms: 60000 }
   roll_the_bones: { id: 1214909, name: "Roll the Bones", cooldown_ms: 45000 }
   between_the_eyes: { id: 315341, name: "Between the Eyes", cooldown_ms: 45000 }

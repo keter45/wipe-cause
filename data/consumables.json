@@ -1,5 +1,5 @@
 {
-  "_comment": "Consumíveis de vida. IDs mudam a cada expansão; name_patterns casa pelo nome do spell no log (inglês e pt-BR) como fallback. Nomes começando com Create/Criar são ignorados (warlock criando healthstone).",
+  "_comment": "Consumíveis de vida e poções de dano/cura (combat_potion: só para ver a tomada antes do pull, pela saída do buff). IDs mudam a cada expansão; name_patterns casa pelo nome do spell no log (inglês e pt-BR) como fallback. Nomes começando com Create/Criar são ignorados (warlock criando healthstone).",
   "healthstone": {
     "ids": [6262, 452930],
     "name_patterns": ["healthstone", "pedra de vida"]
@@ -7,5 +7,9 @@
   "health_potion": {
     "ids": [1234768, 1295247, 431416, 431419],
     "name_patterns": ["health potion", "healing potion", "poção de cura", "poção de vida"]
+  },
+  "combat_potion": {
+    "ids": [1236994, 1236616],
+    "name_patterns": ["potion of recklessness", "light's potential", "tempered potion", "potion of unwavering focus"]
   }
 }

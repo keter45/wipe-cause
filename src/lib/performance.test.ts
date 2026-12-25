@@ -21,7 +21,7 @@ import { player, pull } from './test-fixtures';
 const every = (ms: number, until: number, from = 0) => Array.from({ length: Math.floor((until - from) / ms) + 1 }, (_, i) => from + i * ms);
 const cast = (spellId: number, name: string, times: number[]): SpellCasts => ({ spellId, name, times });
 
-// 2 minutos: "Frostbolt" a cada 2s, "Icy Veins" (cooldown de 60s) e "Blink" (utilidade rara)
+// 2 minutos: "Frostbolt" a cada 2s, "Icy Veins" (cooldown de 60s) "Trinket" (cooldown de ocasião) e "Blink" (utilidade)
 const rotation = (bolt: number, veins: number[], extra: SpellCasts[] = []) => [
   cast(116, 'Frostbolt', every(bolt, 119_000)),
   cast(12472, 'Icy Veins', veins),
@@ -31,7 +31,7 @@ const dmg = (bolt: number) => [{ spellId: 116, name: 'Frostbolt', amount: bolt, 
 
 describe('comparação de desempenho', () => {
   const me = player('A', { damageDone: 12_000_000, aliveMs: 120_000, casts: rotation(3000, [20_000, 80_000]), damageBySpell: dmg(12e6) });
-  const top = player('B', { damageDone: 18_000_000, aliveMs: 120_000, casts: rotation(2000, [5_000, 65_000], [cast(1953, 'Blink', [30_000])]), damageBySpell: dmg(18e6) });
+  const top = player('B', { damageDone: 18_000_000, aliveMs: 120_000, casts: rotation(2000, [5_000, 65_000], [cast(1, 'Trinket', [30_000]), cast(1953, 'Blink', [30_000])]), damageBySpell: dmg(18e6) });
   const other = player('C', { specId: 64, damageDone: 30_000_000, aliveMs: 120_000, casts: rotation(1000, [1_000]) });
   const p = pull(0, 0, 120_000, { players: [me, top, other] });
   // outro pull: B de novo, morto aos 20s (pouco tempo vivo: fora da lista)
@@ -56,9 +56,9 @@ describe('comparação de desempenho', () => {
 
   it('descobre cooldowns pelo intervalo entre usos', () => {
     const cds = detectCooldowns([meS, { pull: p, player: top }]);
-    expect([...cds.keys()].sort((a, b) => a - b)).toEqual([1953, 12472]);
+    expect([...cds.keys()].sort((a, b) => a - b)).toEqual([1, 12472]);
     expect(cds.get(12472)).toEqual({ gapMs: 60_000, usage: 1, listed: true });
-    expect(cds.get(1953)!.usage).toBe(0.5);
+    expect(cds.get(1)!.usage).toBe(0.5);
   });
 
   it('cooldowns menores da lista da classe entram mesmo com recarga curta ou um uso só', () => {
@@ -91,7 +91,7 @@ describe('comparação de desempenho', () => {
     const text = perfInsights(meS, ref, cds).map((i) => i.text);
     expect(text).toContain('Dano por segundo vivo 33% abaixo da referência');
     expect(text).toContain('Icy Veins: 1º uso 15s depois da referência');
-    expect(text.some((t) => t.startsWith('Blink'))).toBe(false); // utilidade de ocasião: sem alerta
+    expect(text.some((t) => /^(Trinket|Blink)/.test(t))).toBe(false); // de ocasião ou utilidade: sem alerta
   });
 
   it('mesma magia com dois IDs vira uma linha', () => {
@@ -133,16 +133,62 @@ describe('janelas de burst', () => {
       ['Trueshot', 2, 124_000, 130_000],
       ['Berserking', 2, 184_200, 190_300],
     ]);
-    // o usuário escolhe: utilidade aparece como opção desmarcada e vira janela se marcada
+    // o usuário escolhe: o trinket aparece como opção desmarcada e vira janela se marcado; utilidade nem aparece
     const cds = detectCooldowns([a, b]);
     const cands = burstCandidates(a, b, cds);
-    expect(cands.find((c) => c.name === 'Wind Rush Totem')?.preset).toBe(false);
+    expect(cands.find((c) => c.name === 'Voracious Heart')?.preset).toBe(false);
     expect(cands.find((c) => c.name === 'Trueshot')?.preset).toBe(true);
-    expect(burstWindows(a, b, cds, new Set(['Wind Rush Totem'])).map((x) => x.name)).toEqual(['Wind Rush Totem', 'Wind Rush Totem']);
+    expect(cands.find((c) => c.name === 'Wind Rush Totem')).toBeUndefined();
+    expect(burstWindows(a, b, cds, new Set(['Voracious Heart'])).map((x) => x.name)).toEqual(['Voracious Heart', 'Voracious Heart']);
     const seq = w[0].mine!.casts;
     expect(seq[0].dt).toBeGreaterThanOrEqual(-3_000);
     expect(seq.at(-1)!.dt).toBeLessThanOrEqual(20_000);
     expect(seq.map((c) => c.name)).toContain('Aimed Shot');
+  });
+});
+
+describe('o que não se compara', () => {
+  const shaman = { class: 'Shaman', specId: 262, aliveMs: 480_000 };
+  const sample = (guid: string, casts: ReturnType<typeof cast>[], pullNumber = 0) => ({ pull: pull(pullNumber, 0, 480_000), player: player(guid, { ...shaman, casts }) });
+  const names = (a: ReturnType<typeof sample>, b: ReturnType<typeof sample>, others: ReturnType<typeof sample>[] = []) =>
+    compareCooldowns(a, b, detectCooldowns([a, b, ...others])).rows.map((r) => r.name);
+
+  it('utilidade usada pelos dois não vira cooldown, nem ritmo da rotação', () => {
+    const both = (t: number) => [
+      cast(114050, 'Ascendance', [t]),
+      cast(192077, 'Wind Rush Totem', [t + 100_000]),
+      cast(383013, 'Poison Cleansing Totem', [t + 280_000]),
+      cast(32182, 'Heroism', [t]),
+      cast(108271, 'Astral Shift', [t + 50_000]),
+    ];
+    const a = sample('A', both(5_000));
+    const b = sample('B', [...both(40_000), cast(2645, 'Ghost Wolf', every(10_000, 480_000))]);
+    expect(names(a, b)).toEqual(['Ascendance']);
+    expect(perfInsights(a, b, detectCooldowns([a, b])).map((i) => i.text).join()).not.toMatch(/Totem|Ghost Wolf|Heroism|Astral Shift/);
+  });
+
+  it('a lista da classe vale mais: Spirit Link Totem é cooldown do healer', () => {
+    const healer = (guid: string) => ({ pull: pull(0, 0, 480_000), player: player(guid, { ...shaman, specId: 264, role: 'healer', casts: [cast(98008, 'Spirit Link Totem', [60_000, 250_000])] }) });
+    expect(names(healer('A'), healer('B'))).toEqual(['Spirit Link Totem']);
+  });
+
+  it('racial só entre dois da mesma raça', () => {
+    const fury = cast(33697, 'Blood Fury', [10_000, 145_000, 294_000, 414_000]);
+    const orc = sample('B', [fury]);
+    const other = sample('A', [cast(114050, 'Ascendance', [5_000])]);
+    const troll = sample('A', [cast(26297, 'Berserking', [5_000])]);
+    expect(names(other, orc)).toEqual(['Ascendance']);
+    expect(names(orc, other)).toEqual(['Ascendance']);
+    expect(names(troll, orc)).toEqual([]);
+    expect(burstWindows(other, orc, detectCooldowns([other, orc])).map((w) => w.name)).toEqual(['Ascendance']);
+    expect(names(sample('A', [cast(33697, 'Blood Fury', [10_000])]), orc)).toEqual(['Blood Fury']);
+    // outro pull da noite prova que é orc: esquecer a racial neste ainda é cobrado
+    expect(names(other, orc, [sample('A', [fury], 1)]).sort()).toEqual(['Ascendance', 'Blood Fury']);
+  });
+
+  it('racial sem dano é utilidade, mesmo com os dois da raça', () => {
+    const elf = (guid: string) => sample(guid, [cast(58984, 'Shadowmeld', [100_000])]);
+    expect(names(elf('A'), elf('B'))).toEqual([]);
   });
 });
 

@@ -10,7 +10,7 @@
 import type { Death, Pull, PlayerStats, RotationFinding, RotationResult } from '../types';
 import { extraHits, PERSONAL_BLAME, playerMistakes } from './blame';
 import { bossKey } from './night';
-import { CD_LATE_MS, COOLDOWN_MIN_GAP_MS, castsOf, combatPotions, compareCooldowns, compareRotation, isHealer, outputPerSec, pairUses, type CooldownInfo, type Sample } from './performance';
+import { CD_LATE_MS, COOLDOWN_MIN_GAP_MS, castsOf, combatPotions, comparableCast, compareCooldowns, compareRotation, isHealer, outputPerSec, pairUses, type CooldownInfo, type Sample } from './performance';
 import type { BenchView } from './bench';
 import type { DecisionFinding } from './decisions';
 import { damageSource, wholeSecs } from './format';
@@ -380,7 +380,7 @@ export interface AdvantageWindow {
   deadAt: number | null;
 }
 
-const castsIn = (p: PlayerStats, from: number, to: number) =>
+export const castsIn = (p: PlayerStats, from: number, to: number) =>
   castsOf(p)
     .flatMap((c) => c.times.filter((t) => t >= from && t < to).map((t) => ({ spellId: c.spellId, name: c.name, t: t - from })))
     .filter((c) => c.spellId > 1)
@@ -388,14 +388,18 @@ const castsIn = (p: PlayerStats, from: number, to: number) =>
 
 /**
  * Trechos (de `span` janelas) em que a referência fez mais que você, maiores primeiro e sem
- * sobrepor. Compara pelo tempo desde o pull, até onde as duas linhas do tempo vão.
+ * sobrepor. Compara pelo tempo desde o pull, até onde as duas linhas do tempo vão. `skip`: intervalos
+ * comparados de outro jeito (os bursts da referência, por ordem); um trecho com metade ou mais neles não conta.
  */
-export function advantageWindows(me: Sample, ref: Sample, span = 3, count = 3): AdvantageWindow[] {
+export function advantageWindows(me: Sample, ref: Sample, span = 3, count = 3, skip: [number, number][] = []): AdvantageWindow[] {
   const [a, b] = [timelineOf(me.player), timelineOf(ref.player)];
   const n = Math.min(a.length, b.length);
   if (n < span) return [];
   const scored: { i: number; gap: number }[] = [];
   for (let i = 0; i + span <= n; i++) {
+    const [from, to] = [i * BUCKET_MS, (i + span) * BUCKET_MS];
+    const covered = skip.reduce((s, [x, y]) => s + Math.max(0, Math.min(y, to) - Math.max(x, from)), 0);
+    if (covered >= (to - from) / 2) continue;
     let gap = 0;
     for (let k = i; k < i + span; k++) gap += b[k] - a[k];
     scored.push({ i, gap });
@@ -424,14 +428,16 @@ export function advantageWindows(me: Sample, ref: Sample, span = 3, count = 3): 
 
 /**
  * Habilidades que contam na comparação de casts: as que dão dano/cura para um dos dois ou estão na
- * rotação (fora movimento, trinket, consumível).
+ * rotação (fora movimento, trinket, consumível, utilidade e racial que um dos dois não tem).
  */
-export function relevantSpells(...ps: PlayerStats[]): Set<string> {
+export function relevantSpells(me: Sample, ref: Sample): Set<string> {
   const out = new Set<string>();
-  for (const p of ps) {
+  const both = [me.player, ref.player];
+  for (const p of both) {
     for (const s of [...(p.damageBySpell ?? []), ...(p.healingBySpell ?? [])]) out.add(s.name);
     for (const s of [...(p.rotation?.prioritySt ?? []), ...(p.rotation?.priorityAoe ?? []), ...(p.rotation?.cooldowns ?? [])]) out.add(s.name);
   }
+  for (const p of both) for (const c of castsOf(p)) if (!comparableCast(me, ref, c.spellId, c.name)) out.delete(c.name);
   return out;
 }
 

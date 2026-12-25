@@ -97,6 +97,17 @@ async fn fight_replay(app: AppHandle, path: String, offset: u64, tz_hours: Optio
     .map_err(|e| e.to_string())?
 }
 
+/// O fight de um jogador de referência do Warcraft Logs, lido pelo mesmo núcleo, só até `cut_ms`.
+#[tauri::command]
+async fn wcl_reference(app: AppHandle, report: serde_json::Value, fight_id: i64, name: String, mate: String, cut_ms: i64, tz_hours: Option<f64>) -> Result<wipe_core::Pull, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let opts = wipe_core::AnalyzeOptions { rules_dir: user_rules_dir(&app), tuning_dir: tuning_dir(&app), death_cutoff: 0 };
+        wcl_source::reference(&app, &report, fight_id, &name, &mate, cut_ms, wcl_book(&opts), tz_hours.unwrap_or(0.0))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Grava um arquivo escolhido pelo usuário no diálogo "Salvar" (imagem ou HTML do resumo).
 #[tauri::command]
 fn save_file(path: String, data_b64: String) -> Result<(), String> {
@@ -168,6 +179,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             analyze_log,
             fight_replay,
+            wcl_reference,
             set_locale,
             rules_dir,
             rule_tuning::rules_get,

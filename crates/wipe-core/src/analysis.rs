@@ -1,6 +1,7 @@
 //! Análise em streaming: cada linha dentro de um encontro alimenta um `PullBuilder`,
 //! que no ENCOUNTER_END vira um `Pull`. Nada do log fica em memória além do estado agregado.
 
+use crate::bursts::BurstTracker;
 use crate::data::{Consumable, GameData};
 use crate::fight::{self, FightCapture};
 use crate::report::*;
@@ -134,7 +135,7 @@ pub(crate) fn feed_fields<'a>(rest: &'a str, f: &mut Vec<&'a str>) {
         && !matches!(
             event,
             "SPELL_DAMAGE" | "SPELL_PERIODIC_DAMAGE" | "RANGE_DAMAGE" | "SPELL_BUILDING_DAMAGE" | "SWING_DAMAGE" | "SWING_DAMAGE_LANDED"
-                | "SPELL_MISSED" | "SPELL_PERIODIC_MISSED" | "SWING_MISSED"
+                | "SPELL_MISSED" | "SPELL_PERIODIC_MISSED" | "RANGE_MISSED" | "SWING_MISSED"
                 | "SPELL_HEAL" | "SPELL_PERIODIC_HEAL" | "SPELL_ABSORBED" | "SPELL_ENERGIZE"
                 | "SPELL_CAST_SUCCESS" | "SPELL_CAST_START" | "SPELL_EMPOWER_START"
                 | "SPELL_AURA_APPLIED" | "SPELL_AURA_REMOVED" | "SPELL_AURA_APPLIED_DOSE" | "SPELL_AURA_REMOVED_DOSE"
@@ -248,14 +249,16 @@ struct PlayerAcc {
     /// casts do próprio player (sem pets): spell -> (nome, tempos)
     casts: HashMap<u32, (String, Vec<i64>)>,
     /// dano/cura por habilidade: (spell, veio de pet) -> (nome, total)
-    damage_by_spell: HashMap<(u32, bool), (String, i64)>,
-    healing_by_spell: HashMap<(u32, bool), (String, i64)>,
+    damage_by_spell: HashMap<(u32, bool), SpellAcc>,
+    healing_by_spell: HashMap<(u32, bool), SpellAcc>,
     /// morto desde (até voltar a castar: battle rez) e tempo morto acumulado
     dead_since: Option<i64>,
     dead_ms: i64,
     setup: Option<Setup>,
     /// leitura da rotação, para specs com rotação base escrita
     rotation: Option<RotationTracker>,
+    /// janelas de burst, para specs que marcam os cooldowns
+    bursts: Option<BurstTracker>,
     /// dano e cura por janela de TIMELINE_MS (pets somados)
     damage_timeline: Vec<i64>,
     /// dano em cada inimigo (pelo nome: adds iguais somam juntos), por segundo, pets somados.
@@ -344,9 +347,26 @@ fn by_target(m: &HashMap<String, Vec<i64>>, analyzed_ms: i64) -> Vec<TargetDamag
     v
 }
 
-fn by_spell(m: &HashMap<(u32, bool), (String, i64)>) -> Vec<SpellAmount> {
-    let mut v: Vec<SpellAmount> =
-        m.iter().filter(|(_, (_, a))| *a > 0).map(|((id, pet), (name, amount))| SpellAmount { spell_id: *id, name: name.clone(), amount: *amount, pet: *pet }).collect();
+/// Total de uma habilidade; golpes e críticos só no dano.
+#[derive(Clone, Default)]
+struct SpellAcc {
+    name: String,
+    amount: i64,
+    hits: u32,
+    crits: u32,
+    crit_amount: i64,
+}
+
+fn spell_acc<'a>(m: &'a mut HashMap<(u32, bool), SpellAcc>, key: (u32, bool), name: &str) -> &'a mut SpellAcc {
+    m.entry(key).or_insert_with(|| SpellAcc { name: name.to_string(), ..Default::default() })
+}
+
+fn by_spell(m: &HashMap<(u32, bool), SpellAcc>) -> Vec<SpellAmount> {
+    let mut v: Vec<SpellAmount> = m
+        .iter()
+        .filter(|(_, x)| x.amount > 0)
+        .map(|((id, pet), x)| SpellAmount { spell_id: *id, name: x.name.clone(), amount: x.amount, pet: *pet, hits: x.hits, crits: x.crits, crit_amount: x.crit_amount })
+        .collect();
     v.sort_by(|a, b| b.amount.cmp(&a.amount).then(a.spell_id.cmp(&b.spell_id)).then(a.pet.cmp(&b.pet)));
     v
 }
@@ -406,7 +426,7 @@ fn raid_series(players: &GuidMap<PlayerAcc>, n: usize, data: &GameData) -> (Opti
 }
 
 fn overheal_list(m: &HashMap<u32, (String, i64)>) -> Vec<SpellAmount> {
-    let mut v: Vec<SpellAmount> = m.iter().map(|(id, (name, amount))| SpellAmount { spell_id: *id, name: name.clone(), amount: *amount, pet: false }).collect();
+    let mut v: Vec<SpellAmount> = m.iter().map(|(id, (name, amount))| SpellAmount { spell_id: *id, name: name.clone(), amount: *amount, pet: false, hits: 0, crits: 0, crit_amount: 0 }).collect();
     v.sort_by(|a, b| b.amount.cmp(&a.amount).then(a.spell_id.cmp(&b.spell_id)));
     v
 }
@@ -431,6 +451,7 @@ fn start_rotation(p: &mut PlayerAcc) {
     if p.rotation.is_none() {
         if let Some(spec) = p.spec_id.and_then(|s| RotationBook::embedded().get(s)) {
             p.rotation = Some(RotationTracker::new(spec));
+            p.bursts = BurstTracker::new(spec);
         }
     }
 }
@@ -950,8 +971,11 @@ impl PullBuilder {
                 self.damage(f, t, 12)
             }
             "SWING_DAMAGE" | "ENVIRONMENTAL_DAMAGE" => self.damage(f, t, 9),
-            // hit absorvido inteiro ou imune: não é dano, mas pode aplicar debuff (origem de stacks)
+            // de player: o que o escudo do inimigo segurou inteiro. Num player, o hit absorvido inteiro ou
+            // imune não é dano, mas pode aplicar debuff (origem de stacks)
+            "RANGE_MISSED" => self.shielded_hit(f, t, 12),
             "SPELL_MISSED" | "SPELL_PERIODIC_MISSED" => {
+                self.shielded_hit(f, t, 12);
                 if self.fight.is_some() && Self::is_group_player(f[5], hex(f[7])) {
                     // fragmento pego com o acerto inteiro absorvido: onde o player estava por último
                     self.pickup_hit(f[5], f[9].parse().unwrap_or(0), self.rel(t));
@@ -974,6 +998,7 @@ impl PullBuilder {
             }
             // golpe corpo a corpo que errou também mostra o alvo do inimigo
             "SWING_MISSED" => {
+                self.shielded_hit(f, t, 9);
                 if Self::is_enemy(f[1], hex(f[3])) && Self::is_group_player(f[5], hex(f[7])) {
                     self.boss_target.insert(f[1].to_string(), f[5].to_string());
                 }
@@ -1203,10 +1228,21 @@ impl PullBuilder {
         }
         // buffs no player: leitura da rotação (procs, Trick Shots...)
         if is_player && self.counting() {
+            if f[0] == "SPELL_AURA_APPLIED" {
+                if let Some(b) = self.players.get_mut(dst_guid).and_then(|p| p.bursts.as_mut()) {
+                    b.on_buff(rel, spell_id, f[10]);
+                }
+            }
             if let Some(r) = self.players.get_mut(dst_guid).and_then(|p| p.rotation.as_mut()) {
                 r.on_aura(rel, spell_id, stacks);
                 if f[1] == dst_guid {
                     r.on_self_aura(rel, spell_id, f[10], stacks);
+                }
+            }
+            // poção tomada antes do pull: o cast ficou de fora do log do pull, mas o buff sai dentro dele
+            if f[0] == "SPELL_AURA_REMOVED" && f[1] == dst_guid && GameData::shared().combat_potion(spell_id, f[10]) {
+                if let Some(p) = self.players.get_mut(dst_guid) {
+                    p.casts.entry(spell_id).or_insert_with(|| (f[10].to_string(), vec![0]));
                 }
             }
             // buff que um player põe nos outros (Atonement, Beacon of Light, HoTs): o que o healer mantém
@@ -1450,8 +1486,66 @@ impl PullBuilder {
         start_rotation(p);
     }
 
-    /// `adv_at`: índice onde começa o bloco advanced (depois do prefixo spell, se houver).
+    /// Golpe que o escudo do inimigo segurou inteiro: vem como *_MISSED com o tipo ABSORB, sem o bloco
+    /// advanced (missType, isOffHand, amountMissed, baseAmount, critical a partir de `at`).
+    fn shielded_hit(&mut self, f: &[&str], t: i64, at: usize) {
+        if f.get(at) != Some(&"ABSORB") || !self.counting() || !Self::is_enemy(f[5], hex(f[7])) {
+            return;
+        }
+        let (spell_id, spell_name) = if at == 9 { (1, "Melee") } else { (f[9].parse().unwrap_or(0), f[10]) };
+        self.damage_done(f, num(f.get(at + 2)).max(0), f.get(at + 4) == Some(&"1"), spell_id, spell_name, t);
+    }
+
+    /// Dano de um player (ou pet dele) num inimigo: total, linha do tempo, alvo, habilidade e burst.
+    fn damage_done(&mut self, f: &[&str], done: i64, crit: bool, spell_id: u32, spell_name: &str, t: i64) {
+        let (src_guid, src_name, dst_guid, dst_name) = (f[1], f[2], f[5], f[6]);
+        let Some(owner) = self.owner_ref(src_guid, hex(f[3])) else { return };
+        let pet = owner != src_guid;
+        let rel = self.rel(t);
+        let sec = (rel.max(0) / 1000) as usize;
+        // segundo com a raid batendo (o tempo parado da rotação só conta nesses)
+        if self.raid_active.len() <= sec {
+            self.raid_active.resize(sec + 1, false);
+        }
+        self.raid_active[sec] = true;
+        if let Some(fc) = self.fight.as_mut() {
+            fc.damage_done(rel, &owner, dst_name, done);
+        }
+        let p = self.player(&owner, if pet { "" } else { src_name });
+        // alvos da rotação: só acerto direto do próprio player (pets e ticks de DoT espalhado inflariam a conta)
+        if !pet && !f[0].starts_with("SPELL_PERIODIC_") {
+            if let Some(r) = p.rotation.as_mut() {
+                r.on_damage(rel, dst_guid);
+            }
+        }
+        p.damage_done += done;
+        add_at(&mut p.damage_timeline, rel, done);
+        if done > 0 {
+            if !p.damage_by_target.contains_key(dst_name) {
+                p.damage_by_target.insert(dst_name.to_string(), Vec::new());
+            }
+            let per_sec = p.damage_by_target.get_mut(dst_name).expect("target inserted above");
+            if per_sec.len() <= sec {
+                per_sec.resize(sec + 1, 0);
+            }
+            per_sec[sec] += done;
+        }
+        let by = spell_acc(&mut p.damage_by_spell, (spell_id, pet), spell_name);
+        by.amount += done;
+        if done > 0 {
+            by.hits += 1;
+            if crit {
+                by.crits += 1;
+                by.crit_amount += done;
+            }
+            if let Some(b) = p.bursts.as_mut() {
+                b.on_damage(rel, spell_id, done, crit);
+            }
+        }
+    }
+
     /// Sufixo de dano: amount, baseAmount, overkill, school, resisted, blocked, absorbed, critical, ...
+    /// `adv_at`: índice onde começa o bloco advanced (depois do prefixo spell, se houver).
     fn damage(&mut self, f: &[&str], t: i64, adv_at: usize) {
         let adv = advanced_at(f, adv_at);
         if let Some(a) = &adv {
@@ -1475,6 +1569,7 @@ impl PullBuilder {
         let amount = num(f.get(s));
         let overkill = num(f.get(s + 2)).max(0);
         let absorbed = num(f.get(s + 6));
+        let crit = f.get(s + 7).is_some_and(|v| *v == "1");
 
         let (src_guid, src_name, src_flags) = (f[1], f[2], hex(f[3]));
         let (dst_guid, dst_name, dst_flags) = (f[5], f[6], hex(f[7]));
@@ -1489,43 +1584,9 @@ impl PullBuilder {
         if Self::is_enemy(src_guid, src_flags) && Self::is_group_player(dst_guid, dst_flags) && (f[0] == "SWING_DAMAGE" || self.rules.as_ref().is_some_and(|r| r.is_target_spell(spell_id))) {
             self.boss_target.insert(src_guid.to_string(), dst_guid.to_string());
         }
-        // dano causado por player (ou pet) em inimigo
+        // dano causado por player (ou pet) em inimigo; o que o escudo dele segurou conta, como no Warcraft Logs
         if counting && Self::is_enemy(dst_guid, dst_flags) {
-            if let Some(owner) = self.owner_ref(src_guid, src_flags) {
-                let pet = owner != src_guid;
-                let done = (amount - overkill).max(0);
-                let rel = self.rel(t);
-                // segundo com a raid batendo (o tempo parado da rotação só conta nesses)
-                let s = (rel.max(0) / 1000) as usize;
-                if self.raid_active.len() <= s {
-                    self.raid_active.resize(s + 1, false);
-                }
-                self.raid_active[s] = true;
-                if let Some(fc) = self.fight.as_mut() {
-                    fc.damage_done(rel, &owner, dst_name, done);
-                }
-                let p = self.player(&owner, if pet { "" } else { src_name });
-                // alvos da rotação: só acerto direto do próprio player (pets e ticks de DoT espalhado inflariam a conta)
-                if !pet && f[0] != "SPELL_PERIODIC_DAMAGE" {
-                    if let Some(r) = p.rotation.as_mut() {
-                        r.on_damage(rel, dst_guid);
-                    }
-                }
-                p.damage_done += done;
-                add_at(&mut p.damage_timeline, rel, done);
-                if done > 0 {
-                    if !p.damage_by_target.contains_key(dst_name) {
-                        p.damage_by_target.insert(dst_name.to_string(), Vec::new());
-                    }
-                    let per_sec = p.damage_by_target.get_mut(dst_name).expect("target inserted above");
-                    let sec = (rel.max(0) / 1000) as usize;
-                    if per_sec.len() <= sec {
-                        per_sec.resize(sec + 1, 0);
-                    }
-                    per_sec[sec] += done;
-                }
-                p.damage_by_spell.entry((spell_id, pet)).or_insert_with(|| (spell_name.to_string(), 0)).1 += done;
-            }
+            self.damage_done(f, (amount - overkill).max(0) + absorbed.max(0), crit, spell_id, spell_name, t);
         }
 
         // dano tomado por player
@@ -1660,7 +1721,7 @@ impl PullBuilder {
                 p.healing_done += effective;
                 add_at(&mut p.healing_timeline, rel, effective);
                 if effective > 0 {
-                    p.healing_by_spell.entry((id, pet)).or_insert_with(|| (name.to_string(), 0)).1 += effective;
+                    spell_acc(&mut p.healing_by_spell, (id, pet), name).amount += effective;
                 }
                 if overheal > 0 {
                     p.overheal_by_spell.entry(id).or_insert_with(|| (name.to_string(), 0)).1 += overheal;
@@ -1749,7 +1810,7 @@ impl PullBuilder {
         let p = self.player(&owner, if pet { "" } else { f[at + 1] });
         p.healing_done += amount;
         add_at(&mut p.healing_timeline, rel, amount);
-        p.healing_by_spell.entry((id, pet)).or_insert_with(|| (name.to_string(), 0)).1 += amount;
+        spell_acc(&mut p.healing_by_spell, (id, pet), name).amount += amount;
         if let Some(cd) = cd {
             p.cd_heals.entry(((rel.max(0) / 1000) as u32, cd)).or_default().0 += amount;
         }
@@ -1884,6 +1945,9 @@ impl PullBuilder {
             p.casts.entry(spell_id).or_insert_with(|| (spell_name.clone(), Vec::new())).1.push(rel);
             if let Some(r) = p.rotation.as_mut() {
                 r.on_cast(rel, spell_id);
+            }
+            if let Some(b) = p.bursts.as_mut() {
+                b.on_cast(rel, spell_id, &spell_name);
             }
         }
         match consumable {
@@ -2261,8 +2325,12 @@ impl PullBuilder {
                 can_interrupt: p.interrupt_attempts > 0 || p.spec_id.is_some_and(|s| data.spec_can_interrupt(s)),
                 interrupt_log: p.interrupt_log.clone(),
                 casts: {
-                    let mut v: Vec<SpellCasts> =
-                        p.casts.iter().map(|(id, (name, times))| SpellCasts { spell_id: *id, name: name.clone(), times: times.clone() }).collect();
+                    let guide = p.spec_id.and_then(|s| RotationBook::embedded().get(s));
+                    let mut v: Vec<SpellCasts> = p
+                        .casts
+                        .iter()
+                        .map(|(id, (name, times))| SpellCasts { spell_id: *id, name: name.clone(), times: times.clone(), guide: guide.is_some_and(|g| g.in_guide(*id)) })
+                        .collect();
                     v.sort_by(|a, b| b.times.len().cmp(&a.times.len()).then(a.spell_id.cmp(&b.spell_id)));
                     v
                 },
@@ -2284,6 +2352,7 @@ impl PullBuilder {
                     v.sort_unstable();
                     v
                 },
+                bursts: p.bursts.as_ref().map(|b| b.finish(analyzed_ms)).unwrap_or_default(),
             });
         }
         players.sort_by(|a, b| b.damage_done.cmp(&a.damage_done).then(a.guid.cmp(&b.guid)));
@@ -3619,7 +3688,7 @@ mod tests {
         b.feed(&f, 2000, &data);
         let p = b.players.get("Player-3209-0B7FC171").unwrap();
         assert_eq!(p.healing_done, 25970);
-        assert_eq!(p.healing_by_spell.get(&(17, false)).map(|x| x.1), Some(25970));
+        assert_eq!(p.healing_by_spell.get(&(17, false)).map(|x| x.amount), Some(25970));
         assert_eq!(p.mana_timeline, vec![75]);
     }
 
@@ -3827,7 +3896,7 @@ mod tests {
     }
 
     fn ordem_por_spell(entries: &[(u32, bool, i64)]) -> Vec<(u32, bool)> {
-        let m: HashMap<(u32, bool), (String, i64)> = entries.iter().map(|&(id, pet, amount)| ((id, pet), ("Spell".to_string(), amount))).collect();
+        let m: HashMap<(u32, bool), SpellAcc> = entries.iter().map(|&(id, pet, amount)| ((id, pet), SpellAcc { amount, ..Default::default() })).collect();
         by_spell(&m).into_iter().map(|s| (s.spell_id, s.pet)).collect()
     }
 
@@ -3972,8 +4041,8 @@ mod unused_events {
         let tail = "1,\"X\",0x1,Creature-0-1-2-3-257361-5,0000000000000000,50,100,0,0,0,0,0,0,0,0,0,0,1.00,2.00,2607,0.5000,80,10,10,-1,1,0,0,0,nil,nil,nil";
         let names = [
             "SPELL_AURA_REFRESH", "SPELL_CAST_FAILED", "SPELL_DAMAGE_SUPPORT", "SPELL_PERIODIC_DAMAGE_SUPPORT", "SWING_DAMAGE_LANDED_SUPPORT", "SPELL_HEAL_SUPPORT", "SPELL_PERIODIC_ENERGIZE",
-            "SPELL_DRAIN", "SPELL_LEECH", "SPELL_CREATE", "SPELL_STOLEN", "SPELL_EXTRA_ATTACKS", "SPELL_INSTAKILL", "SPELL_AURA_BROKEN_SPELL", "SPELL_EMPOWER_END", "SPELL_HEAL_ABSORBED", "RANGE_MISSED", "SPELL_X(1,2)",
-            "SPELL_DAMAGE", "SPELL_PERIODIC_DAMAGE", "RANGE_DAMAGE", "SPELL_BUILDING_DAMAGE", "SWING_DAMAGE", "ENVIRONMENTAL_DAMAGE", "SPELL_MISSED", "SPELL_PERIODIC_MISSED", "SWING_MISSED", "SWING_DAMAGE_LANDED",
+            "SPELL_DRAIN", "SPELL_LEECH", "SPELL_CREATE", "SPELL_STOLEN", "SPELL_EXTRA_ATTACKS", "SPELL_INSTAKILL", "SPELL_AURA_BROKEN_SPELL", "SPELL_EMPOWER_END", "SPELL_HEAL_ABSORBED", "SPELL_X(1,2)",
+            "SPELL_DAMAGE", "SPELL_PERIODIC_DAMAGE", "RANGE_DAMAGE", "RANGE_MISSED", "SPELL_BUILDING_DAMAGE", "SWING_DAMAGE", "ENVIRONMENTAL_DAMAGE", "SPELL_MISSED", "SPELL_PERIODIC_MISSED", "SWING_MISSED", "SWING_DAMAGE_LANDED",
             "SPELL_HEAL", "SPELL_PERIODIC_HEAL", "SPELL_ABSORBED", "SPELL_CAST_SUCCESS", "SPELL_ENERGIZE", "SPELL_CAST_START", "SPELL_EMPOWER_START", "SPELL_AURA_APPLIED", "SPELL_AURA_REMOVED",
             "SPELL_AURA_APPLIED_DOSE", "SPELL_AURA_REMOVED_DOSE", "SPELL_INTERRUPT", "SPELL_RESURRECT", "SPELL_DISPEL", "SPELL_SUMMON", "UNIT_DIED", "PARTY_KILL", "\"SPELL_DAMAGE\"", "\"SPELL_AURA_REFRESH\"", "ENCOUNTER_END", "COMBATANT_INFO", "WORLD_MARKER_PLACED",
         ];
@@ -3986,7 +4055,7 @@ mod unused_events {
             if some.len() < all.len() {
                 short += 1;
                 assert_eq!(some, all[..9], "{name}");
-                assert!(!names[18..].contains(&name), "{name} é usado");
+                assert!(!names[17..].contains(&name), "{name} é usado");
             } else {
                 assert_eq!(some, all, "{name}");
             }
@@ -4000,7 +4069,7 @@ mod unused_events {
             };
             assert_eq!(pull(&all), pull(&some), "{name}");
         }
-        assert_eq!(short, 18);
+        assert_eq!(short, 17);
     }
 }
 

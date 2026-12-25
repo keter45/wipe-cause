@@ -907,6 +907,7 @@ export default function App() {
               povs={videos.get(pull.id)}
               nightPulls={pulls.filter((x) => bossKey(x) === bossKey(pull))}
               onRulesChanged={readOnly ? undefined : rulesChanged}
+              onSelectPull={selectPull}
               live={live.status.active}
               initialTab={pullTabReq}
               onBackToHome={readOnly ? backToHome : undefined}

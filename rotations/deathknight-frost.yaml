@@ -30,11 +30,11 @@ hero_trees:
     markers: []
 
 abilities:
-  breath_of_sindragosa: { id: 1249658, name: "Breath of Sindragosa", cooldown_ms: 90000 }
-  frostwyrms_fury: { id: 279302, alt_ids: [1265384], name: "Frostwyrm's Fury", cooldown_ms: 90000 }
+  breath_of_sindragosa: { id: 1249658, name: "Breath of Sindragosa", cooldown_ms: 90000, burst: true }
+  frostwyrms_fury: { id: 279302, alt_ids: [1265384], name: "Frostwyrm's Fury", cooldown_ms: 90000, burst: true }
   antimagic_shell: { id: 48707, name: "Anti-Magic Shell", cooldown_ms: 60000 }
-  pillar_of_frost: { id: 51271, name: "Pillar of Frost", cooldown_ms: 45000 }
-  reapers_mark: { id: 439843, name: "Reaper's Mark", cooldown_ms: 45000, tree: deathbringer }
+  pillar_of_frost: { id: 51271, name: "Pillar of Frost", cooldown_ms: 45000, burst: true }
+  reapers_mark: { id: 439843, name: "Reaper's Mark", cooldown_ms: 45000, tree: deathbringer, burst: true }
   empower_rune_weapon: { id: 47568, name: "Empower Rune Weapon", cooldown_ms: 30000, charges: 2 }
   remorseless_winter: { id: 196770, name: "Remorseless Winter", cooldown_ms: 20000 }
   obliterate: { id: 49020, name: "Obliterate" }

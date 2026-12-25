@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Sample } from '../../lib/performance';
 import { mmss, num } from '../../lib/format';
-import { advantageWindows, castDiff, relevantSpells, takenMoreThan, timelineOf, type AdvantageWindow } from '../../lib/solo';
+import { castDiff, relevantSpells, takenMoreThan, timelineOf, type AdvantageWindow } from '../../lib/solo';
+import { BURST_SHIFT_MS, lossMoments, type BurstPair } from '../../lib/bursts';
 import { useSeek } from '../../lib/wcr';
 import { PlayAt } from '../VideoPanel';
 import { SpellName } from '../SpellIcon';
@@ -20,28 +21,23 @@ import { messagesOf, useMessages } from '../../i18n';
 import { soloPullMsg } from '../SoloPullView.i18n';
 import { Hint } from '../ui/Hint';
 import { CastTimeline } from './CastTimeline';
+import { BurstCasts, Late, MissingSpell } from './Bursts';
+import { WindowDamage } from './DamageCompare';
+import { burstsMsg } from './bursts.i18n';
 
 /** 3:07.4: o instante com décimo, para a linha do tempo dos casts */
 const mmssTenth = (ms: number) => `${mmss(ms)}.${Math.floor((Math.max(0, ms) % 1000) / 100)}`;
 
 // Comparação com uma referência (top do Warcraft Logs, alguém da raid ou você em outro pull): o
-// dano ao longo do pull, os trechos em que a referência abriu vantagem e o dano tomado a mais.
-
-/** Momento do pull: o horário sempre, e o ▶ quando o pull tem vídeo. */
-function At({ t, seek }: { t: number; seek: ((t: number) => void) | null }) {
-  return (
-    <span className="solo-at small tabular">
-      {mmss(t)}
-      <PlayAt t={t} seek={seek} />
-    </span>
-  );
-}
+// dano ao longo do pull, os momentos em que você mais perdeu (bursts e trechos) e o dano tomado a mais.
 
 // ---- vantagem da referência
 
 /**
- * `casts`: mostrar os casts dos trechos (só faz sentido com a mesma spec). `pick`: um trecho por vez,
- * escolhido no gráfico (a página Desempenho); `idle` e `marks` vão para o gráfico.
+ * Os mesmos momentos da página Você (`lossMoments`), na mesma ordem: um burst abre com as peças da aba Bursts.
+ * `casts`: mostrar os casts (só faz sentido com a mesma spec). `pick`: um momento por vez,
+ * escolhido no gráfico (a página Desempenho); `idle` e `marks` vão para o gráfico; `stretch`: o trecho pedido de fora (o link da
+ * página Você); `still`: sem botões nem links (imagem de compartilhar).
  */
 export function Advantage({
   me,
@@ -51,8 +47,10 @@ export function Advantage({
   casts,
   wcl,
   pick = false,
+  still = false,
   idle,
   marks,
+  stretch,
 }: {
   me: Sample;
   ref_: Sample;
@@ -61,106 +59,132 @@ export function Advantage({
   casts: boolean;
   wcl?: AdvantageWcl;
   pick?: boolean;
+  still?: boolean;
   idle?: [number, number][];
   marks?: { t: number; label: string }[];
+  stretch?: { startMs: number } | null;
 }) {
   const [mine, ref] = [timelineOf(me.player), timelineOf(ref_.player)];
-  const windows = useMemo(() => advantageWindows(me, ref_), [me, ref_]);
-  const relevant = useMemo(() => relevantSpells(me.player, ref_.player), [me, ref_]);
+  const windows = useMemo(
+    () =>
+      lossMoments(me, ref_).map((m) => {
+        const late = m.burst?.shiftMs != null && Math.abs(m.burst.shiftMs) > BURST_SHIFT_MS;
+        return { ...m, theirs: late ? m.burst!.ref : null };
+      }),
+    [me, ref_],
+  );
+  const relevant = useMemo(() => relevantSpells(me, ref_), [me, ref_]);
   const [sel, setSel] = useState(0);
+  useEffect(() => {
+    const i = stretch ? windows.findIndex((w) => w.stretch?.startMs === stretch.startMs) : -1;
+    if (i >= 0) setSel(i);
+  }, [stretch, windows]);
   const idles = { mine: me.player.rotation?.idle, ref: ref_.player.rotation?.idle };
   const t = messagesOf(soloPullMsg);
   if (!mine.length) return <p className="muted small">{t.oldAnalysis}</p>;
   if (!ref.length) return <p className="muted small">{t.refNoTimeline}</p>;
   const cur = Math.min(sel, Math.max(0, windows.length - 1));
+  const card = (i: number) => {
+    const m = windows[i];
+    const all = { n: i + 1, refLabel, still, casts, wcl };
+    if (m.burst) return <BurstCard key={`b${m.burst.n}`} {...all} p={m.burst} me={me} ref_={ref_} />;
+    return m.stretch && <WindowCard key={m.startMs} {...all} w={m.stretch} relevant={relevant} idle={idles} />;
+  };
   return (
     <>
       <OutputChart mine={mine} ref={ref} windows={windows} unit={unit} refLabel={refLabel} idle={idle} marks={marks} selected={pick ? cur : null} onSelect={pick ? setSel : undefined} />
       {windows.length === 0 ? (
         <p className="muted small">{t.neverAhead}</p>
       ) : pick ? (
-        <div className="solo-windows">
-          <WindowCard key={windows[cur].startMs} n={cur + 1} w={windows[cur]} unit={unit} relevant={relevant} casts={casts} wcl={wcl} idle={idles} />
-        </div>
+        <div className="solo-windows">{card(cur)}</div>
       ) : (
-        <div className="solo-windows">
-          {windows.map((w, i) => (
-            <WindowCard key={w.startMs} n={i + 1} w={w} unit={unit} relevant={relevant} casts={casts} wcl={wcl} idle={idles} />
-          ))}
-        </div>
+        <div className="solo-windows">{windows.map((_, i) => card(i))}</div>
       )}
     </>
   );
 }
 
+/** Um burst entre os momentos: o mesmo par da aba Bursts, com o dano, o crítico e os casts dos dois. */
+function BurstCard({ n, p, me, ref_, refLabel, casts, wcl, still }: { n: number; p: BurstPair; me: Sample; ref_: Sample; refLabel: string; casts: boolean; wcl?: AdvantageWcl; still: boolean }) {
+  const seek = useSeek();
+  const b = useMessages(burstsMsg);
+  return (
+    <div className="solo-window">
+      <div className="solo-window-head">
+        <span className="out-band-n small">{n}</span>
+        <strong>{b.burst(p.n)}</strong>
+        <span className="muted small tabular">{mmss((p.mine ?? p.ref!).start)}</span>
+        {!p.mine && <span className="small serious">{b.notUsed}</span>}
+        <Late shiftMs={p.shiftMs} refName={refLabel} />
+        <PlayAt t={(p.mine ?? p.ref!).start} seek={seek} />
+      </div>
+      <WindowDamage you={p.you} other={p.other} refName={refLabel} crits={{ mine: p.mine, theirs: p.ref }} missing={p.mine ? (p.ref ? null : 'ref') : 'you'} />
+      {casts && <BurstCasts p={p} me={me} ref_={ref_} refName={refLabel} wcl={still ? undefined : wcl} still={still} />}
+    </div>
+  );
+}
 
+/** Um trecho: o dano dos dois em barras, o que a referência castou a mais e os casts no tempo. */
 function WindowCard({
   n,
   w,
-  unit,
+  refLabel,
   relevant,
   casts,
   wcl,
   idle,
+  still,
 }: {
   n: number;
   w: AdvantageWindow;
-  unit: string;
+  refLabel: string;
   relevant: Set<string>;
   casts: boolean;
   wcl?: AdvantageWcl;
   /** tempo parado de cada um no pull (ms do pull) */
   idle: { mine?: [number, number][]; ref?: [number, number][] };
+  still: boolean;
 }) {
   const seek = useSeek();
   const t = useMessages(soloPullMsg);
+  const b = useMessages(burstsMsg);
   const diff = casts ? castDiff(w, relevant) : [];
-  const sec = (w.endMs - w.startMs) / 1000;
   const [focus, setFocus] = useState<string | null>(null);
   const rel = (xs?: [number, number][]) => xs?.map(([a, b]) => [a - w.startMs, b - w.startMs] as [number, number]);
   return (
     <div className="solo-window">
       <div className="solo-window-head">
         <span className="out-band-n small">{n}</span>
-        <strong>
+        <strong className="tabular">
           {mmss(w.startMs)}–{mmss(w.endMs)}
         </strong>
-        <span className="muted small">{t.windowLine(num(w.ref / sec), num(w.mine / sec), unit)}</span>
-        <At t={w.startMs} seek={seek} />
+        <PlayAt t={w.startMs} seek={seek} />
+        {w.deadAt != null && <span className="small bad">{t.youDied(mmss(w.deadAt))}</span>}
+        {!still && wcl && (wcl.ref || wcl.mine) && <WindowLinks w={w} wcl={wcl} refLabel={refLabel} />}
       </div>
-      {w.deadAt != null && <p className="small bad">{t.youDied(mmss(w.deadAt))}</p>}
-      {wcl && (wcl.ref || wcl.mine) && <WindowLinks w={w} wcl={wcl} />}
+      <WindowDamage you={w.mine} other={w.ref} refName={refLabel} />
+      {casts && (
+        <CastTimeline
+          from={0}
+          to={w.endMs - w.startMs}
+          still={still}
+          lanes={[
+            { label: t.you, casts: w.myCasts, idle: rel(idle.mine), deadAt: w.deadAt != null ? w.deadAt - w.startMs : null, empty: t.noCasts },
+            { label: refLabel, casts: w.refCasts, idle: rel(idle.ref), empty: t.noCasts },
+          ]}
+          fmt={(x) => mmssTenth(w.startMs + x)}
+          tick={(x) => mmss(w.startMs + x)}
+          focus={focus}
+          onFocus={setFocus}
+        />
+      )}
       {diff.length > 0 && (
-        <p className="small">
-          {t.refUsedMore}{' '}
+        <p className="small burst-missing">
+          <span className="muted">{b.fewer}</span>
           {diff.map((d) => (
-            <button
-              key={d.name}
-              type="button"
-              className={`solo-diff ${focus === d.name ? 'active' : ''}`}
-              aria-pressed={focus === d.name}
-              onClick={() => setFocus(focus === d.name ? null : d.name)}
-            >
-              <SpellName spellId={d.spellId} name={d.name} size={16} /> <span className="muted">{t.timesVsYou(d.ref, d.mine)}</span>
-            </button>
+            <MissingSpell key={d.name} d={d} focus={focus} onFocus={still ? undefined : setFocus} />
           ))}
         </p>
-      )}
-      {casts && (
-        <>
-          <CastTimeline
-            from={0}
-            to={w.endMs - w.startMs}
-            lanes={[
-              { label: t.you, casts: w.myCasts, idle: rel(idle.mine), deadAt: w.deadAt != null ? w.deadAt - w.startMs : null, empty: t.noCasts },
-              { label: t.reference, casts: w.refCasts, idle: rel(idle.ref), empty: t.noCasts },
-            ]}
-            fmt={(x) => mmssTenth(w.startMs + x)}
-            tick={(x) => mmss(w.startMs + x)}
-            focus={focus}
-            onFocus={setFocus}
-          />
-        </>
       )}
     </div>
   );
@@ -203,16 +227,16 @@ export function TakenMore({ me, ref_ }: { me: Sample; ref_: Sample }) {
 }
 
 /** O trecho no Warcraft Logs, recortado no mesmo tempo: o da referência, o seu e os dois lado a lado. */
-function WindowLinks({ w, wcl }: { w: AdvantageWindow; wcl: AdvantageWcl }) {
+function WindowLinks({ w, wcl, refLabel }: { w: AdvantageWindow; wcl: AdvantageWcl; refLabel: string }) {
   const t = useMessages(soloPullMsg);
   const url = (f: WclFightRef) => wclRangeUrl(f, wcl.type, w.startMs, w.endMs);
   const links = [
-    wcl.ref && { label: t.wclRef, url: url(wcl.ref) },
+    wcl.ref && { label: refLabel, url: url(wcl.ref) },
     wcl.mine && { label: t.wclYou, url: url(wcl.mine) },
     wcl.mine && wcl.ref && { label: t.wclBoth, url: wclCompareUrl(wcl.mine, wcl.ref, wcl.type, w.startMs, w.endMs) },
   ].filter((l): l is { label: string; url: string } => !!l);
   return (
-    <p className="small perf-links">
+    <p className="small perf-links solo-window-links">
       <span className="muted">{t.wclStretch} </span>
       {links.map((l, i) => (
         <span key={l.url}>

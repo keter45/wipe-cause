@@ -31,8 +31,8 @@ hero_trees:
     markers: [434506, 434635] # Infernal Bolt, Ruination
 
 abilities:
-  summon_infernal: { id: 1122, name: Summon Infernal, cooldown_ms: 120000 }
-  malevolence: { id: 442726, name: Malevolence, cooldown_ms: 60000, tree: hellcaller }
+  summon_infernal: { id: 1122, name: Summon Infernal, cooldown_ms: 120000, burst: true }
+  malevolence: { id: 442726, name: Malevolence, cooldown_ms: 60000, tree: hellcaller, burst: true }
   soul_fire: { id: 6353, name: Soul Fire, cast_ms: 3000, cooldown_ms: 45000 }
   conflagrate: { id: 17962, name: Conflagrate, cooldown_ms: 13000, charges: 2 }
   havoc: { id: 80240, name: Havoc }

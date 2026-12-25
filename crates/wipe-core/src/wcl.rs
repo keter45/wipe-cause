@@ -163,6 +163,8 @@ pub struct WclAnalyzer {
     events: u64,
     /// wipe: o fight convertido em linhas, para reler cortando na call de wipe (ver `end_fight`)
     redo: Option<Redo>,
+    /// `begin_reference`: eventos depois deste tempo do report ficam de fora
+    until: Option<i64>,
 }
 
 /// O que o fight recebeu, para relê-lo do começo.
@@ -189,6 +191,7 @@ impl WclAnalyzer {
             current: None,
             events: 0,
             redo: None,
+            until: None,
         }
     }
 
@@ -272,6 +275,16 @@ impl WclAnalyzer {
         self.start_fight(report, fight_id, false)
     }
 
+    /// O fight de um jogador de referência, só até `cut_ms`: a parte da luta que dá para comparar com o
+    /// pull de quem viu menos. Os eventos podem ser só os dele (`reference_filter`). Feche com `finish`.
+    pub fn begin_reference(&mut self, report: usize, fight_id: i64, cut_ms: i64) -> Result<(), String> {
+        if let Some(f) = self.fights.iter_mut().find(|f| f.report == report && f.id == fight_id) {
+            f.end_time = f.end_time.min(f.start_time + cut_ms);
+            self.until = Some(f.end_time);
+        }
+        self.start_fight(report, fight_id, false)
+    }
+
     /// Fight para o replay completo: guarda posições, vida, debuffs e eventos de cada player,
     /// sem o corte de mortes (o mesmo que `analyze_pull_full` faz no log). Feche com `replay`.
     pub fn begin_replay(&mut self, report: usize, fight_id: i64) -> Result<(), String> {
@@ -347,6 +360,9 @@ impl WclAnalyzer {
         let src = &self.sources[fight.report];
         let mut fields: Vec<String> = Vec::with_capacity(48);
         for e in events {
+            if self.until.is_some_and(|u| int(&e["timestamp"]) > u) {
+                continue;
+            }
             self.events += 1;
             let t = src.start_time + int(&e["timestamp"]);
             if e["type"] == "combatantinfo" {
@@ -531,8 +547,17 @@ fn to_fields(actors: &HashMap<i64, Actor>, abilities: &HashMap<i64, (String, i64
         return absorbed_fields(actors, abilities, e, out);
     }
     let event = match kind {
-        // golpes absorvidos por inteiro: no log são SPELL_MISSED (ABSORB), que o motor não conta
-        "damage" if int(&e["amount"]) == 0 => return false,
+        // golpe absorvido inteiro: no log é *_MISSED (ABSORB); aqui só interessa o que o escudo de um inimigo segurou
+        "damage" if int(&e["amount"]) == 0 => {
+            if int(&e["absorbed"]) <= 0 || dst_flags != FLAGS_ENEMY {
+                return false;
+            }
+            match (spell_id, tick) {
+                (1, _) => "SWING_MISSED",
+                (_, true) => "SPELL_PERIODIC_MISSED",
+                _ => "SPELL_MISSED",
+            }
+        }
         // queda, lava, afogamento...; magias sem origem (sourceID -1 também) são SPELL_DAMAGE
         "damage" if int(&e["sourceID"]) == -1 && (1..100).contains(&spell_id) => "ENVIRONMENTAL_DAMAGE",
         "damage" if spell_id == 1 => "SWING_DAMAGE",
@@ -566,6 +591,7 @@ fn to_fields(actors: &HashMap<i64, Actor>, abilities: &HashMap<i64, (String, i64
             out[3] = FLAGS_NONE.into();
             out.push("0".into());
         }
+        "SWING_MISSED" => missed_suffix(e, out),
         "SWING_DAMAGE" | "ENVIRONMENTAL_DAMAGE" => {
             advanced(actors, e, &src_guid, &dst_guid, out);
             if event == "ENVIRONMENTAL_DAMAGE" {
@@ -580,6 +606,7 @@ fn to_fields(actors: &HashMap<i64, Actor>, abilities: &HashMap<i64, (String, i64
                     advanced(actors, e, &src_guid, &dst_guid, out);
                     damage_suffix(e, &school, out);
                 }
+                "SPELL_MISSED" | "SPELL_PERIODIC_MISSED" => missed_suffix(e, out),
                 "SPELL_HEAL" | "SPELL_PERIODIC_HEAL" => {
                     advanced(actors, e, &src_guid, &dst_guid, out);
                     // 12.x: amount, baseAmount, overheal, absorbed, critical; no WCL amount já é o efetivo
@@ -639,6 +666,13 @@ fn aura_type(kind: &str) -> &'static str {
     } else {
         "BUFF"
     }
+}
+
+/// Golpe que o escudo segurou inteiro: missType, isOffHand, amountMissed, baseAmount, critical
+fn missed_suffix(e: &Value, out: &mut Vec<String>) {
+    let absorbed = int(&e["absorbed"]);
+    let crit = if int(&e["hitType"]) == 2 { "1" } else { "nil" };
+    out.extend(["ABSORB".into(), "nil".into(), absorbed.to_string(), int(&e["unmitigatedAmount"]).max(absorbed).to_string(), crit.into()]);
 }
 
 /// amount, baseAmount, overkill, school, resisted, blocked, absorbed, critical, glancing, crushing
@@ -804,6 +838,25 @@ pub fn events_filter() -> String {
     format!("type not in ({})", types.join(","))
 }
 
+/// `filterExpression` de um jogador de referência: o que ele e os pets fazem, o que cai nele, as mortes e os
+/// casts do boss. O dano de um colega (`mate`) entra para o tempo parado: sem ele, um boss que ninguém
+/// acerta por uns segundos parece fora de alcance.
+pub fn reference_filter(name: &str, mate: &str) -> String {
+    let quoted = |s: &str| format!("\"{}\"", s.replace(['"', '\\'], ""));
+    let me = quoted(name);
+    let mut any = vec![
+        format!("source.name={me}"),
+        format!("source.owner.name={me}"),
+        format!("target.name={me}"),
+        "type in (\"death\",\"combatantinfo\")".to_string(),
+        "(type in (\"cast\",\"begincast\") and source.disposition=\"enemy\")".to_string(),
+    ];
+    if !mate.is_empty() {
+        any.push(format!("(type=\"damage\" and source.name={})", quoted(mate)));
+    }
+    format!("{} and ({})", events_filter(), any.join(" or "))
+}
+
 /// Uma página de uma fatia, só com o que interessa. `slice_end` = fim de uma fatia que não é a
 /// última: o `endTime` da API inclui o instante final, e a fatia seguinte começa nele.
 pub fn slim_slice_page(events: Vec<Value>, slice_end: Option<i64>) -> Vec<Value> {
@@ -846,6 +899,38 @@ mod tests {
 
     fn fight(report: usize, id: i64, encounter_id: u32, abs_start: i64) -> WclFight {
         WclFight { report, id, encounter_id, name: String::new(), difficulty_id: 16, kill: false, start_time: 0, end_time: 0, size: 20, abs_start }
+    }
+
+    /// A referência é lida só até o corte do nosso pull, e o que vem depois não conta.
+    #[test]
+    fn a_reference_stops_at_the_cut() {
+        let hit = |t: i64, crit: i64| json!({ "type": "damage", "timestamp": t, "sourceID": 5, "targetID": 30, "abilityGameID": 133, "amount": 1000, "hitType": crit });
+        let mut a = WclAnalyzer::new(RuleBook::default(), 0, 0.0);
+        a.add_report(&report(), None).unwrap();
+        a.begin_reference(0, 2, 60_000).unwrap();
+        a.push_events(&[hit(11_000, 1), hit(20_000, 2), hit(70_000, 1), hit(70_001, 1)]);
+        let pull = a.finish().pulls.pop().unwrap();
+        assert_eq!((pull.duration_ms, pull.players.len()), (60_000, 1));
+        let s = &pull.players[0].damage_by_spell[0];
+        assert_eq!((s.amount, s.hits, s.crits, s.crit_amount), (3000, 3, 1, 1000));
+        assert!(a_filter_is_quoted());
+    }
+
+    #[test]
+    fn a_potion_taken_before_the_pull_counts_at_zero() {
+        let aura = |t: i64, kind: &str, id: i64| json!({ "type": kind, "timestamp": t, "sourceID": 5, "targetID": 5, "abilityGameID": id });
+        let hit = json!({ "type": "damage", "timestamp": 11_000, "sourceID": 5, "targetID": 30, "abilityGameID": 133, "amount": 1000, "hitType": 1 });
+        let mut a = WclAnalyzer::new(RuleBook::default(), 0, 0.0);
+        a.add_report(&report(), None).unwrap();
+        a.begin_reference(0, 2, 60_000).unwrap();
+        a.push_events(&[hit, aura(38_000, "removebuff", 1236616), aura(38_500, "removebuff", 1250533)]);
+        let casts = a.finish().pulls.pop().unwrap().players.remove(0).casts;
+        assert_eq!(casts.iter().map(|c| (c.spell_id, c.times.clone())).collect::<Vec<_>>(), vec![(1236616, vec![0])]);
+    }
+
+    fn a_filter_is_quoted() -> bool {
+        let f = reference_filter("Fula\"no", "");
+        f.contains("source.name=\"Fulano\"") && !f.contains("type=\"damage\"")
     }
 
     #[test]
@@ -1018,6 +1103,32 @@ mod tests {
         let kb = p.deaths[0].killing_blow.as_ref().expect("golpe final");
         assert_eq!((kb.spell_id, kb.overkill), (1_284_034, 5_000));
         assert_eq!(p.bosses[0].hp_pct, Some(90.0));
+    }
+
+    /// O escudo de um inimigo segurou parte de um golpe e outros inteiros: tudo conta como dano, com o crítico.
+    #[test]
+    fn damage_into_an_enemy_shield_counts() {
+        let mut a = WclAnalyzer::single(&report(), RuleBook::embedded(), 0, -3.0).unwrap();
+        a.begin_fight(0, 2).unwrap();
+        let hit = |t: i64, source: i64, target: i64, spell: i64, amount: i64, absorbed: i64, kind: i64| {
+            json!({ "timestamp": t, "type": "damage", "sourceID": source, "sourceIsFriendly": source != 30, "targetID": target, "targetIsFriendly": target != 30, "abilityGameID": spell, "amount": amount, "absorbed": absorbed, "hitType": kind })
+        };
+        // pelo mesmo corte de campos do download
+        a.push_events(&slim_events(vec![
+            json!({ "timestamp": 10_000, "type": "combatantinfo", "sourceID": 5, "specID": 63, "gear": [], "talentTree": [] }),
+            hit(12_000, 5, 30, 133, 600, 400, 1),
+            hit(13_000, 5, 30, 133, 0, 2_000, 2),
+            hit(14_000, 7, 30, 1, 0, 50, 1), // pet, corpo a corpo
+            hit(15_000, 5, 30, 133, 0, 0, 1), // imune
+            hit(16_000, 30, 6, 1284034, 0, 700, 1), // no player: segue fora
+        ]));
+        let p = &a.finish().pulls[0];
+        let mage = p.players.iter().find(|x| x.name == "Fulano-Azralon-US").expect("mage");
+        assert_eq!(mage.damage_done, 3_050);
+        let fireball = mage.damage_by_spell.iter().find(|s| s.spell_id == 133).expect("Fireball");
+        assert_eq!((fireball.amount, fireball.hits, fireball.crits, fireball.crit_amount), (3_000, 2, 1, 2_000));
+        assert_eq!(mage.damage_by_target.iter().map(|d| d.per_sec.iter().sum::<i64>()).sum::<i64>(), 3_050);
+        assert_eq!(p.players.iter().map(|x| x.damage_taken).sum::<i64>(), 0);
     }
 
     #[test]

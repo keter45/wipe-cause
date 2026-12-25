@@ -28,10 +28,10 @@ hero_trees:
 
 abilities:
   touch_of_death: { id: 322109, name: "Touch of Death", cooldown_ms: 180000 }
-  invoke_xuen_the_white_tiger: { id: 123904, name: "Invoke Xuen, the White Tiger", cooldown_ms: 120000, tree: conduit_of_the_celestials }
+  invoke_xuen_the_white_tiger: { id: 123904, name: "Invoke Xuen, the White Tiger", cooldown_ms: 120000, tree: conduit_of_the_celestials, burst: true }
   touch_of_karma: { id: 122470, name: "Touch of Karma", cooldown_ms: 90000 }
-  zenith: { id: 1249625, name: "Zenith", cooldown_ms: 90000, charges: 2 }
-  celestial_conduit: { id: 443028, name: "Celestial Conduit", cooldown_ms: 90000, tree: conduit_of_the_celestials }
+  zenith: { id: 1249625, name: "Zenith", cooldown_ms: 90000, charges: 2, burst: true }
+  celestial_conduit: { id: 443028, name: "Celestial Conduit", cooldown_ms: 90000, tree: conduit_of_the_celestials, burst: true }
   whirling_dragon_punch: { id: 152175, name: "Whirling Dragon Punch", cooldown_ms: 35000, optional: true }
   strike_of_the_windlord: { id: 392983, name: "Strike of the Windlord", cooldown_ms: 35000, optional: true }
   fists_of_fury: { id: 113656, name: "Fists of Fury", channel_ms: 4000, cooldown_ms: 24000 }

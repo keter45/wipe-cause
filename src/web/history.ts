@@ -122,7 +122,7 @@ export function compact(report: LogReport): LogReport {
     for (const d of p.deaths ?? []) strip(d, ['recap', 'debuffs', 'mechanicDamage', 'positions']);
     for (const m of p.mechanics ?? []) strip(m, ['events', 'snapshots']);
     for (const pl of p.players ?? []) {
-      strip(pl, ['takenByAbility', 'interruptLog', 'casts', 'damageBySpell', 'healingBySpell', 'setup', 'cdHeals', 'damageByTarget']);
+      strip(pl, ['takenByAbility', 'interruptLog', 'casts', 'damageBySpell', 'healingBySpell', 'setup', 'cdHeals', 'damageByTarget', 'bursts']);
       const rot = pl.rotation as unknown as Record<string, unknown> | undefined;
       if (!rot) continue;
       strip(rot, Object.keys(rot).filter((k) => !ROTATION_KEEP.has(k)));

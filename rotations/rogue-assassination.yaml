@@ -31,8 +31,8 @@ hero_trees:
     markers: [] # quem não joga as moedas do Fatebound
 
 abilities:
-  deathmark: { id: 360194, name: Deathmark, cooldown_ms: 120000 }
-  kingsbane: { id: 385627, name: Kingsbane, cooldown_ms: 60000 }
+  deathmark: { id: 360194, name: Deathmark, cooldown_ms: 120000, burst: true }
+  kingsbane: { id: 385627, name: Kingsbane, cooldown_ms: 60000, burst: true }
   vanish: { id: 1856, name: Vanish, cooldown_ms: 120000 }
   shiv: { id: 5938, name: Shiv }
   garrote: { id: 703, name: Garrote }

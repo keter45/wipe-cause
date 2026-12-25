@@ -24,6 +24,7 @@ export const soloChartMsg = defineMessages(
     bossCast: 'habilidade do boss',
     pickStretch: 'clique num trecho numerado',
     stretch: (n: number, a: string, b: string) => `Trecho ${n}: ${a} a ${b}`,
+    theirs: (ref: string, a: string, b: string) => `o burst de ${ref}: ${a} a ${b}`,
   },
   {
     you: 'You',
@@ -34,6 +35,7 @@ export const soloChartMsg = defineMessages(
     bossCast: 'boss ability',
     pickStretch: 'click a numbered stretch',
     stretch: (n: number, a: string, b: string) => `Stretch ${n}: ${a} to ${b}`,
+    theirs: (ref: string, a: string, b: string) => `${ref}'s burst: ${a} to ${b}`,
   },
 );
 

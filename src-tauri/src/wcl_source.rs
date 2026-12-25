@@ -22,7 +22,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Manager};
 use wipe_core::rules::RuleBook;
 use wipe_core::local_pulls::{local_pulls, LocalPull};
-use wipe_core::wcl::{covered_by, event_slices, events_filter, missing_before_analysis, missing_fights, raid_fights, slim_slice_page, WclAnalyzer, WclFight};
+use wipe_core::wcl::{covered_by, event_slices, events_filter, missing_before_analysis, missing_fights, raid_fights, reference_filter, slim_slice_page, WclAnalyzer, WclFight};
 use wipe_core::{merge_pulls, AnalyzeOptions, LogReport, Pull};
 use wipe_core::i18n::pick;
 
@@ -396,6 +396,7 @@ struct Wanted {
     end_time: i64,
     span: (i64, i64),
     file: Option<PathBuf>,
+    filter: String,
     /// os eventos, se o fight ainda pode mudar: antes de `feed`, de uma vez anterior; depois, para a próxima
     kept: Mutex<Option<Vec<Value>>>,
 }
@@ -403,7 +404,7 @@ struct Wanted {
 impl Wanted {
     fn new(app: &AppHandle, code: &str, fight_id: i64, (start_time, end_time): (i64, i64), span: (i64, i64)) -> Self {
         let file = cache_dir(app, code).map(|d| fight_file(&d, fight_id, end_time));
-        Wanted { code: code.to_string(), fight_id, slices: event_slices(start_time, end_time), end_time, span, file, kept: Mutex::default() }
+        Wanted { code: code.to_string(), fight_id, slices: event_slices(start_time, end_time), end_time, span, file, filter: events_filter(), kept: Mutex::default() }
     }
     fn kept(&self) -> std::sync::MutexGuard<'_, Option<Vec<Value>>> {
         self.kept.lock().unwrap_or_else(|e| e.into_inner())
@@ -434,14 +435,13 @@ enum Fed<'a> {
 /// Os eventos enxutos de cada fight, na ordem: do disco, se já foram baixados; senão da API
 /// (`query(variáveis)` = resposta da `EVENTS_QUERY`), guardando os que não mudam mais.
 fn feed(wanted: &[Wanted], query: impl Fn(&Value) -> Result<Value, String> + Sync, mut on: impl FnMut(Fed) -> Result<(), String>) -> Result<(), String> {
-    let filter = events_filter();
     let fights: Vec<wcl_pool::Fight> =
         wanted.iter().map(|w| wcl_pool::Fight { starts: w.slices.iter().map(|s| s.0 as f64).collect(), stored: w.stored() }).collect();
     let load = |fight: usize| wanted[fight].load();
     let fetch = |fight: usize, slice: usize, from: f64| -> Result<(Vec<Value>, Option<f64>), String> {
         let w = &wanted[fight];
         let end = w.slices[slice].1;
-        let mut page = query(&serde_json::json!({ "code": w.code, "fight": w.fight_id, "start": from, "end": end, "filter": filter }))?;
+        let mut page = query(&serde_json::json!({ "code": w.code, "fight": w.fight_id, "start": from, "end": end, "filter": w.filter }))?;
         let events = page_events(&mut page)?;
         let next = next_page(events, from)?;
         let data = match events["data"].take() {
@@ -540,6 +540,52 @@ pub fn replay(app: &AppHandle, code: &str, fight_id: i64, book: RuleBook, tz_hou
     analyzer.replay().ok_or_else(|| pick("pull curto demais para o replay", "pull too short for the replay"))
 }
 
+/// Pasta dos eventos de jogadores de referência (um arquivo por jogador e fight) e quantos ficam.
+const REFS_DIR: &str = "wcl-refs-v1";
+const KEEP_REFS: usize = 30;
+
+/// O fight de um jogador de referência, só até `cut_ms`. `report` é a resposta da consulta do fight, que a
+/// tela já tem; os eventos são só os dele (`reference_filter`), baixados uma vez e guardados no disco.
+#[allow(clippy::too_many_arguments)]
+pub fn reference(app: &AppHandle, report: &Value, fight_id: i64, name: &str, mate: &str, cut_ms: i64, book: RuleBook, tz_hours: f64) -> Result<Pull, String> {
+    let mut analyzer = WclAnalyzer::new(book, 0, tz_hours);
+    analyzer.add_report(report, None)?;
+    let missing = || pick("O Warcraft Logs não devolveu esse fight.", "Warcraft Logs didn't return that fight.");
+    let fight = analyzer.fights().iter().find(|f| f.id == fight_id).map(|f| (f.start_time, f.end_time)).ok_or_else(missing)?;
+    analyzer.begin_reference(0, fight_id, cut_ms)?;
+    let code: String = report["code"].as_str().unwrap_or("").chars().filter(char::is_ascii_alphanumeric).collect();
+    let who = name.bytes().map(|b| format!("{b:02x}")).collect::<String>();
+    let dir = app.path().app_data_dir().ok().map(|d| d.join(REFS_DIR));
+    let span = (report["startTime"].as_i64().unwrap_or(0), report["endTime"].as_i64().unwrap_or(0));
+    let wanted = Wanted {
+        file: dir.as_ref().map(|d| d.join(format!("{code}-{fight_id}-{who}-{}.json.gz", fight.1))),
+        filter: reference_filter(name, mate),
+        ..Wanted::new(app, &code, fight_id, fight, span)
+    };
+    feed(std::slice::from_ref(&wanted), |vars| api_query(EVENTS_QUERY, vars), |step| {
+        if let Fed::Fight(_, events) = step {
+            analyzer.push_events(events);
+        }
+        Ok(())
+    })?;
+    if let Some(file) = &wanted.file {
+        // usado agora: a limpeza mantém os mais recentes
+        let _ = std::fs::File::options().append(true).open(file).and_then(|f| f.set_modified(SystemTime::now()));
+    }
+    if let Some(dir) = dir {
+        keep_newest(&dir, KEEP_REFS);
+    }
+    analyzer.finish().pulls.pop().ok_or_else(missing)
+}
+
+fn keep_newest(dir: &Path, keep: usize) {
+    let mut files: Vec<(SystemTime, PathBuf)> = std::fs::read_dir(dir).into_iter().flatten().flatten().filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path()))).collect();
+    files.sort_by_key(|f| std::cmp::Reverse(f.0));
+    for (_, p) in files.into_iter().skip(keep) {
+        let _ = std::fs::remove_file(p);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -583,7 +629,7 @@ mod tests {
     }
 
     fn wanted(fight_id: i64, slices: &[(i64, i64)], file: Option<PathBuf>) -> Wanted {
-        Wanted { code: "abc".into(), fight_id, slices: slices.to_vec(), end_time: slices[slices.len() - 1].1, span: (0, 1_000_000_000), file, kept: Mutex::default() }
+        Wanted { code: "abc".into(), fight_id, slices: slices.to_vec(), end_time: slices[slices.len() - 1].1, span: (0, 1_000_000_000), file, filter: events_filter(), kept: Mutex::default() }
     }
 
     /// API falsa: um evento por ms em [de, até] (o fim incluído, como no WCL), páginas de 7.
@@ -794,7 +840,7 @@ mod tests {
         let t = std::time::Instant::now();
         let mut pages = 0;
         let mut sliced = Vec::new();
-        let whole = Wanted { code, fight_id: fid, slices: event_slices(start, end), end_time: end, span: (0, 0), file: None, kept: Mutex::default() };
+        let whole = Wanted { code, fight_id: fid, slices: event_slices(start, end), end_time: end, span: (0, 0), file: None, filter: events_filter(), kept: Mutex::default() };
         feed(&[whole], |vars| q(EVENTS_QUERY, vars), |step| {
             match step {
                 Fed::Page(_) => pages += 1,

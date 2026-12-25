@@ -11,7 +11,7 @@ import { bossKey } from './night';
 import { myDeaths } from './solo';
 import type { TalentTree } from './talents';
 import { nearestRank } from './stats';
-import { BLOODLUST_IDS, BLOOD_FURY_IDS, POWER_INFUSION } from './cooldowns';
+import { BLOODLUST_IDS, POWER_INFUSION, RACE_SPELLS } from './cooldowns';
 
 /** Pulls do "mesmo dia": até tantas horas do pull de referência. */
 const SAME_DAY_MS = 12 * 3600_000;
@@ -96,37 +96,11 @@ const SLOTS: Record<number, string> = {
   10: 'finger1', 11: 'finger2', 12: 'trinket1', 13: 'trinket2', 14: 'back', 15: 'main_hand', 16: 'off_hand',
 };
 
-/** Racial usada no pull -> raça (as passivas não aparecem no log). */
-const RACIALS: [number[], string][] = [
-  [[26297], 'troll'],
-  [BLOOD_FURY_IDS, 'orc'],
-  [[265221], 'dark_iron_dwarf'],
-  [[274738], 'maghar_orc'],
-  [[255647], 'lightforged_draenei'],
-  [[312411], 'vulpera'],
-  [[260364], 'nightborne'],
-  [[28730, 25046, 50613, 69179, 80483, 129597, 155145, 202719, 232633], 'blood_elf'],
-  [[58984], 'night_elf'],
-  [[59752], 'human'],
-  [[20594], 'dwarf'],
-  [[7744], 'undead'],
-  [[20549], 'tauren'],
-  [[69041, 69070], 'goblin'],
-  [[68992], 'worgen'],
-  [[256948], 'void_elf'],
-  [[255654], 'highmountain_tauren'],
-  [[287712], 'kul_tiran'],
-  [[312924], 'mechagnome'],
-  [[291944], 'zandalari_troll'],
-  [[20589], 'gnome'],
-  [[28880, 59542, 59543, 59544, 59545, 59547, 59548, 121093, 370626], 'draenei'],
-];
-
 const ALLIANCE = 1;
 
 function race(player: PlayerStats): { race: string; guessed: boolean } {
   const used = new Set((player.casts ?? []).map((c) => c.spellId));
-  const hit = RACIALS.find(([ids]) => ids.some((id) => used.has(id)));
+  const hit = RACE_SPELLS.find(([ids]) => ids.some((id) => used.has(id)));
   if (hit) return { race: hit[1], guessed: false };
   const side = player.setup?.faction === ALLIANCE ? 'alliance' : 'horde';
   if (player.class === 'Evoker') return { race: `dracthyr_${side}`, guessed: false };
@@ -139,8 +113,8 @@ const actorName = (name: string) => name.split('-')[0].normalize('NFD').replace(
 // consumíveis pelas auras do início do pull. O Warcraft Logs traz o nome; o log local só o id
 const FLASK_IDS = new Set([1235057, 1235108, 1235109, 1235110, 1235111]);
 const FOOD_IDS = new Set([1294727, 1285644, 1233724, 451916]);
-const isFlask = (a: StartAura) => FLASK_IDS.has(a.spellId) || /^(flask|phial) of /i.test(a.name ?? '');
-const isFood = (a: StartAura) => FOOD_IDS.has(a.spellId) || /well fed/i.test(a.name ?? '');
+export const isFlask = (a: StartAura) => FLASK_IDS.has(a.spellId) || /^(flask|phial) of /i.test(a.name ?? '');
+export const isFood = (a: StartAura) => FOOD_IDS.has(a.spellId) || /well fed/i.test(a.name ?? '');
 const isRune = (a: StartAura) => /augment(ation)? rune|^draconic augmentation$|augment rune/i.test(a.name ?? '');
 
 /** Buffs e debuffs de raid do SimC e a classe que traz cada um. */

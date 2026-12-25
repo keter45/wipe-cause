@@ -1,9 +1,12 @@
 // Cooldowns maiores de dano (e de cura, para healers) por classe: os que abrem uma janela de
 // burst. Casa por spell ID ou pelo nome (o log e o Warcraft Logs às vezes usam IDs diferentes).
-// Utilidades (Wind Rush Totem, Capacitor Totem, movimento) ficam de fora de propósito; os
+// Utilidades (Wind Rush Totem, Capacitor Totem, movimento) ficam de fora de propósito (`isUtility`:
+// nem o padrão de uso as traz de volta); as raciais só valem entre dois da mesma raça. Os
 // cooldowns menores (20-60s: Stormkeeper, Frozen Orb, Colossus Smash) estão em MINOR: não abrem
 // janela de burst, mas o uso deles é comparado com a referência.
 
+import defensives from '../../data/defensives.json';
+import utility from '../../data/utility.json';
 import { normName } from './format';
 
 /** IDs que o app inteiro usa (cooldowns, simulação, Warcraft Logs, comparação com o robô). */
@@ -245,10 +248,103 @@ const RACIALS: Cd[] = [
   { id: 274738, name: 'Ancestral Call' },
 ];
 
+/** Racial usada no pull -> raça (as passivas não aparecem no log). */
+export const RACE_SPELLS: [number[], string][] = [
+  [[26297], 'troll'],
+  [BLOOD_FURY_IDS, 'orc'],
+  [[265221], 'dark_iron_dwarf'],
+  [[274738], 'maghar_orc'],
+  [[255647], 'lightforged_draenei'],
+  [[312411], 'vulpera'],
+  [[260364], 'nightborne'],
+  [[28730, 25046, 50613, 69179, 80483, 129597, 155145, 202719, 232633], 'blood_elf'],
+  [[58984], 'night_elf'],
+  [[59752], 'human'],
+  [[20594], 'dwarf'],
+  [[7744], 'undead'],
+  [[20549], 'tauren'],
+  [[69041, 69070], 'goblin'],
+  [[68992], 'worgen'],
+  [[256948], 'void_elf'],
+  [[255654], 'highmountain_tauren'],
+  [[287712], 'kul_tiran'],
+  [[312924], 'mechagnome'],
+  [[291944], 'zandalari_troll'],
+  [[20589], 'gnome'],
+  [[28880, 59542, 59543, 59544, 59545, 59547, 59548, 121093, 370626], 'draenei'],
+];
+
+/** De que raça é esta racial (null: não é racial). */
+export const raceOfSpell = (spellId: number): string | null => RACE_SPELLS.find(([ids]) => ids.includes(spellId))?.[1] ?? null;
+
+/** Raças cuja racial dá dano ou recurso; as outras raciais (Shadowmeld, Stoneform, Rocket Jump…) são utilidade. */
+const DAMAGE_RACES = new Set(['troll', 'orc', 'dark_iron_dwarf', 'maghar_orc', 'lightforged_draenei', 'vulpera', 'nightborne', 'blood_elf']);
+
+/**
+ * Utilidade que as tabelas de defensivos e de CC não têm: movimento, buffs de raide, ressurreição em
+ * combate, dispels, totens e pets de apoio. Usada de tempos em tempos, parece cooldown, mas o uso
+ * depende da luta e do papel na raide, não do dano. O que faz parte de alguma rotação (Vengeful
+ * Retreat, Vanish, Charge) não entra aqui.
+ */
+const UTILITY: [number, string][] = [
+  // Death Knight
+  [207167, 'Blinding Sleet'], [61999, 'Raise Ally'], [212552, 'Wraith Walk'], [48265, "Death's Advance"], [3714, 'Path of Frost'],
+  // Demon Hunter
+  [1234195, 'Void Nova'], [207684, 'Sigil of Misery'], [202138, 'Sigil of Chains'], [202137, 'Sigil of Silence'], [188501, 'Spectral Sight'],
+  // Druid
+  [102401, 'Wild Charge'], [106898, 'Stampeding Roar'], [1126, 'Mark of the Wild'], [1850, 'Dash'], [252216, 'Tiger Dash'], [102793, "Ursol's Vortex"],
+  [61391, 'Typhoon'], [20484, 'Rebirth'], [29166, 'Innervate'], [783, 'Travel Form'], [88423, "Nature's Cure"], [2782, 'Remove Corruption'], [2908, 'Soothe'],
+  [102359, 'Mass Entanglement'], [768, 'Cat Form'], [5487, 'Bear Form'],
+  // Evoker
+  [374968, 'Time Spiral'], [370665, 'Rescue'], [358267, 'Hover'], [357214, 'Wing Buffet'], [358385, 'Landslide'], [369459, 'Source of Magic'],
+  [364342, 'Blessing of the Bronze'], [365585, 'Expunge'], [374251, 'Cauterizing Flame'], [372048, 'Oppressing Roar'], [360806, 'Sleep Walk'],
+  // Hunter
+  [186257, 'Aspect of the Cheetah'], [781, 'Disengage'], [187650, 'Freezing Trap'], [187698, 'Tar Trap'], [19577, 'Intimidation'], [34477, 'Misdirection'],
+  [109248, 'Binding Shot'], [5384, 'Feign Death'], [272678, 'Primal Rage'], [19801, 'Tranquilizing Shot'], [53271, "Master's Call"], [257284, "Hunter's Mark"],
+  // Mage
+  [113724, 'Ring of Frost'], [1459, 'Arcane Intellect'], [130, 'Slow Fall'], [1953, 'Blink'], [212653, 'Shimmer'], [66, 'Invisibility'], [110959, 'Greater Invisibility'],
+  [55342, 'Mirror Image'], [475, 'Remove Curse'], [30449, 'Spellsteal'], [235450, 'Prismatic Barrier'], [235313, 'Blazing Barrier'], [11426, 'Ice Barrier'],
+  // Monk
+  [116841, "Tiger's Lust"], [101643, 'Transcendence'], [119996, 'Transcendence: Transfer'], [198898, 'Song of Chi-Ji'], [116844, 'Ring of Peace'], [109132, 'Roll'],
+  [115008, 'Chi Torpedo'], [101545, 'Flying Serpent Kick'], [115450, 'Detox'],
+  // Paladin
+  [204018, 'Blessing of Spellwarding'], [1022, 'Blessing of Protection'], [1044, 'Blessing of Freedom'], [6940, 'Blessing of Sacrifice'], [391054, 'Intercession'],
+  [403876, 'Divine Protection'], [190784, 'Divine Steed'], [4987, 'Cleanse'], [213644, 'Cleanse Toxins'],
+  // Priest
+  [73325, 'Leap of Faith'], [21562, 'Power Word: Fortitude'], [32375, 'Mass Dispel'], [1706, 'Levitate'], [528, 'Dispel Magic'], [15286, 'Vampiric Embrace'],
+  [586, 'Fade'], [121536, 'Angelic Feather'], [527, 'Purify'], [213634, 'Purify Disease'],
+  // Rogue
+  [2094, 'Blind'], [2983, 'Sprint'], [36554, 'Shadowstep'], [57934, 'Tricks of the Trade'], [195457, 'Grappling Hook'], [114018, 'Shroud of Concealment'],
+  // Shaman
+  [192077, 'Wind Rush Totem'], [383013, 'Poison Cleansing Totem'], [8143, 'Tremor Totem'], [2484, 'Earthbind Totem'], [198103, 'Earth Elemental'], [462854, 'Skyfury'],
+  [21169, 'Reincarnation'], [2645, 'Ghost Wolf'], [58875, 'Spirit Walk'], [192063, 'Gust of Wind'], [79206, "Spiritwalker's Grace"], [51514, 'Hex'], [370, 'Purge'],
+  [51886, 'Cleanse Spirit'], [77130, 'Purify Spirit'],
+  // Warlock
+  [111771, 'Demonic Gateway'], [48018, 'Demonic Circle'], [48020, 'Demonic Circle: Teleport'], [20707, 'Soulstone'], [30283, 'Shadowfury'], [119914, 'Axe Toss'],
+  [333889, 'Fel Domination'], [119905, 'Singe Magic'], [29893, 'Create Soulwell'], [691, 'Summon Felhunter'], [688, 'Summon Imp'], [30146, 'Summon Felguard'],
+  [334275, 'Curse of Exhaustion'], [1271802, 'Blight of Tongues'], [111400, 'Burning Rush'],
+  // Warrior
+  [6544, 'Heroic Leap'], [97462, 'Rallying Cry'], [6673, 'Battle Shout'], [18499, 'Berserker Rage'], [386164, 'Battle Stance'], [386208, 'Defensive Stance'],
+  [12323, 'Piercing Howl'], [57755, 'Heroic Throw'], [384110, 'Wrecking Throw'], [64382, 'Shattering Throw'], [3411, 'Intervene'],
+];
+
 /** Poções de combate cujo nome não diz "potion". */
 export const COMBAT_POTION_NAMES = ["Light's Potential", 'Potion of Recklessness', 'Tempered Potion', 'Potion of Unwavering Focus'];
 
 const norm = (s: string) => normName(s);
+
+const ALL_UTILITY: [number, string][] = [...UTILITY, ...[...utility.cc, ...defensives.defensives].map((d): [number, string] => [d.id, d.name])];
+const UTILITY_IDS = new Set([...ALL_UTILITY.map(([id]) => id), ...BLOODLUST_IDS]);
+const UTILITY_NAMES = new Set(ALL_UTILITY.map(([, name]) => norm(name)));
+
+/**
+ * Utilidade, defensivo, CC, Bloodlust ou racial sem dano: não se compara com a referência. A lista da
+ * classe (`listedCooldown`) vale mais: Spirit Link Totem é cooldown para o healer.
+ */
+export function isUtility(spellId: number, name: string): boolean {
+  const race = raceOfSpell(spellId);
+  return race != null ? !DAMAGE_RACES.has(race) : UTILITY_IDS.has(spellId) || UTILITY_NAMES.has(norm(name));
+}
 
 /** É um cooldown maior de dano (ou de cura, para healer) desta classe? */
 export function isMajorCooldown(cls: string | null | undefined, role: string | null | undefined, spellId: number, name: string): boolean {

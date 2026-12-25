@@ -30,7 +30,7 @@ hero_trees:
     markers: [449314, 451073]
 
 abilities:
-  combustion: { id: 190319, name: "Combustion", cooldown_ms: 120000 }
+  combustion: { id: 190319, name: "Combustion", cooldown_ms: 120000, burst: true }
   meteor: { id: 153561, name: "Meteor", cooldown_ms: 45000 }
   flamestrike: { id: 2120, alt_ids: [1254851], name: "Flamestrike", cast_ms: 3500, optional: true }
   pyroblast: { id: 11366, name: "Pyroblast", cast_ms: 4000 }

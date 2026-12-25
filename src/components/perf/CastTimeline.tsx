@@ -30,7 +30,8 @@ const FALLBACK_PX = 640;
 /**
  * Casts de duas (ou mais) pessoas no mesmo eixo de tempo: régua com os segundos, uma linha por
  * pessoa, o tempo parado hachurado, a morte e quantos casts cada um fez. Passar o mouse mostra o
- * instante nas duas linhas; clicar numa habilidade (ou em `focus` de fora) apaga as outras.
+ * instante nas duas linhas; clicar numa habilidade (ou em `focus` de fora) apaga as outras. No teclado,
+ * cada linha é uma parada de Tab só, com as setas andando de cast em cast. `still`: sem botões (imagem).
  * `zero`: a marca do uso do cooldown (janela de burst). `fmt`: como escrever um instante do eixo.
  */
 export function CastTimeline({
@@ -42,6 +43,7 @@ export function CastTimeline({
   zero,
   focus: focusOut = null,
   onFocus,
+  still = false,
 }: {
   from: number;
   to: number;
@@ -53,11 +55,15 @@ export function CastTimeline({
   zero?: number;
   focus?: string | null;
   onFocus?: (name: string | null) => void;
+  still?: boolean;
 }) {
   const t = useMessages(castTimelineMsg);
   const trackRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(FALLBACK_PX);
-  const [hover, setHover] = useState<number | null>(null);
+  /** instante marcado; com nome quando veio do teclado */
+  const [hover, setHover] = useState<{ t: number; name?: string } | null>(null);
+  /** o cast que recebe o Tab em cada linha */
+  const [stops, setStops] = useState<number[]>([]);
   const [focusIn, setFocusIn] = useState<string | null>(null);
   const focus = onFocus ? focusOut : focusIn;
   const setFocus = (name: string | null) => (onFocus ? onFocus(name) : setFocusIn(name));
@@ -83,7 +89,15 @@ export function CastTimeline({
   const onMove = (e: React.MouseEvent<HTMLDivElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     if (r.width <= 0) return;
-    setHover(from + ((e.clientX - r.left) / r.width) * span);
+    setHover({ t: from + ((e.clientX - r.left) / r.width) * span });
+  };
+  const onKey = (e: React.KeyboardEvent<HTMLOListElement>) => {
+    const all = [...e.currentTarget.querySelectorAll('button')];
+    const at = all.indexOf(document.activeElement as HTMLButtonElement);
+    const next = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: all.length - 1 }[e.key];
+    if (at < 0 || next == null) return;
+    e.preventDefault();
+    all[Math.max(0, Math.min(all.length - 1, next))].focus();
   };
 
   return (
@@ -100,8 +114,9 @@ export function CastTimeline({
           </span>
         ))}
         {hover != null && (
-          <span className="ctl-hover-label tabular" style={{ left: `${pct(hover)}%` }}>
-            {fmt(hover)}
+          <span className="ctl-hover-label tabular" style={{ left: `${pct(hover.t)}%`, translate: `-${pct(hover.t)}% 0` }}>
+            {hover.name && `${hover.name} · `}
+            {fmt(hover.t)}
           </span>
         )}
       </div>
@@ -118,6 +133,7 @@ export function CastTimeline({
             else rows[row] = x;
             return { c, row };
           });
+        const stop = Math.min(stops[i] ?? 0, placed.length - 1);
         const fewer = lanes.length === 2 && i === 0 && counts[1] > 0 && counts[0] < counts[1] * 0.85;
         return (
           <div key={i} className="ctl-lane-row">
@@ -143,17 +159,33 @@ export function CastTimeline({
                     <Skull size={12} strokeWidth={2} aria-hidden />
                   </span>
                 )}
-                {hover != null && <span className="ctl-hover" style={{ left: `${pct(hover)}%` }} aria-hidden />}
-                <ol className="ctl-casts" aria-label={`${typeof l.label === 'string' ? l.label : ''}: ${(l.casts ?? []).map((c) => t.cast(c.name, fmt(c.t))).join(', ')}`}>
+                {hover != null && <span className="ctl-hover" style={{ left: `${pct(hover.t)}%` }} aria-hidden />}
+                <ol className="ctl-casts" onKeyDown={still ? undefined : onKey} aria-label={`${typeof l.label === 'string' ? l.label : ''}: ${(l.casts ?? []).map((c) => t.cast(c.name, fmt(c.t))).join(', ')}`}>
                   {placed.map(({ c, row }, k) => (
                     <li
                       key={k}
                       className={`${zero != null && c.t < zero ? 'pre' : ''} ${focus && focus !== c.name ? 'dim' : ''} ${focus === c.name ? 'on' : ''}`}
                       style={{ left: `${pct(c.t)}%`, top: row * ROW + 3 }}
                     >
-                      <button type="button" tabIndex={-1} title={t.cast(c.name, fmt(c.t))} aria-label={t.cast(c.name, fmt(c.t))} onClick={() => setFocus(focus === c.name ? null : c.name)}>
-                        <SpellIcon spellId={c.spellId} size={ICON} />
-                      </button>
+                      {still ? (
+                        <SpellIcon spellId={c.spellId} size={ICON} title={t.cast(c.name, fmt(c.t))} />
+                      ) : (
+                        <button
+                          type="button"
+                          tabIndex={k === stop ? 0 : -1}
+                          title={t.cast(c.name, fmt(c.t))}
+                          aria-label={t.cast(c.name, fmt(c.t))}
+                          aria-pressed={focus === c.name}
+                          onClick={() => setFocus(focus === c.name ? null : c.name)}
+                          onFocus={(e) => {
+                            setStops((s) => lanes.map((_, j) => (j === i ? k : (s[j] ?? 0))));
+                            if (e.currentTarget.matches(':focus-visible')) setHover({ t: c.t, name: c.name });
+                          }}
+                          onBlur={() => setHover(null)}
+                        >
+                          <SpellIcon spellId={c.spellId} size={ICON} />
+                        </button>
+                      )}
                     </li>
                   ))}
                 </ol>
@@ -180,7 +212,7 @@ export function CastTimeline({
                 <Skull size={12} strokeWidth={2} className="bad" aria-hidden /> {t.death}
               </span>
             )}
-            {focus ? (
+            {still ? null : focus ? (
               <button type="button" className="link small" onClick={() => setFocus(null)}>
                 {t.clear}
               </button>

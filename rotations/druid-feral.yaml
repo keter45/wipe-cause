@@ -32,8 +32,8 @@ hero_trees:
     markers: [441591, 441585]
 
 abilities:
-  berserk: { id: 106951, name: "Berserk", cooldown_ms: 180000 }
-  convoke_the_spirits: { id: 391528, name: "Convoke the Spirits", channel_ms: 4000, cooldown_ms: 120000, optional: true }
+  berserk: { id: 106951, name: "Berserk", cooldown_ms: 180000, burst: true }
+  convoke_the_spirits: { id: 391528, name: "Convoke the Spirits", channel_ms: 4000, cooldown_ms: 120000, optional: true, burst: true }
   feral_frenzy: { id: 274837, name: "Feral Frenzy", cooldown_ms: 45000 }
   frantic_frenzy: { id: 1243807, name: "Frantic Frenzy", cooldown_ms: 45000, optional: true }
   tigers_fury: { id: 5217, name: "Tiger's Fury", cooldown_ms: 30000 }

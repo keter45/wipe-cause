@@ -18,6 +18,10 @@ sources:
 # Soul Fragment (pegar alma) e o segundo evento da The Hunt não são botões
 ignore_casts: [1223412, 1246169]
 
+# a Meta abre com as almas, sem cast no log: a janela de burst começa no buff
+burst_buffs:
+  - { id: 1217607, name: Void Metamorphosis }
+
 key_points:
   - { pt: "Entre na Void Metamorphosis e use o Void Ray assim que estiverem disponíveis: o dano vem das janelas de Meta.", en: "Enter Void Metamorphosis and use Void Ray as soon as they're available: the damage comes from the Meta windows." }
   - { pt: "Reap sempre que for coletar 4+ Soul Fragments (10 para o Eradicate), por causa do 4 peças.", en: "Reap whenever it will collect 4+ Soul Fragments (10 for Eradicate), because of the 4-piece." }
@@ -35,7 +39,7 @@ hero_trees:
     markers: [] # quem não usa os golpes do Void-Scarred
 
 abilities:
-  the_hunt: { id: 1246167, alt_ids: [1259431], name: The Hunt, cast_ms: 1000, cooldown_ms: 90000, tree: void_scarred } # os tops Annihilator não pegam a The Hunt
+  the_hunt: { id: 1246167, alt_ids: [1259431], name: The Hunt, cast_ms: 1000, cooldown_ms: 90000, tree: void_scarred, burst: true } # os tops Annihilator não pegam a The Hunt
   soul_immolation: { id: 1241937, name: Soul Immolation, cooldown_ms: 60000 }
   voidblade: { id: 1245412, alt_ids: [1245414, 1245483], name: Voidblade, cooldown_ms: 30000, tree: void_scarred }
   reap: { id: 1226019, alt_ids: [1245453], name: Reap }

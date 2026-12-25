@@ -99,7 +99,9 @@ function samplePull(): Pull {
         interruptAttempts: 1,
         canInterrupt: true,
         interruptLog: [],
-        casts: [{ spellId: 19434, name: 'Aimed Shot', times: [100, 2600, 5100, 7900] }],
+        casts: [{ spellId: 19434, name: 'Aimed Shot', times: [100, 2600, 5100, 7900], guide: true }, { spellId: 6603, name: 'Auto Shot', times: [50] }],
+        damageBySpell: [{ spellId: 19434, name: 'Aimed Shot', amount: 400_000, pet: false, hits: 40, crits: 12, critAmount: 160_000 }],
+        bursts: [{ start: 100, end: 20_100, cooldowns: [{ t: 100, spellId: 288613, name: 'Trueshot', source: null }], damage: 300_000, hits: 30, crits: 10, critAmount: 120_000, spells: [[19434, 250_000, 20, 9]] }],
         damageByTarget: [{ target: 'Altar', perSec: [0, 50_000, 0, 0, 120_000, 0, 80_000] }],
         setup: {
           itemLevel: 639.25,
@@ -293,6 +295,8 @@ describe('codec binário de report (WCR1) e replay (WCP1) com Zstd', () => {
     expect(bp.players[0].setup?.talents).toEqual(p1.players[0].setup?.talents);
     expect(bp.players[0].setup?.auras).toEqual(p1.players[0].setup?.auras);
     expect(bp.players[0].casts).toEqual(p1.players[0].casts);
+    expect(bp.players[0].damageBySpell).toEqual(p1.players[0].damageBySpell);
+    expect(bp.players[0].bursts).toEqual(p1.players[0].bursts);
     expect(bp.players[0].rotation?.keyPoints).toEqual(p1.players[0].rotation?.keyPoints);
     expect(bp.players[0].rotation?.opener?.expected).toEqual(p1.players[0].rotation?.opener?.expected);
     expect(bp.players[0].rotation?.buffs).toEqual(p1.players[0].rotation?.buffs);
@@ -311,6 +315,18 @@ describe('codec binário de report (WCR1) e replay (WCP1) com Zstd', () => {
     expect(bp.tracks?.units[1].seen).toEqual([0, 4, 8]);
     expect(bp.tracks?.units[1].lastLine).toBe(2000);
     expect(medianMaxHp(report)).toBe(1_000_000);
+  });
+
+  it('noite antiga, sem críticos, bursts nem a marca do guia, volta igual', () => {
+    const p = samplePull();
+    const pl = p.players[0];
+    pl.casts = pl.casts!.map(({ guide: _, ...c }) => c);
+    pl.damageBySpell = pl.damageBySpell!.map(({ hits: _h, crits: _c, critAmount: _a, ...s }) => s);
+    delete pl.bursts;
+    const back = decodeReport(encodeReport({ file: 'x', logVersion: 22, advancedLogging: true, lines: 1, parseMs: 1, pulls: [p], deathCutoff: 4, ignoredShortPulls: 0, ruleErrors: [] })).pulls[0].players[0];
+    expect(back.casts).toEqual(pl.casts);
+    expect(back.damageBySpell).toEqual(pl.damageBySpell);
+    expect('bursts' in back).toBe(false);
   });
 
   it('encodeReplay/decodeReplay preserva mecânicas, filtra micro-dano não-mecânica e recompõe com withReplay', async () => {

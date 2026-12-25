@@ -30,8 +30,8 @@ hero_trees:
     markers: [436358] # Demolish
 
 abilities:
-  colossus_smash: { id: 167105, name: Colossus Smash, cooldown_ms: 45000 }
-  avatar: { id: 107574, name: Avatar, cooldown_ms: 90000 }
+  colossus_smash: { id: 167105, name: Colossus Smash, cooldown_ms: 45000, burst: true }
+  avatar: { id: 107574, name: Avatar, cooldown_ms: 90000, burst: true }
   bladestorm: { id: 446035, alt_ids: [227847], name: Bladestorm, cooldown_ms: 90000, tree: slayer }
   demolish: { id: 436358, name: Demolish, channel_ms: 2000, cooldown_ms: 30000, tree: colossus }
   ravager: { id: 228920, name: Ravager, cooldown_ms: 90000, optional: true }

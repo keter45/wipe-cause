@@ -30,7 +30,7 @@ hero_trees:
     markers: [1248775, 457280]
 
 abilities:
-  shadow_blades: { id: 121471, name: "Shadow Blades", cooldown_ms: 90000 }
+  shadow_blades: { id: 121471, name: "Shadow Blades", cooldown_ms: 90000, burst: true }
   goremaws_bite: { id: 426591, name: "Goremaw's Bite", cooldown_ms: 45000 }
   shadow_dance: { id: 185313, name: "Shadow Dance", cooldown_ms: 6000 }
   vanish: { id: 1856, name: "Vanish", cooldown_ms: 1000 }

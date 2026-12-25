@@ -32,7 +32,7 @@ hero_trees:
 
 abilities:
   ray_of_frost: { id: 205021, name: "Ray of Frost", channel_ms: 4000, cooldown_ms: 60000, optional: true }
-  frozen_orb: { id: 84714, name: "Frozen Orb", cooldown_ms: 60000 }
+  frozen_orb: { id: 84714, name: "Frozen Orb", cooldown_ms: 60000, burst: true }
   flurry: { id: 44614, name: "Flurry", cooldown_ms: 30000, charges: 2 }
   ice_nova: { id: 157997, name: "Ice Nova", cooldown_ms: 25000, optional: true }
   cone_of_cold: { id: 120, name: "Cone of Cold", cooldown_ms: 25000 }

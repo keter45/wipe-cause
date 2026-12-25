@@ -14,7 +14,6 @@ export const KEYS = {
   collapse: P,
   parses: `${P}parses:`,
   replayPrefs: `${P}replay-prefs`,
-  burstCds: `${P}burst-cds:`,
   /** nível, apelido e foco de cada mecânica, por boss (cópia de tela dos ajustes; lib/mechanicView) */
   mechanicView: `${P}mechanic-view`,
   // só neste computador
@@ -63,7 +62,7 @@ export const KEYS = {
 } as const;
 
 /** Prefixos que vão para o link de visualização (as escolhas de tela de quem compartilha). */
-export const SHARED_KEYS = [KEYS.healNote, KEYS.assignments, KEYS.bossMetrics, `${P}summary.`, `${P}trends.`, KEYS.parses, KEYS.replayPrefs, KEYS.burstCds, KEYS.mechanicView, KEYS.tierCompare, KEYS.tierShared, KEYS.tier];
+export const SHARED_KEYS = [KEYS.healNote, KEYS.assignments, KEYS.bossMetrics, `${P}summary.`, `${P}trends.`, KEYS.parses, KEYS.replayPrefs, KEYS.mechanicView, KEYS.tierCompare, KEYS.tierShared, KEYS.tier];
 
 const hasStorage = () => typeof localStorage !== 'undefined';
 

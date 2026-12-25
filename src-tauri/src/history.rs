@@ -341,7 +341,7 @@ pub fn compact(mut report: serde_json::Value) -> serde_json::Value {
                 strip(m, &["events", "snapshots"]);
             }
             for pl in p.get_mut("players").and_then(|x| x.as_array_mut()).into_iter().flatten() {
-                strip(pl, &["takenByAbility", "interruptLog", "casts", "damageBySpell", "healingBySpell", "setup", "cdHeals", "damageByTarget"]);
+                strip(pl, &["takenByAbility", "interruptLog", "casts", "damageBySpell", "healingBySpell", "setup", "cdHeals", "damageByTarget", "bursts"]);
                 if let Some(r) = pl.get_mut("rotation").and_then(|r| r.as_object_mut()) {
                     r.retain(|k, _| ROTATION_KEEP.contains(&k.as_str()));
                     for f in r.get_mut("findings").and_then(|x| x.as_array_mut()).into_iter().flatten() {
