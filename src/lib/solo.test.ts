@@ -185,6 +185,19 @@ describe('para o próximo pull: a lista única', () => {
     expect(veins.weightSec).toBe(24);
   });
 
+  it('totem de utilidade e racial de outra raça não viram erro', () => {
+    const cast = (spellId: number, name: string, times: number[]) => ({ spellId, name, times });
+    const a = player('A', { class: 'Shaman', aliveMs: 480_000, casts: [cast(192077, 'Wind Rush Totem', [108_000]), cast(383013, 'Poison Cleansing Totem', [291_000])] });
+    const b = player('B', {
+      class: 'Shaman',
+      aliveMs: 480_000,
+      casts: [cast(192077, 'Wind Rush Totem', [268_000]), cast(383013, 'Poison Cleansing Totem', [258_000]), cast(33697, 'Blood Fury', [10_000, 145_000, 294_000, 414_000])],
+    });
+    const p = pull(0, 0, 480_000, { players: [a, b] });
+    const [me, ref] = [{ pull: p, player: a }, { pull: p, player: b }];
+    expect(referenceLosses(me, ref, detectCooldowns([me, ref]), [], null, 'Ref')).toEqual([]);
+  });
+
   it('decisões e contexto dos tops viram erros com a barra', () => {
     const p = pull(0, 0, 60_000, { players: [player('A')] });
     const me = { pull: p, player: p.players[0] };

@@ -5,7 +5,7 @@
 // dentro da janela em que os dois estavam vivos (0 até o menor tempo vivo).
 
 import type { GearItem, PlayerStats, Pull, SetupStats, SpellCasts } from '../types';
-import { COMBAT_POTION_NAMES, isMajorCooldown, knowsClass, listedCooldown } from './cooldowns';
+import { COMBAT_POTION_NAMES, isMajorCooldown, isUtility, knowsClass, listedCooldown, raceOfSpell } from './cooldowns';
 import { messagesOf } from '../i18n';
 import { perfMsg } from './performance.i18n';
 
@@ -114,6 +114,8 @@ export interface CooldownInfo {
   usage: number;
   /** da lista da classe (maior ou menor): sempre acompanhado */
   listed: boolean;
+  /** racial: quem a usou em algum dos pulls (o log não diz a raça; ter usado é a prova) */
+  users?: ReadonlySet<string>;
 }
 
 /** Cooldown usado em pelo menos esta fração dos pulls da spec: não usar vira alerta. */
@@ -122,16 +124,17 @@ export const CORE_COOLDOWN_USAGE = 0.6;
 /**
  * Cooldowns da spec: os da lista da classe (inclusive os menores, como Colossus Smash e
  * Stormkeeper) e os descobertos pelo padrão de uso na noite: nunca usados duas vezes em menos de
- * 40s, ou usados uma única vez em pulls longos.
+ * 40s, ou usados uma única vez em pulls longos. Utilidade (movimento, CC, buffs) fica de fora.
  */
 export function detectCooldowns(samples: Sample[]): Map<number, CooldownInfo> {
-  const acc = new Map<number, { gap: number | null; maxCount: number; longSingle: boolean; excluded: boolean; used: number; listed: { cdMs: number | null } | null }>();
+  const acc = new Map<number, { gap: number | null; maxCount: number; longSingle: boolean; excluded: boolean; used: number; listed: { cdMs: number | null } | null; users: Set<string> }>();
   for (const s of samples) {
     const skip = utilityIds(s.player);
     for (const c of castsOf(s.player)) {
-      const a = acc.get(c.spellId) ?? { gap: null, maxCount: 0, longSingle: false, excluded: false, used: 0, listed: null };
+      const a = acc.get(c.spellId) ?? { gap: null, maxCount: 0, longSingle: false, excluded: false, used: 0, listed: null, users: new Set<string>() };
       a.used++;
-      if (skip.has(c.spellId)) a.excluded = true;
+      a.users.add(s.player.guid);
+      if (skip.has(c.spellId) || isUtility(c.spellId, c.name)) a.excluded = true;
       a.listed ??= listedCooldown(s.player.class, s.player.role, c.spellId, c.name);
       const times = [...c.times].sort((x, y) => x - y);
       for (let i = 1; i < times.length; i++) {
@@ -146,16 +149,17 @@ export function detectCooldowns(samples: Sample[]): Map<number, CooldownInfo> {
   const out = new Map<number, CooldownInfo>();
   for (const [id, a] of acc) {
     const usage = a.used / Math.max(1, samples.length);
+    const users = raceOfSpell(id) != null ? { users: a.users } : {};
     if (a.listed) {
       // recarga base, ou menos se o intervalo visto mostrar redução (talento, cargas)
       const gapMs = a.listed.cdMs != null ? Math.min(a.gap ?? Infinity, a.listed.cdMs) : a.gap;
-      out.set(id, { gapMs, usage, listed: true });
+      out.set(id, { gapMs, usage, listed: true, ...users });
       continue;
     }
     if (a.excluded) continue;
     const repeatedSlowly = a.gap != null && a.gap >= COOLDOWN_MIN_GAP_MS;
     const onlySingles = a.gap == null && a.maxCount === 1 && a.longSingle;
-    if (repeatedSlowly || onlySingles) out.set(id, { gapMs: a.gap, usage, listed: false });
+    if (repeatedSlowly || onlySingles) out.set(id, { gapMs: a.gap, usage, listed: false, ...users });
   }
   return out;
 }
@@ -174,7 +178,18 @@ export interface CooldownRow {
   possible: number | null;
 }
 
-/** Cooldowns dos dois dentro da janela em que ambos estavam vivos. */
+/**
+ * Dá para comparar esta habilidade entre os dois? Racial, só se ambos são da raça: Blood Fury de um
+ * orc não é "uso a menos" de um troll. Vale ter usado uma racial da raça neste pull ou esta racial
+ * em outro pull da noite (o orc que esqueceu Blood Fury a luta toda ainda é cobrado).
+ */
+function bothCanUse(me: Sample, ref: Sample, spellId: number, info: CooldownInfo | undefined): boolean {
+  const race = raceOfSpell(spellId);
+  if (race == null) return true;
+  return [me, ref].every((s) => info?.users?.has(s.player.guid) || (s.player.casts ?? []).some((c) => raceOfSpell(c.spellId) === race));
+}
+
+/** Cooldowns dos dois dentro da janela em que ambos estavam vivos (racial, só entre dois da mesma raça). */
 export function compareCooldowns(me: Sample, ref: Sample, cds: Map<number, CooldownInfo>): { windowMs: number; rows: CooldownRow[] } {
   const windowMs = Math.min(aliveOf(me), aliveOf(ref));
   // por nome: o log e o Warcraft Logs às vezes usam IDs diferentes para a mesma magia
@@ -182,7 +197,7 @@ export function compareCooldowns(me: Sample, ref: Sample, cds: Map<number, Coold
   for (const s of [me, ref])
     for (const c of castsOf(s.player)) {
       const info = cds.get(c.spellId);
-      if (info && !byName.has(c.name)) byName.set(c.name, { spellId: c.spellId, info });
+      if (info && !byName.has(c.name) && bothCanUse(me, ref, c.spellId, info)) byName.set(c.name, { spellId: c.spellId, info });
     }
   const timesOf = (s: Sample, name: string) =>
     castsOf(s.player).find((c) => c.name === name)?.times.filter((t) => t <= windowMs).sort((a, b) => a - b) ?? [];
@@ -288,7 +303,7 @@ export function burstCandidates(me: Sample, ref: Sample, cds: Map<number, Cooldo
   // da lista da classe, mesmo que o padrão de uso não tenha visto como cooldown (cargas, 60s)
   for (const s of [me, ref])
     for (const c of castsOf(s.player))
-      if (!out.has(c.name) && isMajorCooldown(cls, role, c.spellId, c.name)) out.set(c.name, { spellId: c.spellId, name: c.name, preset: true });
+      if (!out.has(c.name) && isMajorCooldown(cls, role, c.spellId, c.name) && bothCanUse(me, ref, c.spellId, cds.get(c.spellId))) out.set(c.name, { spellId: c.spellId, name: c.name, preset: true });
   return [...out.values()].sort((a, b) => Number(b.preset) - Number(a.preset) || a.name.localeCompare(b.name));
 }
 
@@ -410,7 +425,7 @@ export function compareRotation(me: Sample, ref: Sample, cds: Map<number, Cooldo
     r.refCpm = r.refCasts / rMin;
     r.mineShare = mShare.get(r.name) ?? null;
     r.refShare = rShare.get(r.name) ?? null;
-    r.core = Math.max(r.mineShare ?? 0, r.refShare ?? 0) >= MIN_SHARE || Math.max(r.mineCpm, r.refCpm) >= FREQUENT_CPM;
+    r.core = !isUtility(r.spellId, r.name) && (Math.max(r.mineShare ?? 0, r.refShare ?? 0) >= MIN_SHARE || Math.max(r.mineCpm, r.refCpm) >= FREQUENT_CPM);
     if (!r.core) continue;
     if (r.refCpm >= MIN_ROTATION_CPM && r.mineCasts === 0) r.flag = 'missing';
     else if (r.refCpm >= MIN_ROTATION_CPM && r.mineCpm < r.refCpm * (1 - CPM_TOLERANCE)) r.flag = 'low';
