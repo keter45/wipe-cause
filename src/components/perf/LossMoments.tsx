@@ -91,7 +91,7 @@ function Why({ m, me, ref_ }: { m: LossMoment; me: Sample; ref_: Sample }) {
   const idle = (me.player.rotation?.idle ?? []).reduce((s, [a, z]) => s + Math.max(0, Math.min(z, m.endMs) - Math.max(a, m.startMs)), 0);
   if (idle >= IDLE_MIN_MS) return <span className="warn">{t.idle(wholeSecs(idle))}</span>;
   if (b) return null;
-  const miss = m.stretch ? castDiff(m.stretch, relevantSpells(me.player, ref_.player)).slice(0, 3) : [];
+  const miss = m.stretch ? castDiff(m.stretch, relevantSpells(me, ref_)).slice(0, 3) : [];
   return (
     <>
       {miss.map((d) => (

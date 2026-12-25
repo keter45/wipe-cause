@@ -45,6 +45,14 @@ describe('por que a referência bate mais', () => {
     expect(s!.causes[0].facts.find((f) => f.key === 'spell')?.spell?.name).toBe('Blast');
   });
 
+  it('utilidade e racial de outra raça não são "o que faltou castar"', () => {
+    const extra = (id: number, name: string): SpellCasts => ({ spellId: id, name, times: [500] });
+    const top = sample('R', [...ref.player.casts!, extra(198103, 'Earth Elemental'), extra(255647, "Light's Judgment")], [...ref.player.damageBySpell!, hit(198103, 'Earth Elemental', 50, 9000, 5), hit(255647, "Light's Judgment", 5, 90_000, 1)], { class: 'Shaman' });
+    const me = sample('A', [cast(1, 'Bolt', 75), cast(2, 'Blast', 5)], [hit(1, 'Bolt', 75, 1000, 25), hit(2, 'Blast', 5, 5000, 2)], { class: 'Shaman' });
+    const spells = splitCauses(me, top)!.causes.flatMap((x) => x.facts).filter((f) => f.key === 'spell').map((f) => f.spell!.name);
+    expect(spells).toEqual(['Blast']);
+  });
+
   it('golpe mais fraco é força; ganho numa causa continua somando', () => {
     const me = sample('A', [cast(1, 'Bolt', 66), cast(2, 'Blast', 22)], [hit(1, 'Bolt', 66, 700, 22), hit(2, 'Blast', 22, 3500, 9)]);
     const s = splitCauses(me, ref);

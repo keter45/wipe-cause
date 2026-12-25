@@ -281,6 +281,16 @@ absorvido inteiro também conta: no log ele é um `*_MISSED` com `ABSORB`; na AP
 - **Imagens de compartilhar (`PerfCard`, `SoloCard`):** as peças da tela, sem botões nem dicas de clique. O resumo
   traz "Onde você perdeu dano"; o completo abre todos os bursts e os cooldowns.
 
+### Utilidade e raciais
+
+- Utilidade não se compara com a referência: movimento, CC, buffs de raide, defensivos, Bloodlust e racial sem dano
+  (`isUtility`). A lista de cooldowns da classe vale mais: Spirit Link Totem é cooldown do healer.
+- Racial de dano só se compara entre dois da mesma raça. O log não diz a raça: a prova é ter usado uma racial dela.
+- Vale em "Para o próximo pull", Cooldowns, na causa Casts e em "A menos", dos bursts e dos trechos
+  (`comparableCast`). As faixas de casts mostram tudo.
+- Medido em 154 comparações da mesma spec, em duas noites: Cooldowns tinha 386 linhas de utilidade e 60 de racial de
+  outra raça; "Para o próximo pull", 85 e 28; "A menos", 123 de utilidade. Agora, nenhuma.
+
 Racial que só um dos dois tem não abre burst: só abrem janela as habilidades com `burst: true` e os
 `burst_buffs` do guia da spec.
 
@@ -326,7 +336,8 @@ Racial que só um dos dois tem não abre burst: só abrem janela as habilidades 
   pelo menos um `burst`.
 - **TypeScript:** as causas somam a diferença (inclusive iguais e com ganho); cobertura baixa junta duas;
   selo de sorte e de status; pareamento por ordem com sobra dos dois lados; janela cortada de cada lado, em Bursts e
-  em Cooldowns; os mesmos momentos na aba e na página Você; codec ida e volta, com e sem os
+  em Cooldowns; os mesmos momentos na aba e na página Você; utilidade e racial de outra raça fora
+  de cooldowns, causas e "A menos"; codec ida e volta, com e sem os
   campos.
 - **Contra a luta inteira:** o teste do recorte refeito com três lutas de bosses diferentes. Dano, casts e
   golpes iguais; tempo parado a até 2% da luta.

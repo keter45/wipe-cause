@@ -102,7 +102,7 @@ export function burstLane(s: Sample, from: number, to: number) {
 export function burstMissing(me: Sample, ref: Sample, p: BurstPair) {
   const [mine, theirs] = [p.mine ?? p.ref!, p.ref ?? p.mine!];
   const w = { myCasts: castsIn(me.player, mine.start, mine.end), refCasts: castsIn(ref.player, theirs.start, theirs.end) } as AdvantageWindow;
-  return castDiff(w, relevantSpells(me.player, ref.player));
+  return castDiff(w, relevantSpells(me, ref));
 }
 
 // ---- a janela de um cooldown

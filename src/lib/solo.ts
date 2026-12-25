@@ -10,7 +10,7 @@
 import type { Death, Pull, PlayerStats, RotationFinding, RotationResult } from '../types';
 import { extraHits, PERSONAL_BLAME, playerMistakes } from './blame';
 import { bossKey } from './night';
-import { CD_LATE_MS, COOLDOWN_MIN_GAP_MS, castsOf, combatPotions, compareCooldowns, compareRotation, isHealer, outputPerSec, pairUses, type CooldownInfo, type Sample } from './performance';
+import { CD_LATE_MS, COOLDOWN_MIN_GAP_MS, castsOf, combatPotions, comparableCast, compareCooldowns, compareRotation, isHealer, outputPerSec, pairUses, type CooldownInfo, type Sample } from './performance';
 import type { BenchView } from './bench';
 import type { DecisionFinding } from './decisions';
 import { damageSource, wholeSecs } from './format';
@@ -428,14 +428,16 @@ export function advantageWindows(me: Sample, ref: Sample, span = 3, count = 3, s
 
 /**
  * Habilidades que contam na comparação de casts: as que dão dano/cura para um dos dois ou estão na
- * rotação (fora movimento, trinket, consumível).
+ * rotação (fora movimento, trinket, consumível, utilidade e racial que um dos dois não tem).
  */
-export function relevantSpells(...ps: PlayerStats[]): Set<string> {
+export function relevantSpells(me: Sample, ref: Sample): Set<string> {
   const out = new Set<string>();
-  for (const p of ps) {
+  const both = [me.player, ref.player];
+  for (const p of both) {
     for (const s of [...(p.damageBySpell ?? []), ...(p.healingBySpell ?? [])]) out.add(s.name);
     for (const s of [...(p.rotation?.prioritySt ?? []), ...(p.rotation?.priorityAoe ?? []), ...(p.rotation?.cooldowns ?? [])]) out.add(s.name);
   }
+  for (const p of both) for (const c of castsOf(p)) if (!comparableCast(me, ref, c.spellId, c.name)) out.delete(c.name);
   return out;
 }
 

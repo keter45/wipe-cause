@@ -73,7 +73,7 @@ export function Advantage({
       }),
     [me, ref_],
   );
-  const relevant = useMemo(() => relevantSpells(me.player, ref_.player), [me, ref_]);
+  const relevant = useMemo(() => relevantSpells(me, ref_), [me, ref_]);
   const [sel, setSel] = useState(0);
   useEffect(() => {
     const i = stretch ? windows.findIndex((w) => w.stretch?.startMs === stretch.startMs) : -1;

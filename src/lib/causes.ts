@@ -8,7 +8,7 @@
 import type { PlayerStats, SpellAmount } from '../types';
 import { POWER_INFUSION } from './cooldowns';
 import { damageBetween } from './bursts';
-import { castsOf, combatPotions, compareRotation, detectCooldowns, isHealer, SECONDARY, statSplit, type Sample } from './performance';
+import { castsOf, combatPotions, comparableCast, compareRotation, detectCooldowns, isHealer, SECONDARY, statSplit, type Sample } from './performance';
 
 export type CauseKey = 'rhythm' | 'casts' | 'crit' | 'power' | 'hits';
 
@@ -198,7 +198,7 @@ function castFacts(me: Sample, ref: Sample, cds: ReturnType<typeof detectCooldow
   const out: Fact[] = both((s) => s.player.rotation?.score, me, ref, (y, r) => ({ key: 'score', you: y, ref: r, kind: 'points', better: 'more' }));
   // a habilidade com a maior falta, em dano que ela rende para a referência
   const worst = compareRotation(me, ref, cds)
-    .filter((r) => r.refShare != null && r.refCpm > r.mineCpm)
+    .filter((r) => r.refShare != null && r.refCpm > r.mineCpm && comparableCast(me, ref, r.spellId, r.name))
     .sort((x, y) => lack(y) - lack(x))[0];
   if (worst && lack(worst) >= 1) out.push({ key: 'spell', you: worst.mineCpm, ref: worst.refCpm, kind: 'perMin', better: 'more', spell: { spellId: worst.spellId, name: worst.name } });
   const mine = new Set(procChecks(me).map((f) => f.id));

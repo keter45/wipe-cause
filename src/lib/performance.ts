@@ -189,6 +189,13 @@ function bothCanUse(me: Sample, ref: Sample, spellId: number, info: CooldownInfo
   return [me, ref].every((s) => info?.users?.has(s.player.guid) || (s.player.casts ?? []).some((c) => raceOfSpell(c.spellId) === race));
 }
 
+/**
+ * O cast entra na comparação? Fora utilidade (a lista de cooldowns da classe vale mais: Spirit Link Totem é
+ * cooldown do healer) e racial que um dos dois não tem.
+ */
+export const comparableCast = (me: Sample, ref: Sample, spellId: number, name: string): boolean =>
+  (!isUtility(spellId, name) || listedCooldown(me.player.class, me.player.role, spellId, name) != null) && bothCanUse(me, ref, spellId, undefined);
+
 /** Cooldowns dos dois dentro da janela em que ambos estavam vivos (racial, só entre dois da mesma raça). */
 export function compareCooldowns(me: Sample, ref: Sample, cds: Map<number, CooldownInfo>): { windowMs: number; rows: CooldownRow[] } {
   const windowMs = Math.min(aliveOf(me), aliveOf(ref));
@@ -425,7 +432,7 @@ export function compareRotation(me: Sample, ref: Sample, cds: Map<number, Cooldo
     r.refCpm = r.refCasts / rMin;
     r.mineShare = mShare.get(r.name) ?? null;
     r.refShare = rShare.get(r.name) ?? null;
-    r.core = !isUtility(r.spellId, r.name) && (Math.max(r.mineShare ?? 0, r.refShare ?? 0) >= MIN_SHARE || Math.max(r.mineCpm, r.refCpm) >= FREQUENT_CPM);
+    r.core = comparableCast(me, ref, r.spellId, r.name) && (Math.max(r.mineShare ?? 0, r.refShare ?? 0) >= MIN_SHARE || Math.max(r.mineCpm, r.refCpm) >= FREQUENT_CPM);
     if (!r.core) continue;
     if (r.refCpm >= MIN_ROTATION_CPM && r.mineCasts === 0) r.flag = 'missing';
     else if (r.refCpm >= MIN_ROTATION_CPM && r.mineCpm < r.refCpm * (1 - CPM_TOLERANCE)) r.flag = 'low';

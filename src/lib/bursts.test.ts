@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Burst, PlayerStats } from '../types';
 import { burstLane, burstMissing, canPairBursts, cooldownDamage, damageBetween, lossMoments, lossStretches, nightAgainst, pairBursts, pairedWindow } from './bursts';
-import type { BurstWindow, Sample } from './performance';
+import { burstWindows, detectCooldowns, type BurstWindow, type Sample } from './performance';
 import { advantageWindows } from './solo';
 import { death, player, pull } from './test-fixtures';
 
@@ -77,6 +77,35 @@ describe('bursts pareados por ordem', () => {
     const ref = sample('R', [burst(20_000, 2)], { casts: casts([21_000, 24_000, 26_000]), damageBySpell: dmg });
     expect(burstLane(me, 10_000, 30_000).casts.map((c) => c.t)).toEqual([-2_000, 2_000]);
     expect(burstMissing(me, ref, pairBursts(me, ref)[0])).toMatchObject([{ name: 'Lava Burst', mine: 1, ref: 3 }]);
+  });
+});
+
+describe('utilidade e racial de outra raça', () => {
+  const cast = (spellId: number, name: string, times: number[]) => ({ spellId, name, times });
+  const line = (spellId: number, name: string) => ({ spellId, name, amount: 1, pet: false });
+  const shaman = { class: 'Shaman', specId: 262 };
+  const [lava, fury] = [cast(51505, 'Lava Burst', [21_000]), cast(33697, 'Blood Fury', [20_000])];
+  const totems = [cast(198103, 'Earth Elemental', [22_000]), cast(192058, 'Capacitor Totem', [23_000])];
+  // o totem e a racial dão dano: sem o filtro, entrariam em "A menos"
+  const dmg = [line(51505, 'Lava Burst'), line(198103, 'Earth Elemental'), line(192058, 'Capacitor Totem'), line(33697, 'Blood Fury')];
+  const ref = sample('R', [burst(20_000, 2)], { ...shaman, casts: [lava, fury, ...totems], damageBySpell: dmg });
+
+  it('"A menos" não lista nenhuma das duas', () => {
+    const me = sample('A', [burst(20_000, 1)], shaman);
+    expect(burstMissing(me, ref, pairBursts(me, ref)[0]).map((d) => d.name)).toEqual(['Lava Burst']);
+    const orc = sample('A', [burst(20_000, 1)], { ...shaman, casts: [cast(33697, 'Blood Fury', [150_000])] });
+    expect(burstMissing(orc, ref, pairBursts(orc, ref)[0]).map((d) => d.name).sort()).toEqual(['Blood Fury', 'Lava Burst']);
+  });
+
+  it('o uso junto com a racial continua no par do burst', () => {
+    const sk = (t: number) => cast(191634, 'Stormkeeper', [t]);
+    const [me, orc] = [sample('A', [burst(10_000, 900)], { ...shaman, casts: [sk(10_000)] }), sample('R', [burst(20_000, 1_000)], { ...shaman, casts: [sk(20_000), fury] })];
+    for (const [a, b] of [[me, orc], [orc, me]]) {
+      const start = a.player.bursts![0].start;
+      const w = burstWindows(a, b, detectCooldowns([a, b]), new Set(['Stormkeeper'])).find((x) => x.mine?.start === start)!;
+      expect(w.name).toBe('Stormkeeper');
+      expect(cooldownDamage(a, b, pairedWindow(a, b, w))).toMatchObject({ you: pairBursts(a, b)[0].you, other: pairBursts(a, b)[0].other, cut: false });
+    }
   });
 });
 
