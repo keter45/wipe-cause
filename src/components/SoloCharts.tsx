@@ -21,7 +21,8 @@ export function OutputChart({
 }: {
   mine: number[];
   ref: number[] | null;
-  windows: { startMs: number; endMs: number }[];
+  /** `theirs`: quando a referência fez o mesmo burst em outra hora, a janela dela (tracejada) */
+  windows: { startMs: number; endMs: number; theirs?: { start: number; end: number } | null }[];
   unit: string;
   refLabel: string;
   /** trechos em que você ficou parado (ms do pull), sombreados */
@@ -110,6 +111,15 @@ export function OutputChart({
               )}
             </div>
           ))}
+          {windows.map(
+            (w, i) =>
+              w.theirs &&
+              (selected == null || selected === i) && (
+                <div key={`theirs-${i}`} className={`out-band theirs ${w.theirs.start > w.startMs ? 'after' : ''}`} style={{ left: at(w.theirs.start), width: `calc(${at(w.theirs.end)} - ${at(w.theirs.start)})` }} title={t.theirs(refLabel, mmss(w.theirs.start), mmss(w.theirs.end))}>
+                  <span className="out-band-n small">{i + 1}</span>
+                </div>
+              ),
+          )}
           {marks?.map((m, i) => (
             <span key={`mark-${i}`} className="out-mark" style={{ left: at(m.t) }} title={m.label}>
               ◆

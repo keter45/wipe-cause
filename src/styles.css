@@ -7779,6 +7779,20 @@ button.out-band-n:hover {
   background: var(--info);
   color: #fff;
 }
+/* o mesmo burst, na hora em que a referência usou */
+.out-band.theirs {
+  background: none;
+  border: 1px dashed var(--info);
+}
+.out-band.theirs .out-band-n {
+  background: var(--panel);
+  color: var(--info);
+}
+/* o número fica do lado de fora: as duas janelas podem se sobrepor */
+.out-band.theirs.after .out-band-n {
+  left: auto;
+  right: 4px;
+}
 /* trechos em que você ficou parado (o mesmo listrado da faixa de casts), e as habilidades do boss (◆) no topo */
 .out-idle {
   position: absolute;

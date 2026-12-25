@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Sample } from '../../lib/performance';
 import { mmss, num } from '../../lib/format';
 import { castDiff, relevantSpells, takenMoreThan, timelineOf, type AdvantageWindow } from '../../lib/solo';
-import { lossMoments, type BurstPair } from '../../lib/bursts';
+import { BURST_SHIFT_MS, lossMoments, type BurstPair } from '../../lib/bursts';
 import { useSeek } from '../../lib/wcr';
 import { PlayAt } from '../VideoPanel';
 import { SpellName } from '../SpellIcon';
@@ -65,11 +65,18 @@ export function Advantage({
   stretch?: { startMs: number } | null;
 }) {
   const [mine, ref] = [timelineOf(me.player), timelineOf(ref_.player)];
-  const windows = useMemo(() => lossMoments(me, ref_), [me, ref_]);
+  const windows = useMemo(
+    () =>
+      lossMoments(me, ref_).map((m) => {
+        const late = m.burst?.shiftMs != null && Math.abs(m.burst.shiftMs) > BURST_SHIFT_MS;
+        return { ...m, theirs: late ? m.burst!.ref : null };
+      }),
+    [me, ref_],
+  );
   const relevant = useMemo(() => relevantSpells(me.player, ref_.player), [me, ref_]);
   const [sel, setSel] = useState(0);
   useEffect(() => {
-    const i = stretch ? windows.findIndex((w) => w.startMs === stretch.startMs) : -1;
+    const i = stretch ? windows.findIndex((w) => w.stretch?.startMs === stretch.startMs) : -1;
     if (i >= 0) setSel(i);
   }, [stretch, windows]);
   const idles = { mine: me.player.rotation?.idle, ref: ref_.player.rotation?.idle };

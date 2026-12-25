@@ -154,7 +154,11 @@ Não achamos ferramenta que divida a diferença entre dois jogadores em causas. 
 - **Nos 15 s depois dos cooldowns principais, o dano é de 2 a 4 vezes a média.**
 - **Trecho de perda × burst ganho (2026-12-25).** 144 comparações da mesma spec em duas noites: em 62, algum
   trecho marcado como perda caía com metade ou mais num burst da referência que o jogador tinha ganhado. Com a
-  regra de "Onde perdeu dano", nenhuma. 134 das 144 ainda mostram três momentos.
+  regra de "Onde perdeu dano", nenhuma. 133 das 144 ainda mostram três momentos.
+- **Janela cortada (2026-12-25).** Nas mesmas 144, 14 tinham um burst em que a janela da referência acabou antes: a
+  aba Bursts dava uma diferença e Cooldowns dizia "cortado" (16 usos). Agora as duas dizem "cortado". Em outros 11
+  pares a referência morreu no meio da janela, e eles também deixam de ser comparados.
+- **O maior momento (2026-12-25).** Em 83 das 144 ele é um burst, e "Onde perdeu dano" não o mostrava. Agora mostra.
 - **Dano em escudo de inimigo (2026-12-25).** O app contava só o que tirava vida. Com o escudo, o dano da raide
   subiu 15,5% no Vashnik, 8,2% no Ula'tek mítico, cerca de 4% no Nek'zali e 3% no The Coiled Altar.
 
@@ -218,7 +222,11 @@ absorvido inteiro também conta: no log ele é um `*_MISSED` com `ABSORB`; na AP
 
 - A perda dentro de um burst vem do par da aba Bursts (`pairBursts`). Um trecho de 15 s só vale fora deles: com
   metade ou mais dentro de um burst da referência, não conta. Assim as duas abas não se contradizem.
-- A mesma regra (`lossStretches`) vale no Desempenho, na página Você e nas imagens. Healer fica como antes.
+- A lista é uma só (`lossMoments`): os bursts e trechos com a maior perda, na mesma ordem e numeração, na aba, na
+  página Você e nas imagens. Healer fica como antes, só com trechos.
+- Na aba, um burst abre com as peças da aba Bursts: barras, crítico, casts e "A menos". Se os dois usaram o burst em
+  horas diferentes, o gráfico marca também a janela da referência, tracejada e com o mesmo número.
+- O link da página Você abre o burst na aba Bursts e o trecho em "Onde perdeu dano".
 - Sem bursts lidos dos dois lados (noite antiga), valem todos os trechos.
 
 ### A referência
@@ -248,10 +256,12 @@ absorvido inteiro também conta: no log ele é um `*_MISSED` com `ABSORB`; na AP
 - **`perf/Bursts.tsx`:** o mapa (duas faixas ligadas por ordem) e uma linha por burst: horário, "+14 s" quando
   passa de 5 s, cooldowns com ícone, duas barras de dano, diferença e crítico dos dois na mesma régua, com o
   número de golpes na dica. O clique abre o `CastTimeline` que já existe e "A menos"; o ▶ do vídeo fica na linha.
+  Janela cortada, de qualquer lado, aparece como "cortado", sem diferença: a luta de um dos dois acabou no meio, ou a
+  referência morreu nela. A sua morte não corta, porque é ela que explica a perda. A regra é a mesma em Cooldowns.
   Burst sem par fica na lista: "não usou", com o seu dano naquele trecho, ou "só você". O da referência que
   começou perto da sua morte (menos de meia janela antes) não conta como falta.
-- **`perf/DamageCompare.tsx`:** as duas barras, a diferença e o crítico numa peça só, usada na aba Bursts, no
-  trecho de "Onde perdeu dano" e na janela de um cooldown. O crítico só existe dentro de um burst. Fora dele, o
+- **`perf/DamageCompare.tsx`:** as duas barras, a diferença e o crítico numa peça só, usada na aba Bursts, nos
+  momentos de "Onde perdeu dano" e na janela de um cooldown. O crítico só existe dentro de um burst. Fora dele, o
   dano vem da linha do tempo de 5 s: o do uso de um cooldown leva "≈", e nenhum crítico é estimado.
 - **`perf/CastTimeline.tsx`:** até 640 px, o nome e a contagem ficam acima da faixa. No teclado, cada faixa é uma
   parada do Tab; ← →, Home e End andam pelos casts.
@@ -315,7 +325,8 @@ Racial que só um dos dois tem não abre burst: só abrem janela as habilidades 
 - **Rust:** crítico por habilidade; janela com cooldowns juntos e no corte; toda spec de dano com
   pelo menos um `burst`.
 - **TypeScript:** as causas somam a diferença (inclusive iguais e com ganho); cobertura baixa junta duas;
-  selo de sorte e de status; pareamento por ordem com sobra dos dois lados; codec ida e volta, com e sem os
+  selo de sorte e de status; pareamento por ordem com sobra dos dois lados; janela cortada de cada lado, em Bursts e
+  em Cooldowns; os mesmos momentos na aba e na página Você; codec ida e volta, com e sem os
   campos.
 - **Contra a luta inteira:** o teste do recorte refeito com três lutas de bosses diferentes. Dano, casts e
   golpes iguais; tempo parado a até 2% da luta.
