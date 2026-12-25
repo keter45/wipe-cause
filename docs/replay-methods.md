@@ -285,7 +285,7 @@ meça a distância de cada atingido até o centro (o meio do soak) e escolha o r
 - **Mapa:** a proporção da arena (sem sobra nas laterais) e a imagem recortada a 6 jd do chão.
 - **Legibilidade (`mapLabels.ts`):** o texto do mapa tem tamanho fixo na tela (`--tk`: quanto o SVG
   encolheu; nomes com 11 px em qualquer janela ou zoom); marcadores de boss, add e marca de chão
-  crescem junto, com limite. Cada player mostra o próprio nome fixo embaixo da bolinha (sem agrupar
+  crescem junto, com limite. Na visão geral, com os nomes ligados, cada player mostra o próprio nome fixo embaixo da bolinha (sem agrupar
   em "+N" e sem pular de lado durante a luta). Bosses e adds entram por prioridade (bosses sempre
   aparecem, evitando cobrir bolinhas de players, marcas de chão, a área de quem o replay acompanha e
   etiquetas de mecânica). Adds iguais lado a lado viram um nome com "×N".
@@ -308,7 +308,7 @@ meça a distância de cada atingido até o centro (o meio do soak) e escolha o r
 - **Linha do tempo por mecânica:** uma faixa por mecânica, traço alto na cor do erro = deu errado,
   traço baixo e fino, verde = aconteceu e tudo bem. Faixas finas, com rolagem própria, e os controles colados no mapa: a linha
   do tempo não pode empurrar o mapa para fora da tela. A faixa por mecânica é opcional (desligada,
-  as falhas e os frontais ficam numa faixa só). Cada mecânica tem um nível, que o usuário troca em
+  as falhas ficam numa faixa e os frontais em outra). Cada mecânica tem um nível, que o usuário troca em
   **Níveis** (padrão: a `severity` da regra; o mesmo nível da tela Mecânicas do boss, design
   [mechanic-customization](designs/mechanic-customization.md)): Causa do wipe e Grave ficam à vista;
   Leve e Só dados, num grupo recolhido; as escondidas somem. Os momentos principais do pull (`fightMoments` em
@@ -338,7 +338,7 @@ meça a distância de cada atingido até o centro (o meio do soak) e escolha o r
   Warcraft Logs (`scripts/wcl-fetch.mjs`): cada evento com advanced logging traz `x`/`y` em
   centésimos de jarda, do `resourceActor` (1 = quem lançou, 2 = o alvo), com os eixos girados em
   relação ao log, x do log = y do WCL ÷ 100 e y do log = −x do WCL ÷ 100, e o `facing` em centésimos de radiano no
-  sentido horário. `wipe-cli wcl <pasta> --spells` lista as spells do boss.
+  sentido horário: direção no log = −facing ÷ 100 − π/2. `wipe-cli wcl <pasta> --spells` lista as spells do boss.
 - Posição numa linha com advanced logging: os dois decimais seguidos de um inteiro (o uiMapID) e de
   outro decimal (a direção) são x e y, em qualquer tipo de evento. O bloco é de quem lançou, menos no
   dano (`SPELL_DAMAGE`, `SPELL_PERIODIC_DAMAGE`) e na cura (`SPELL_HEAL`, `SPELL_PERIODIC_HEAL`), em que é do alvo. `SPELL_SUMMON`, `SPELL_ABSORBED`

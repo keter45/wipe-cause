@@ -20,7 +20,7 @@ dentro do app, sem o usuário abrir outro programa.
 
 - Qualquer usuário pode simular **qualquer DPS ou tank** que aparece no Desempenho, com um clique.
   Healer não tem o botão (o SimC não simula cura de forma útil). Para tank, compara só a rotação de
-  dano; dano tomado e mitigação ficam fora.
+  dano: o robô não toma dano, e mitigação fica fora.
 - **Só no app.** Na versão web o botão aparece apagado, com tooltip explicando que a simulação roda
   só no app para Windows.
 - A simulação fica **salva no computador de quem clicou** (pasta de dados do app), por
@@ -127,9 +127,9 @@ Falta: talentos *omnium* (12.0.7, `omnium_talents` no SimC): ainda não vimos on
 para healer). Um clique simula: 1000 iterações dão as médias (DPS, dano por habilidade, dano a cada
 5s) e 20 iterações avulsas (`seed=1…20`) dão sequências de casts, das quais fica a de DPS mais perto da
 média. O resultado vira um `Sample` (o mesmo pull, com um player "SimulationCraft"), e as seções da
-comparação com os tops (KPIs, diferenças principais, onde abriu vantagem, bursts, cooldowns, casts
-por habilidade, poção) comparam com ele. Fica salvo em `<dados>/simc/saved/` por player + boss +
-dificuldade + noite (`src/lib/botSim.ts`). O perfil usado fica na ficha do topo do resultado,
+comparação com os tops (as causas da diferença, o que mudar primeiro, onde perdeu dano, bursts, cooldowns,
+casts, personagem) comparam com ele. Fica salvo em `<dados>/simc/saved/` por player + boss +
+dificuldade + noite (`src/lib/botSim.ts`). O perfil usado fica na ficha do fim do resultado,
 recolhido, para conferir ou colar no Raidbots. Em dev no navegador: `WIPE_DEV_SIMC_EXE` (`vite.config.ts`) faz o vite rodar um simc local.
 
 
