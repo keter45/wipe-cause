@@ -9,13 +9,13 @@ O `npm run refresh` faz sozinho tudo o que é número: metas das checagens, ids 
 
 ## Fluxo
 
-1. **Relatório da spec**: `npm run refresh -- --dry <spec>` (ex.: `paladin-retribution`). Lê `samples/refresh/<data>-<spec>.md`. Cada linha **revisar** é um item desta skill; **atenção** só se o usuário pedir. "Sem tops baixados: rode com --tops." não se resolve no YAML: rode `npm run refresh -- --tops <spec>` antes de seguir.
+1. **Relatório da spec**: `npm run refresh -- --dry <spec>` (ex.: `paladin-retribution`). Lê `samples/refresh/<data>-<spec>.md`. Cada linha **revisar** é um item desta skill; **atenção** só se o usuário pedir. "Sem tops baixados: rode com --tops." não se resolve no YAML: rode `npm run refresh -- --tops <spec>` antes de seguir. O refresh é só de DPS e tank: healer se confere com `node scripts/rotation.mjs check <spec>` (lê os logs de `refs`) e com o `heal-bench.mjs`.
 2. **Fontes** (nesta ordem de confiança):
    - os logs dos tops, pelo motor: `node scripts/rotation.mjs check <spec>` mostra, checagem por checagem, quanto os tops cumprem; `target/release/wipe-cli wcl samples/rotation/<spec>/tops/<report> --json` (depois de `cargo build --release -p wipe-core --bin wipe-cli`) dá os casts e buffs de cada um;
    - a APL do SimulationCraft (`samples/rotation/simc/<classe>_<spec>.simc`, ex.: `paladin_retribution.simc`; a anterior em `<classe>_<spec>.prev.simc` quando mudou) e o dump de spells (`dump-<classe>.txt`: ids, cooldowns, cargas);
    - o guia de rotação do Wowhead, pelo browser embutido (`[role=tabpanel]` textContent; WebFetch não traz o texto). Serve para confirmar a prioridade e escrever as notas **com palavras nossas** — nunca copiar trechos.
 3. **Resolver cada item** (abaixo), editando só o YAML da spec.
-4. **Validar**: `cargo test -p wipe-core` (o YAML vai embutido; erro de parse aparece aqui), depois `npm run refresh -- --dry <spec>` até não sobrar **revisar**, e `npx vitest run`. O item "A APL do SimulationCraft mudou" só aparece na rodada que baixou a APL nova (ela é gravada mesmo com `--dry`): ele some na rodada seguinte sem estar resolvido. A validação dele é comparar `.prev.simc` com a atual e conferir que a prioridade do YAML acompanha.
+4. **Validar**: `cargo test -p wipe-core` (o YAML vai embutido; erro de parse aparece aqui), depois `npm run refresh -- --dry <spec>` até não sobrar **revisar** (healer: `check` e `heal-bench.mjs`), e `npx vitest run`. O item "A APL do SimulationCraft mudou" só aparece na rodada que baixou a APL nova (ela é gravada mesmo com `--dry`): ele some na rodada seguinte sem estar resolvido. A validação dele é comparar `.prev.simc` com a atual e conferir que a prioridade do YAML acompanha.
 5. **Mostrar ao usuário** o diff do YAML e o relatório antes/depois. Commit e release só com o "pode subir" dele.
 
 ## Bursts da spec
@@ -26,7 +26,7 @@ O `npm run refresh` faz sozinho tudo o que é número: metas das checagens, ids 
 
 - **REVISAR com o marcado abaixo de 1,2×**: o dano não sobe com ele; tire a marca, ou marque o cooldown que sobe.
 - **"sobe e não está marcado"**: é cooldown de dano → marque. É utilidade, ou sai junto de poção e trinket → deixe sem marca e diga por quê no commit.
-- **SEM DADO**: nenhum fight tem a spec. Marque pelo guia e pela APL, e diga ao usuário que não foi medido.
+- **SEM DADO**: nenhum fight tem a spec, ou nenhum cooldown marcado teve 3 usos medidos. Marque pelo guia e pela APL, e diga ao usuário que não foi medido.
 
 A janela dura 20 s; só mude `burst_ms` se o buff principal durar bem menos ou bem mais.
 
@@ -43,7 +43,7 @@ A janela dura 20 s; só mude `burst_ms` se o buff principal durar bem menos ou b
 
 - Textos sempre em pt-BR e inglês (`{ pt, en }`); nomes de spell e boss em inglês.
 - Títulos com dois-pontos quebram o parse em silêncio: rode o `cargo test` antes de confiar no resultado.
-- Não mexa nos números que o refresh calibra (`min_uptime`, `min_usage`): a próxima rodada ajusta.
+- Não mexa nos números que o refresh calibra (`min_uptime`, `min_usage`): a próxima rodada ajusta (nas specs de healer, ele não calibra).
 - Formato do YAML: veja uma spec pronta (ex.: `rotations/paladin-retribution.yaml`) e o `Check` em `crates/wipe-core/src/rotation.rs`.
 - Se a spec pedir um tipo de checagem que `rotations/` não tem, pare e proponha um design: é o
   critério (b) do Fluxo de feature (CONTRIBUTING).
