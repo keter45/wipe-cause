@@ -25,11 +25,22 @@ export interface BurstPair {
   other: number | null;
   /** (you − other) / other */
   diff: number | null;
-  /** a sua janela acabou antes da dela: o dano não se compara */
+  /** a janela de um dos dois acabou antes (`cutShort`): o dano não se compara */
   cut: boolean;
 }
 
 const aliveMs = (s: Sample) => s.player.aliveMs ?? s.pull.analyzedMs;
+
+type Span = Pick<Burst, 'start' | 'end'>;
+const diesIn = (s: Sample, w: Span) => s.pull.deaths.some((d) => d.guid === s.player.guid && d.t >= w.start && d.t < w.end - CUT_SLACK_MS);
+/** O mesmo horário no pull do outro, que pode acabar antes. */
+const sameTime = (s: Sample, w: Span): Span => ({ start: w.start, end: Math.min(w.end, s.pull.analyzedMs) });
+
+/**
+ * A luta de um dos dois acabou no meio da janela, ou a referência morreu na dela: a diferença seria falsa. A
+ * sua morte não corta: é ela que explica o dano a menos.
+ */
+const cutShort = (ref: Sample, mine: Span, theirs: Span) => Math.abs(mine.end - mine.start - (theirs.end - theirs.start)) > CUT_SLACK_MS || diesIn(ref, theirs);
 
 /** O dano de um trecho pela linha do tempo de 5 s, proporcional nas pontas; null se ela não cobre o trecho. */
 export function damageBetween(timeline: number[] | undefined, from: number, to: number): number | null {
@@ -62,7 +73,7 @@ export function pairBursts(me: Sample, ref: Sample): BurstPair[] {
     const [mine, theirs] = [a[i] ?? null, b[i] ?? null];
     const you = mine ? mine.damage : damageBetween(me.player.damageTimeline, theirs!.start, theirs!.end);
     const other = theirs ? theirs.damage : damageBetween(ref.player.damageTimeline, mine!.start, mine!.end);
-    const cut = !!mine && !!theirs && mine.end - mine.start < theirs.end - theirs.start - CUT_SLACK_MS;
+    const cut = !!you && !!other && cutShort(ref, mine ?? sameTime(me, theirs!), theirs ?? sameTime(ref, mine!));
     return {
       n: i + 1,
       mine,
@@ -120,9 +131,13 @@ export function pairedWindow(me: Sample, ref: Sample, w: BurstWindow): BurstWind
 export function cooldownDamage(me: Sample, ref: Sample, w: BurstWindow): CooldownDamage {
   const burstAt = (s: Sample, t?: number) => s.player.bursts?.find((b) => b.start === t) ?? null;
   const [mine, theirs] = [burstAt(me, w.mine?.start), burstAt(ref, w.ref?.start)];
-  if (mine && theirs) return { you: mine.damage, other: theirs.damage, bursts: { mine, ref: theirs }, ms: Math.max(mine.end - mine.start, theirs.end - theirs.start), cut: Math.abs(mine.end - mine.start - (theirs.end - theirs.start)) > CUT_SLACK_MS };
+  if (mine && theirs) return { you: mine.damage, other: theirs.damage, bursts: { mine, ref: theirs }, ms: Math.max(mine.end - mine.start, theirs.end - theirs.start), cut: cutShort(ref, mine, theirs) };
   const side = (s: Sample, start?: number) => (start == null ? null : damageBetween(timelineOf(s.player), start, start + BURST_WINDOW_MS));
-  const short = (s: Sample, start?: number) => start != null && start + BURST_WINDOW_MS - CUT_SLACK_MS > aliveMs(s);
+  const short = (s: Sample, start?: number) => {
+    if (start == null) return false;
+    const w = { start, end: start + BURST_WINDOW_MS };
+    return w.end - CUT_SLACK_MS > s.pull.analyzedMs || diesIn(s, w);
+  };
   return { you: side(me, w.mine?.start), other: side(ref, w.ref?.start), bursts: null, ms: BURST_WINDOW_MS, cut: short(me, w.mine?.start) || short(ref, w.ref?.start) };
 }
 
@@ -137,7 +152,9 @@ export interface LossMoment {
   endMs: number;
   /** dano a menos que a referência ali */
   lost: number;
+  /** o que há ali: um burst ou um trecho fora deles */
   burst?: BurstPair;
+  stretch?: AdvantageWindow;
 }
 
 const overlaps = (a: [number, number], b: [number, number]) => a[0] < b[1] && b[0] < a[1];
@@ -161,7 +178,7 @@ export function lossMoments(me: Sample, ref: Sample, count = 3): LossMoment[] {
       found.push({ target: { kind: 'burst', n: p.n }, startMs: w.start, endMs: w.end, lost: p.other - p.you, burst: p, spans });
     }
   for (const w of lossStretches(me, ref, 6))
-    found.push({ target: { kind: 'stretch', startMs: w.startMs }, startMs: w.startMs, endMs: w.endMs, lost: w.ref - w.mine, spans: [[w.startMs, w.endMs]] });
+    found.push({ target: { kind: 'stretch', startMs: w.startMs }, startMs: w.startMs, endMs: w.endMs, lost: w.ref - w.mine, stretch: w, spans: [[w.startMs, w.endMs]] });
   const out: Found[] = [];
   for (const f of found.sort((a, b) => b.lost - a.lost)) {
     if (out.length === count) break;

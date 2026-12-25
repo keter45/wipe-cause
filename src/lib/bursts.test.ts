@@ -3,7 +3,7 @@ import type { Burst, PlayerStats } from '../types';
 import { burstLane, burstMissing, canPairBursts, cooldownDamage, damageBetween, lossMoments, lossStretches, nightAgainst, pairBursts, pairedWindow } from './bursts';
 import type { BurstWindow, Sample } from './performance';
 import { advantageWindows } from './solo';
-import { player, pull } from './test-fixtures';
+import { death, player, pull } from './test-fixtures';
 
 const burst = (start: number, damage: number, end = start + 20_000): Burst => ({ start, end, cooldowns: [{ t: start, spellId: 191634, name: 'Stormkeeper', source: null }], damage, hits: 100, crits: 30, critAmount: 0, spells: [] });
 const flat = (perBucket: number, n = 40) => Array.from({ length: n }, () => perBucket);
@@ -31,6 +31,36 @@ describe('bursts pareados por ordem', () => {
     const pairs = pairBursts(dead, sample('R', [burst(0, 1000), burst(88_000, 1000), burst(150_000, 1000)]));
     expect(pairs).toHaveLength(2);
     expect([pairs[1].cut, pairs[1].diff]).toEqual([true, null]);
+  });
+
+  describe('janela cortada: nem Bursts nem Cooldowns comparam', () => {
+    const w = (a: number, b: number) => ({ mine: { start: a, casts: [] }, ref: { start: b, casts: [] } }) as unknown as BurstWindow;
+    const both = (me: Sample, ref: Sample) => {
+      const [p] = pairBursts(me, ref);
+      return [p.cut, p.diff, cooldownDamage(me, ref, w(p.mine!.start, p.ref!.start)).cut];
+    };
+    const [full, short] = [burst(180_000, 900), burst(190_000, 300, 200_000)];
+    const died = (s: Sample, t: number): Sample => ({ ...s, pull: { ...s.pull, deaths: [death(s.player.guid, t)] } });
+
+    it('a sua ou a dela, no fim da luta', () => {
+      expect(both(sample('A', [short]), sample('R', [full]))).toEqual([true, null, true]);
+      expect(both(sample('A', [full]), sample('R', [short]))).toEqual([true, null, true]);
+      expect(both(sample('A', [full]), sample('R', [full]))).toEqual([false, 0, false]);
+    });
+
+    it('a referência morreu no meio: não é vantagem sua; a sua morte continua sendo perda', () => {
+      const [me, ref] = [sample('A', [burst(60_000, 900)]), sample('R', [burst(60_000, 300)])];
+      expect(both(me, died(ref, 65_000))).toEqual([true, null, true]);
+      expect(both(died(ref, 65_000), me).slice(0, 1)).toEqual([false]);
+      expect(lossMoments(died(ref, 65_000), me)[0]).toMatchObject({ target: { kind: 'burst', n: 1 }, lost: 600 });
+    });
+
+    it('sem par: a luta do outro acabou no meio', () => {
+      const ref = sample('R', []);
+      const ended = { ...ref, pull: { ...ref.pull, analyzedMs: 70_000 } };
+      expect(pairBursts(sample('A', [burst(60_000, 900)]), ended)[0]).toMatchObject({ cut: true, diff: null });
+      expect(pairBursts(sample('A', [burst(60_000, 900)]), ref)[0]).toMatchObject({ cut: false });
+    });
   });
 
   it('burst da referência que começou logo antes da sua morte não conta como falta', () => {

@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { ArrowRight, ChevronRight, Clock3 } from 'lucide-react';
-import { BURST_SHIFT_MS, lossMoments, lossStretches, type LossMoment, type PerfTarget } from '../../lib/bursts';
+import { BURST_SHIFT_MS, lossMoments, type LossMoment, type PerfTarget } from '../../lib/bursts';
 import { mmss, num, wholeSecs } from '../../lib/format';
 import { isHealer, type Sample } from '../../lib/performance';
 import { castDiff, relevantSpells, timelineOf } from '../../lib/solo';
@@ -91,8 +91,7 @@ function Why({ m, me, ref_ }: { m: LossMoment; me: Sample; ref_: Sample }) {
   const idle = (me.player.rotation?.idle ?? []).reduce((s, [a, z]) => s + Math.max(0, Math.min(z, m.endMs) - Math.max(a, m.startMs)), 0);
   if (idle >= IDLE_MIN_MS) return <span className="warn">{t.idle(wholeSecs(idle))}</span>;
   if (b) return null;
-  const w = lossStretches(me, ref_, 6).find((x) => x.startMs === m.startMs);
-  const miss = w ? castDiff(w, relevantSpells(me.player, ref_.player)).slice(0, 3) : [];
+  const miss = m.stretch ? castDiff(m.stretch, relevantSpells(me.player, ref_.player)).slice(0, 3) : [];
   return (
     <>
       {miss.map((d) => (

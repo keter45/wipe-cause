@@ -62,9 +62,10 @@ export function CritDots({ mine, theirs, refName, scale: [lo, hi] }: { mine: Cri
 
 /**
  * O dano (ou a cura) dos dois numa janela só, com quem é quem ao lado da barra. `approx`: veio da linha do
- * tempo de 5 s; aí não há golpes nem críticos, e o crítico fica de fora.
+ * tempo de 5 s; aí não há golpes nem críticos, e o crítico fica de fora. `missing`: quem não
+ * usou o burst; o dano dele é o do mesmo trecho.
  */
-export function WindowDamage({ you, other, refName, crits, approx = false, note }: { you: number | null; other: number | null; refName: string; crits?: { mine: Crits; theirs: Crits } | null; approx?: boolean; note?: ReactNode }) {
+export function WindowDamage({ you, other, refName, crits, approx = false, note, missing }: { you: number | null; other: number | null; refName: string; crits?: { mine: Crits; theirs: Crits } | null; approx?: boolean; note?: ReactNode; missing?: 'you' | 'ref' | null }) {
   const t = useMessages(burstsMsg);
   const max = Math.max(1, you ?? 0, other ?? 0);
   const diff = !note && you != null && other ? (you - other) / other : null;
@@ -72,9 +73,9 @@ export function WindowDamage({ you, other, refName, crits, approx = false, note 
   return (
     <div className="window-damage small tabular" title={approx ? t.approx : undefined}>
       <span className="window-damage-who">{t.you}</span>
-      <DamageBar v={you} max={max} who="you" text={text(you)} />
+      <DamageBar v={you} max={max} who="you" text={text(you)} faded={missing === 'you'} title={missing === 'you' ? t.here : undefined} />
       <span className="window-damage-who muted">{refName}</span>
-      <DamageBar v={other} max={max} who="ref" text={text(other)} />
+      <DamageBar v={other} max={max} who="ref" text={text(other)} faded={missing === 'ref'} title={missing === 'ref' ? t.here : undefined} />
       <strong className={`burst-diff ${diffTone(diff)}`}>{note ?? (diff != null ? signed(diff, fraction) : '')}</strong>
       {crits && (crits.mine || crits.theirs) && (
         <span className="window-damage-crit">

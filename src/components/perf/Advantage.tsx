@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Sample } from '../../lib/performance';
 import { mmss, num } from '../../lib/format';
 import { castDiff, relevantSpells, takenMoreThan, timelineOf, type AdvantageWindow } from '../../lib/solo';
-import { lossStretches } from '../../lib/bursts';
+import { lossMoments, type BurstPair } from '../../lib/bursts';
 import { useSeek } from '../../lib/wcr';
 import { PlayAt } from '../VideoPanel';
 import { SpellName } from '../SpellIcon';
@@ -21,7 +21,7 @@ import { messagesOf, useMessages } from '../../i18n';
 import { soloPullMsg } from '../SoloPullView.i18n';
 import { Hint } from '../ui/Hint';
 import { CastTimeline } from './CastTimeline';
-import { MissingSpell } from './Bursts';
+import { BurstCasts, Late, MissingSpell } from './Bursts';
 import { WindowDamage } from './DamageCompare';
 import { burstsMsg } from './bursts.i18n';
 
@@ -29,12 +29,13 @@ import { burstsMsg } from './bursts.i18n';
 const mmssTenth = (ms: number) => `${mmss(ms)}.${Math.floor((Math.max(0, ms) % 1000) / 100)}`;
 
 // Comparação com uma referência (top do Warcraft Logs, alguém da raid ou você em outro pull): o
-// dano ao longo do pull, os trechos em que a referência abriu vantagem e o dano tomado a mais.
+// dano ao longo do pull, os momentos em que você mais perdeu (bursts e trechos) e o dano tomado a mais.
 
 // ---- vantagem da referência
 
 /**
- * `casts`: mostrar os casts dos trechos (só faz sentido com a mesma spec). `pick`: um trecho por vez,
+ * Os mesmos momentos da página Você (`lossMoments`), na mesma ordem: um burst abre com as peças da aba Bursts.
+ * `casts`: mostrar os casts (só faz sentido com a mesma spec). `pick`: um momento por vez,
  * escolhido no gráfico (a página Desempenho); `idle` e `marks` vão para o gráfico; `stretch`: o trecho pedido de fora (o link da
  * página Você); `still`: sem botões nem links (imagem de compartilhar).
  */
@@ -64,12 +65,7 @@ export function Advantage({
   stretch?: { startMs: number } | null;
 }) {
   const [mine, ref] = [timelineOf(me.player), timelineOf(ref_.player)];
-  const windows = useMemo(() => {
-    const top = lossStretches(me, ref_);
-    // o trecho do link pode estar logo abaixo dos três maiores: entra também
-    const asked = stretch && !top.some((w) => w.startMs === stretch.startMs) ? lossStretches(me, ref_, 6).find((w) => w.startMs === stretch.startMs) : null;
-    return asked ? [...top, asked].sort((a, b) => a.startMs - b.startMs) : top;
-  }, [me, ref_, stretch]);
+  const windows = useMemo(() => lossMoments(me, ref_), [me, ref_]);
   const relevant = useMemo(() => relevantSpells(me.player, ref_.player), [me, ref_]);
   const [sel, setSel] = useState(0);
   useEffect(() => {
@@ -81,23 +77,43 @@ export function Advantage({
   if (!mine.length) return <p className="muted small">{t.oldAnalysis}</p>;
   if (!ref.length) return <p className="muted small">{t.refNoTimeline}</p>;
   const cur = Math.min(sel, Math.max(0, windows.length - 1));
+  const card = (i: number) => {
+    const m = windows[i];
+    const all = { n: i + 1, refLabel, still, casts, wcl };
+    if (m.burst) return <BurstCard key={`b${m.burst.n}`} {...all} p={m.burst} me={me} ref_={ref_} />;
+    return m.stretch && <WindowCard key={m.startMs} {...all} w={m.stretch} relevant={relevant} idle={idles} />;
+  };
   return (
     <>
       <OutputChart mine={mine} ref={ref} windows={windows} unit={unit} refLabel={refLabel} idle={idle} marks={marks} selected={pick ? cur : null} onSelect={pick ? setSel : undefined} />
       {windows.length === 0 ? (
         <p className="muted small">{t.neverAhead}</p>
       ) : pick ? (
-        <div className="solo-windows">
-          <WindowCard key={windows[cur].startMs} n={cur + 1} w={windows[cur]} refLabel={refLabel} still={still} relevant={relevant} casts={casts} wcl={wcl} idle={idles} />
-        </div>
+        <div className="solo-windows">{card(cur)}</div>
       ) : (
-        <div className="solo-windows">
-          {windows.map((w, i) => (
-            <WindowCard key={w.startMs} n={i + 1} w={w} refLabel={refLabel} still={still} relevant={relevant} casts={casts} wcl={wcl} idle={idles} />
-          ))}
-        </div>
+        <div className="solo-windows">{windows.map((_, i) => card(i))}</div>
       )}
     </>
+  );
+}
+
+/** Um burst entre os momentos: o mesmo par da aba Bursts, com o dano, o crítico e os casts dos dois. */
+function BurstCard({ n, p, me, ref_, refLabel, casts, wcl, still }: { n: number; p: BurstPair; me: Sample; ref_: Sample; refLabel: string; casts: boolean; wcl?: AdvantageWcl; still: boolean }) {
+  const seek = useSeek();
+  const b = useMessages(burstsMsg);
+  return (
+    <div className="solo-window">
+      <div className="solo-window-head">
+        <span className="out-band-n small">{n}</span>
+        <strong>{b.burst(p.n)}</strong>
+        <span className="muted small tabular">{mmss((p.mine ?? p.ref!).start)}</span>
+        {!p.mine && <span className="small serious">{b.notUsed}</span>}
+        <Late shiftMs={p.shiftMs} refName={refLabel} />
+        <PlayAt t={(p.mine ?? p.ref!).start} seek={seek} />
+      </div>
+      <WindowDamage you={p.you} other={p.other} refName={refLabel} crits={{ mine: p.mine, theirs: p.ref }} missing={p.mine ? (p.ref ? null : 'ref') : 'you'} />
+      {casts && <BurstCasts p={p} me={me} ref_={ref_} refName={refLabel} wcl={still ? undefined : wcl} still={still} />}
+    </div>
   );
 }
 

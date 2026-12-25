@@ -107,20 +107,25 @@ function BurstMap({ pairs, endMs, refName, onPick }: { pairs: BurstPair[]; endMs
   );
 }
 
-function When({ b, empty, tone = '', shiftMs, refName }: { b: Burst | null; empty: string; tone?: string; shiftMs?: number | null; refName?: string }) {
+/** "+14 s": o seu burst fora do tempo do dela; nada quando a diferença é pequena. */
+export function Late({ shiftMs, refName }: { shiftMs?: number | null; refName?: string }) {
   const t = useMessages(burstsMsg);
+  if (shiftMs == null || Math.abs(shiftMs) <= BURST_SHIFT_MS) return null;
+  return (
+    <span className="burst-late small" title={t.shift(signedSecs(shiftMs), refName ?? '')}>
+      <Clock3 size={12} strokeWidth={2} aria-hidden /> {signedSecs(shiftMs)}
+    </span>
+  );
+}
+
+function When({ b, empty, tone = '', shiftMs, refName }: { b: Burst | null; empty: string; tone?: string; shiftMs?: number | null; refName?: string }) {
   const seek = useSeek();
   if (!b) return <span className={`burst-when small ${tone}`}>{empty}</span>;
-  const late = shiftMs != null && Math.abs(shiftMs) > BURST_SHIFT_MS;
   return (
     <span className="burst-when">
       <span className="tabular">
         <strong>{mmss(b.start)}</strong>
-        {late && (
-          <span className="burst-late small" title={t.shift(signedSecs(shiftMs), refName ?? '')}>
-            <Clock3 size={12} strokeWidth={2} aria-hidden /> {signedSecs(shiftMs)}
-          </span>
-        )}
+        <Late shiftMs={shiftMs} refName={refName} />
         {shiftMs !== undefined && <PlayAt t={b.start} seek={seek} />}
       </span>
       <span className="burst-cds">
@@ -195,7 +200,7 @@ export function MissingSpell({ d, focus, onFocus }: { d: { spellId: number; name
 }
 
 /** Os casts da janela de cada um, contados do cooldown, e o que faltou. */
-function BurstCasts({ p, me, ref_, refName, wcl, still }: { p: BurstPair; me: Sample; ref_: Sample; refName: string; wcl?: AdvantageWcl; still: boolean }) {
+export function BurstCasts({ p, me, ref_, refName, wcl, still }: { p: BurstPair; me: Sample; ref_: Sample; refName: string; wcl?: AdvantageWcl; still: boolean }) {
   const t = useMessages(burstsMsg);
   const [focus, setFocus] = useState<string | null>(null);
   const [mine, theirs] = [p.mine ?? p.ref!, p.ref ?? p.mine!];

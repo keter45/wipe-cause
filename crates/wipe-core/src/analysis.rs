@@ -1486,7 +1486,6 @@ impl PullBuilder {
         start_rotation(p);
     }
 
-    /// `adv_at`: índice onde começa o bloco advanced (depois do prefixo spell, se houver).
     /// Golpe que o escudo do inimigo segurou inteiro: vem como *_MISSED com o tipo ABSORB, sem o bloco
     /// advanced (missType, isOffHand, amountMissed, baseAmount, critical a partir de `at`).
     fn shielded_hit(&mut self, f: &[&str], t: i64, at: usize) {
@@ -1546,6 +1545,7 @@ impl PullBuilder {
     }
 
     /// Sufixo de dano: amount, baseAmount, overkill, school, resisted, blocked, absorbed, critical, ...
+    /// `adv_at`: índice onde começa o bloco advanced (depois do prefixo spell, se houver).
     fn damage(&mut self, f: &[&str], t: i64, adv_at: usize) {
         let adv = advanced_at(f, adv_at);
         if let Some(a) = &adv {

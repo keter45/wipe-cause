@@ -39,7 +39,7 @@ export function BurstCompare({ w, me, ref_, refName, idle }: { w: BurstWindow; m
   const dmg = useMemo(() => cooldownDamage(me, ref_, w), [me, ref_, w]);
   const b = useMessages(burstsMsg);
   const cut = dmg.cut ? (
-    <span className="chip" title={b.cutEither}>
+    <span className="chip" title={b.cutHint}>
       {b.cut}
     </span>
   ) : undefined;
