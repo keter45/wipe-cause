@@ -8,7 +8,7 @@
 import { invoke } from './backend';
 import type { BuffTrace, GearItem, PlayerStats, Pull, Setup, SpellAmount, SpellCasts } from '../types';
 import { buffTraces, type AuraChange } from './decisions';
-import { isHealer, type Sample } from './performance';
+import { BURST_WINDOW_MS, isHealer, type Sample } from './performance';
 import { shortName } from './format';
 import { SPEC_NAMES } from './specs';
 import { WCL_DIFFICULTY } from './wcl';
@@ -482,34 +482,46 @@ export function tableAmounts(json: any): SpellAmount[] {
 /** A parte da luta que dá para comparar com o nosso pull: arredondada a 5s, para servir a pulls parecidos. */
 export const compareCut = (me: Sample) => Math.ceil(windowOf(me) / 5000) * 5000;
 
+/** Você morreu antes do fim: até onde ler o top para fechar a janela em que você morreu (null = não precisa). */
+export function beyondCut(me: Sample): number | null {
+  const to = Math.min(compareCut(me) + BURST_WINDOW_MS, me.pull.analyzedMs);
+  return !isHealer(me.player) && to > compareCut(me) ? to : null;
+}
+
 /**
  * DPS e tank: os eventos do top passam pelo mesmo núcleo que lê a nossa noite, então ele vem com tudo o
- * que o nosso player tem (rotação, críticos, bursts, tempo parado). Baixa uma vez; outro pull só muda o corte.
+ * que o nosso player tem (rotação, críticos, bursts, tempo parado). Baixa uma vez; outro corte só refaz a conta.
  */
 async function loadReference(top: TopRanking, report: any, fight: any, actor: any, me: Sample, index: number): Promise<TopSample> {
   const details = report.playerDetails?.data?.playerDetails ?? report.playerDetails?.playerDetails ?? {};
   // o tank bate no boss a luta toda e gera poucos eventos (um DPS de DoT chega a 80% do download)
   const mate = [...(details.tanks ?? []), ...(details.dps ?? [])].find((p: any) => p?.name && p.name !== top.name)?.name ?? '';
   const fullMs = Number(fight.endTime) - Number(fight.startTime);
-  const cutMs = Math.min(fullMs, compareCut(me));
   const { playerDetails: _, ...forCore } = report;
-  const got = await invoke<Pull>('wcl_reference', { report: forCore, fightId: top.fightId, name: top.name, mate, cutMs, tzHours: 0 });
-  const found = got.players.find((p) => shortName(p.name) === top.name && (!!p.casts?.length || p.damageDone > 0));
-  if (!found) throw new Error(messagesOf(wclMsg).actorMissing(top.name));
-  const player: PlayerStats = {
-    ...found,
-    guid: `wcl:${top.code}-${top.fightId}:${actor.id}`,
-    name: `${top.name}-${top.server}`,
-    specId: found.specId ?? me.player.specId,
-    class: found.class ?? me.player.class,
-    setup: found.setup ?? parseCombatantInfo(top.combatantInfo),
+  const upTo = async (cutMs: number): Promise<Sample> => {
+    const got = await invoke<Pull>('wcl_reference', { report: forCore, fightId: top.fightId, name: top.name, mate, cutMs, tzHours: 0 });
+    const found = got.players.find((p) => shortName(p.name) === top.name && (!!p.casts?.length || p.damageDone > 0));
+    if (!found) throw new Error(messagesOf(wclMsg).actorMissing(top.name));
+    const player: PlayerStats = {
+      ...found,
+      guid: `wcl:${top.code}-${top.fightId}:${actor.id}`,
+      name: `${top.name}-${top.server}`,
+      specId: found.specId ?? me.player.specId,
+      class: found.class ?? me.player.class,
+      setup: found.setup ?? parseCombatantInfo(top.combatantInfo),
+    };
+    // só o que é dele: os eventos dos outros não vieram, então mortes e mecânicas da raide não valem
+    return { pull: { ...me.pull, id: -1 - index, pullNumber: 0, success: !!fight.kill, durationMs: fullMs, analyzedMs: cutMs, cutoffT: null, players: [player], deaths: [] }, player };
   };
-  // só o que é dele: os eventos dos outros não vieram, então mortes e mecânicas da raide não valem
-  const pull: Pull = { ...me.pull, id: -1 - index, pullNumber: 0, success: !!fight.kill, durationMs: fullMs, analyzedMs: cutMs, cutoffT: null, players: [player], deaths: [] };
+  const cutMs = Math.min(fullMs, compareCut(me));
+  const sample = await upTo(cutMs);
+  // depois da primeira leitura, para achar os eventos guardados
+  const further = Math.min(fullMs, beyondCut(me) ?? 0);
+  const beyond = further > cutMs ? await upTo(further).catch(() => undefined) : undefined;
   return {
-    pull,
-    player,
-    buffs: player.rotation?.buffs ?? [],
+    ...sample,
+    beyond,
+    buffs: sample.player.rotation?.buffs ?? [],
     source: { code: top.code, fightId: top.fightId, actorId: Number(actor.id), fightStart: Number(fight.startTime), name: top.name, server: top.server, region: top.region, amount: top.amount },
   };
 }

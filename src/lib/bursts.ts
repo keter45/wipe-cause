@@ -30,6 +30,8 @@ export interface BurstPair {
 }
 
 const aliveMs = (s: Sample) => s.player.aliveMs ?? s.pull.analyzedMs;
+/** A referência como as janelas a veem: um top vai além do corte quando você morreu (`beyond`). */
+const whole = (s: Sample) => s.beyond ?? s;
 
 type Span = Pick<Burst, 'start' | 'end'>;
 const diesIn = (s: Sample, w: Span) => s.pull.deaths.some((d) => d.guid === s.player.guid && d.t >= w.start && d.t < w.end - CUT_SLACK_MS);
@@ -61,7 +63,8 @@ export const canPairBursts = (me: Sample, ref: Sample) =>
   !isHealer(me.player) && burstsRead(me.player) && burstsRead(ref.player) && (me.player.bursts?.length ?? 0) + (ref.player.bursts?.length ?? 0) > 0;
 
 /** Os bursts pareados por ordem, até onde os dois estavam vivos. O que sobrar de um lado fica sem par. */
-export function pairBursts(me: Sample, ref: Sample): BurstPair[] {
+export function pairBursts(me: Sample, reference: Sample): BurstPair[] {
+  const ref = whole(reference);
   const a = me.player.bursts ?? [];
   // o que a referência fez depois da sua morte (ou do fim do seu pull) não é um burst que você deixou de usar;
   // para faltar, metade da janela tem de caber no seu tempo vivo
@@ -90,7 +93,8 @@ export function pairBursts(me: Sample, ref: Sample): BurstPair[] {
 export const critRate = (b: Pick<Burst, 'hits' | 'crits'> | null) => (b && b.hits > 0 ? b.crits / b.hits : null);
 
 /** Os casts de um player numa janela, contados do cooldown (com o preparo antes), e o tempo parado dela. */
-export function burstLane(s: Sample, from: number, to: number) {
+export function burstLane(sample: Sample, from: number, to: number) {
+  const s = whole(sample);
   const start = Math.max(0, from - BURST_LEAD_MS);
   return {
     casts: castsIn(s.player, start, to).map((c) => ({ ...c, t: c.t + start - from })),
@@ -101,7 +105,7 @@ export function burstLane(s: Sample, from: number, to: number) {
 /** As habilidades que a referência usou mais vezes na janela dela. */
 export function burstMissing(me: Sample, ref: Sample, p: BurstPair) {
   const [mine, theirs] = [p.mine ?? p.ref!, p.ref ?? p.mine!];
-  const w = { myCasts: castsIn(me.player, mine.start, mine.end), refCasts: castsIn(ref.player, theirs.start, theirs.end) } as AdvantageWindow;
+  const w = { myCasts: castsIn(me.player, mine.start, mine.end), refCasts: castsIn(whole(ref).player, theirs.start, theirs.end) } as AdvantageWindow;
   return castDiff(w, relevantSpells(me, ref));
 }
 
@@ -114,7 +118,7 @@ export interface CooldownDamage {
   bursts: { mine: Burst; ref: Burst } | null;
   /** quanto tempo se compara */
   ms: number;
-  /** você ou ela não chegou ao fim da janela: não se compara */
+  /** a luta de um dos dois acabou no meio da janela, ou a referência morreu nela: não se compara */
   cut: boolean;
 }
 
@@ -126,19 +130,19 @@ export function pairedWindow(me: Sample, ref: Sample, w: BurstWindow): BurstWind
 
 /**
  * O dano dos dois na janela de um uso de cooldown. Se o uso abriu um burst nos dois, é o do burst; senão, o da
- * linha do tempo de 5 s nos 20 s seguintes (aproximado, sem golpes nem críticos).
+ * linha do tempo de 5 s nos 20 s seguintes (aproximado, sem golpes nem críticos). A sua morte não corta, como
+ * nos bursts (`cutShort`).
  */
-export function cooldownDamage(me: Sample, ref: Sample, w: BurstWindow): CooldownDamage {
+export function cooldownDamage(me: Sample, reference: Sample, w: BurstWindow): CooldownDamage {
+  const ref = whole(reference);
   const burstAt = (s: Sample, t?: number) => s.player.bursts?.find((b) => b.start === t) ?? null;
   const [mine, theirs] = [burstAt(me, w.mine?.start), burstAt(ref, w.ref?.start)];
   if (mine && theirs) return { you: mine.damage, other: theirs.damage, bursts: { mine, ref: theirs }, ms: Math.max(mine.end - mine.start, theirs.end - theirs.start), cut: cutShort(ref, mine, theirs) };
   const side = (s: Sample, start?: number) => (start == null ? null : damageBetween(timelineOf(s.player), start, start + BURST_WINDOW_MS));
-  const short = (s: Sample, start?: number) => {
-    if (start == null) return false;
-    const w = { start, end: start + BURST_WINDOW_MS };
-    return w.end - CUT_SLACK_MS > s.pull.analyzedMs || diesIn(s, w);
-  };
-  return { you: side(me, w.mine?.start), other: side(ref, w.ref?.start), bursts: null, ms: BURST_WINDOW_MS, cut: short(me, w.mine?.start) || short(ref, w.ref?.start) };
+  const window = (start: number): Span => ({ start, end: start + BURST_WINDOW_MS });
+  const ends = (s: Sample, start?: number) => start != null && window(start).end - CUT_SLACK_MS > s.pull.analyzedMs;
+  const cut = ends(me, w.mine?.start) || ends(ref, w.ref?.start) || (w.ref != null && diesIn(ref, window(w.ref.start)));
+  return { you: side(me, w.mine?.start), other: side(ref, w.ref?.start), bursts: null, ms: BURST_WINDOW_MS, cut };
 }
 
 // ---- momentos

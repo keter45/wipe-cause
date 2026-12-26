@@ -12,6 +12,11 @@ import { perfMsg } from './performance.i18n';
 export interface Sample {
   pull: Pull;
   player: PlayerStats;
+  /**
+   * Um top é lido só até o seu tempo vivo. Se você morreu, aqui vem ele um pouco além disso, para fechar a
+   * janela em que você morreu. Só as janelas usam: o resto compara o mesmo tempo vivo.
+   */
+  beyond?: Sample;
 }
 
 /** Cooldowns longos: menor intervalo visto entre dois usos (por player) a partir disto. */
@@ -278,7 +283,7 @@ export interface BurstWindow {
 
 export function burstSide(s: Sample, start: number): BurstSide {
   const casts: BurstCast[] = [];
-  for (const c of castsOf(s.player))
+  for (const c of castsOf((s.beyond ?? s).player))
     for (const t of c.times) if (t >= start - BURST_LEAD_MS && t <= start + BURST_WINDOW_MS) casts.push({ spellId: c.spellId, name: c.name, dt: t - start });
   casts.sort((a, b) => a.dt - b.dt || a.name.localeCompare(b.name));
   return { start, casts };

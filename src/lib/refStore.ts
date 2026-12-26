@@ -5,7 +5,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { isHealer, type Sample } from './performance';
-import { compareCut, loadTop, type TopRanking, type TopSample } from './wclApi';
+import { beyondCut, compareCut, loadTop, type TopRanking, type TopSample } from './wclApi';
 
 interface Choice {
   tops: TopRanking[] | null;
@@ -44,14 +44,25 @@ export function useTopChoice(key: string): { tops: TopRanking[] | null; top: Top
 const KEEP_SAMPLES = 40;
 const samples = new Map<string, Promise<TopSample>>();
 
-const sampleKey = (top: TopRanking, me: Sample) => [topKey(top), compareCut(me), ...(isHealer(me.player) ? [me.pull.startMs, me.player.guid] : [])].join('|');
+const sampleKey = (top: TopRanking, me: Sample) => [topKey(top), compareCut(me), beyondCut(me) ?? '', ...(isHealer(me.player) ? [me.pull.startMs, me.player.guid] : [])].join('|');
+
+/**
+ * A última leitura pedida de cada top. A próxima espera por ela: o log fica guardado quando a primeira
+ * termina, e duas juntas (o pull aberto e o mais longo da noite) baixariam o mesmo log duas vezes.
+ */
+const reading = new Map<string, Promise<TopSample>>();
 
 export function loadSample(top: TopRanking, me: Sample, index: number): Promise<TopSample> {
   const key = sampleKey(top, me);
   const known = samples.get(key);
   if (known) return known;
-  const p = loadTop(top, me, index);
+  const load = () => loadTop(top, me, index);
+  const before = reading.get(topKey(top));
+  const p = before ? before.then(load, load) : load();
   samples.set(key, p);
+  reading.set(topKey(top), p);
+  const done = () => void (reading.get(topKey(top)) === p && reading.delete(topKey(top)));
+  p.then(done, done);
   // falhou: a próxima vez tenta de novo
   p.catch(() => samples.delete(key));
   if (samples.size > KEEP_SAMPLES) samples.delete(samples.keys().next().value!);
