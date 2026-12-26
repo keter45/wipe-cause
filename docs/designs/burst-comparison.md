@@ -158,6 +158,8 @@ Não achamos ferramenta que divida a diferença entre dois jogadores em causas. 
 - **Janela cortada (2026-12-25).** Nas mesmas 144, 14 tinham um burst em que a janela da referência acabou antes: a
   aba Bursts dava uma diferença e Cooldowns dizia "cortado" (16 usos). Agora as duas dizem "cortado". Em outros 11
   pares a referência morreu no meio da janela, e eles também deixam de ser comparados.
+- **A sua morte num cooldown sem burst (2026-12-25).** Em 178 comparações, 19 usos diziam "cortado" por causa dela.
+  Agora os 19 mostram a perda. Nenhuma janela em que a luta acabou ou a referência morreu passou a ser comparada.
 - **O maior momento (2026-12-25).** Em 83 das 144 ele é um burst, e "Onde perdeu dano" não o mostrava. Agora mostra.
 - **Dano em escudo de inimigo (2026-12-25).** O app contava só o que tirava vida. Com o escudo, o dano da raide
   subiu 15,5% no Vashnik, 8,2% no Ula'tek mítico, cerca de 4% no Nek'zali e 3% no The Coiled Altar.
@@ -252,12 +254,15 @@ absorvido inteiro também conta: no log ele é um `*_MISSED` com `ABSORB`; na AP
   números da causa aberta em `PairBars`. Abre na causa que mais custou. Causa a seu favor em 1% ou
   mais fica em verde.
 - **`perf/NightStrip.tsx`:** uma barra por pull com a % da referência no mesmo tempo. Contra um top, usa a
-  linha do tempo dele no corte do seu pull mais longo: no máximo uma análise a mais, sem baixar de novo.
+  linha do tempo dele no corte do seu pull mais longo: no máximo uma análise a mais, sem baixar de novo. As duas
+  leituras do mesmo top vão uma de cada vez (`refStore.ts`): juntas, na primeira abertura, baixavam o log em dobro.
 - **`perf/Bursts.tsx`:** o mapa (duas faixas ligadas por ordem) e uma linha por burst: horário, "+14 s" quando
   passa de 5 s, cooldowns com ícone, duas barras de dano, diferença e crítico dos dois na mesma régua, com o
   número de golpes na dica. O clique abre o `CastTimeline` que já existe e "A menos"; o ▶ do vídeo fica na linha.
   Janela cortada, de qualquer lado, aparece como "cortado", sem diferença: a luta de um dos dois acabou no meio, ou a
-  referência morreu nela. A sua morte não corta, porque é ela que explica a perda. A regra é a mesma em Cooldowns.
+  referência morreu nela. A sua morte não corta, porque é ela que explica a perda. A regra é a mesma em Cooldowns,
+  abrindo burst ou não. Contra um top, que só é lido até o seu tempo vivo, essa janela fecha com uma segunda leitura
+  dele, até 20 s além da sua morte e sem passar do fim do seu pull (`Sample.beyond`). Só as janelas a usam.
   Burst sem par fica na lista: "não usou", com o seu dano naquele trecho, ou "só você". O da referência que
   começou perto da sua morte (menos de meia janela antes) não conta como falta.
 - **`perf/DamageCompare.tsx`:** as duas barras, a diferença e o crítico numa peça só, usada na aba Bursts, nos

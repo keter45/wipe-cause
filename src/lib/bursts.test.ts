@@ -173,8 +173,32 @@ describe('o dano na janela de um cooldown', () => {
     expect(cooldownDamage(me, ref, at(120_000, null))).toMatchObject({ you: 400, other: null });
   });
 
-  it('a vida ou a luta acabou no meio: não compara', () => {
+  const died = (s: Sample, t: number): Sample => ({ ...s, pull: { ...s.pull, deaths: [death(s.player.guid, t)] }, player: { ...s.player, aliveMs: t, damageTimeline: s.player.damageTimeline!.map((v, i) => (i * 5_000 < t ? v : 0)) } });
+
+  it('a luta acabou no meio, ou a referência morreu nele: não compara', () => {
     expect(cooldownDamage(me, ref, at(190_000, 120_000)).cut).toBe(true);
+    expect(cooldownDamage(me, ref, at(120_000, 190_000)).cut).toBe(true);
+    expect(cooldownDamage(me, died(ref, 125_000), at(120_000, 120_000)).cut).toBe(true);
+  });
+
+  it('a sua morte logo depois do uso é perda, com a diferença', () => {
+    expect(cooldownDamage(died(me, 125_000), ref, at(120_000, 120_000))).toEqual({ you: 100, other: 400, bursts: null, ms: 20_000, cut: false });
+  });
+
+  // o log do top só vai até a sua morte: a janela em que você morreu fecha com o que ele fez depois (`beyond`)
+  it('contra um top também: em Cooldowns, em Bursts e nos momentos', () => {
+    const whole = sample('T', [burst(120_000, 1200)]);
+    const top: Sample = {
+      pull: { ...whole.pull, analyzedMs: 125_000 },
+      player: { ...whole.player, aliveMs: 125_000, damageTimeline: flat(100, 25), bursts: [burst(120_000, 300, 125_000)] },
+      beyond: { ...whole, pull: { ...whole.pull, analyzedMs: 145_000 } },
+    };
+    const none = died(sample('A', []), 125_000);
+    expect(cooldownDamage(none, top, at(121_000, 121_000))).toMatchObject({ you: 80, other: 400, cut: false });
+    const mine = died(sample('A', [burst(120_000, 300)]), 125_000);
+    expect(pairBursts(mine, top)[0]).toMatchObject({ you: 300, other: 1200, diff: -0.75, cut: false });
+    expect(cooldownDamage(mine, top, at(120_000, 120_000))).toMatchObject({ you: 300, other: 1200, cut: false });
+    expect(lossMoments(mine, top)[0]).toMatchObject({ target: { kind: 'burst', n: 1 }, lost: 900 });
   });
 });
 
