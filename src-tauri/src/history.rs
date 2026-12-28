@@ -171,6 +171,8 @@ fn save_in(dir: &Path, report: &LogReport, log_path: &str) -> Result<(), String>
 
     let _one = lock();
     let mut index = load_index(dir)?;
+    // a cópia enxuta é da versão anterior: sai já, sem depender das datas (o relógio pode ter voltado)
+    remove_compacts(dir, &id);
     store::write_atomic(&report_path(dir, &id), &bytes).map_err(|e| e.to_string())?;
     let pinned = index.iter().find(|e| e.id == id).is_some_and(|e| e.pinned);
     index.retain(|e| e.id != id);
@@ -262,8 +264,7 @@ fn set_pinned_in(dir: &Path, id: &str, pinned: bool) -> Result<(), String> {
 
 fn remove(dir: &Path, index: &mut Vec<HistoryEntry>, id: &str) {
     let _ = std::fs::remove_file(report_path(dir, id));
-    let _ = std::fs::remove_file(compact_path(dir, id));
-    let _ = std::fs::remove_file(old_compact_path(dir, id));
+    remove_compacts(dir, id);
     index.retain(|e| e.id != id);
 }
 
@@ -309,14 +310,27 @@ pub struct TrendNight {
     pub report: serde_json::Value,
 }
 
-/// O corte atual. Mudou o que `compact` tira? Troque o nome: o arquivo antigo vira o novo sem abrir o .gz.
+/// O corte atual. Mudou o que `compact` tira? Troque o nome e passe o atual para `old_compact_paths`:
+/// a cópia é refeita do .gz.
 fn compact_path(dir: &Path, id: &str) -> PathBuf {
-    dir.join(format!("{id}.trends.json"))
+    dir.join(format!("{id}.trends2.json"))
 }
 
-/// Cortes anteriores (com as posições do replay e a rotação inteira: 500 MB em 65 noites).
-fn old_compact_path(dir: &Path, id: &str) -> PathBuf {
-    dir.join(format!("{id}.compact.json"))
+/// Cópias de versões anteriores do app. Não servem de fonte: podiam ter sido feitas de uma análise já
+/// trocada e ficar com data mais nova que a dela. Só são apagadas.
+fn old_compact_paths(dir: &Path, id: &str) -> [PathBuf; 2] {
+    [dir.join(format!("{id}.trends.json")), dir.join(format!("{id}.compact.json"))]
+}
+
+fn remove_old_compacts(dir: &Path, id: &str) {
+    for old in old_compact_paths(dir, id) {
+        let _ = std::fs::remove_file(old);
+    }
+}
+
+fn remove_compacts(dir: &Path, id: &str) {
+    let _ = std::fs::remove_file(compact_path(dir, id));
+    remove_old_compacts(dir, id);
 }
 
 /// Da rotação, só o que a Evolução e o Solo usam (nota, achados, CDs, tempo parado).
@@ -406,13 +420,27 @@ fn sorted_index(dir: &Path) -> Result<Vec<HistoryEntry>, String> {
     Ok(index)
 }
 
-/// Em dia com a análise completa (o .gz)?
+/// Em dia com a análise completa (o .gz)? Com a mesma data não dá para saber qual veio depois: refaz.
 fn fresher_than_report(dir: &Path, path: &Path, id: &str) -> bool {
-    matches!((modified(path), modified(&report_path(dir, id))), (Some(c), Some(g)) if c >= g)
+    matches!((modified(path), modified(&report_path(dir, id))), (Some(c), Some(g)) if c > g)
 }
 
-/// A versão enxuta da noite, em JSON: lida do disco, ou refeita (do corte antigo, se em dia, senão
-/// da análise completa) e gravada.
+/// A versão da análise completa (data e tamanho do .gz).
+fn report_version(dir: &Path, id: &str) -> Option<(SystemTime, u64)> {
+    std::fs::metadata(report_path(dir, id)).and_then(|m| Ok((m.modified()?, m.len()))).ok()
+}
+
+/// Guarda a versão enxuta feita da versão `from` da análise. Se a noite foi salva de novo (ou apagada)
+/// enquanto a cópia era feita, não guarda: a antiga ficaria valendo como a mais nova.
+fn store_compact(dir: &Path, id: &str, from: Option<(SystemTime, u64)>, json: &str) {
+    let _one = lock();
+    if from.is_some() && report_version(dir, id) == from {
+        let _ = store::write_atomic(&compact_path(dir, id), json.as_bytes());
+        remove_old_compacts(dir, id);
+    }
+}
+
+/// A versão enxuta da noite, em JSON: lida do disco, ou refeita da análise completa e gravada.
 fn compact_json(dir: &Path, id: &str) -> Option<String> {
     let cp = compact_path(dir, id);
     if fresher_than_report(dir, &cp, id) {
@@ -421,15 +449,9 @@ fn compact_json(dir: &Path, id: &str) -> Option<String> {
             return Some(s);
         }
     }
-    let old = old_compact_path(dir, id);
-    let from_old = fresher_than_report(dir, &old, id).then(|| std::fs::read_to_string(&old).ok().and_then(|s| serde_json::from_str(&s).ok())).flatten();
-    let source = match from_old {
-        Some(v) => v,
-        None => load_in(dir, id).ok()?,
-    };
-    let s = serde_json::to_string(&compact(source)).ok()?;
-    let _ = store::write_atomic(&cp, s.as_bytes());
-    let _ = std::fs::remove_file(&old);
+    let from = report_version(dir, id);
+    let s = serde_json::to_string(&compact(load_in(dir, id).ok()?)).ok()?;
+    store_compact(dir, id, from, &s);
     Some(s)
 }
 
@@ -475,17 +497,43 @@ mod tests {
     }
 
     #[test]
-    fn old_compact_copies_become_the_new_cut_without_the_full_report() {
-        let dir = std::env::temp_dir().join(format!("wipe-history-cut-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        save_in(&dir, &fixture_report(), r"C:logsb.txt").unwrap();
-        let id = list_in(&dir).unwrap()[0].id.clone();
-        // corte antigo com uma marca que a análise completa não tem: o novo sai dele, não do .gz
-        std::thread::sleep(std::time::Duration::from_millis(20));
-        std::fs::write(old_compact_path(&dir, &id), r#"{"pulls":[{"tracks":{},"mark":1}]}"#).unwrap();
-        let s = compact_json(&dir, &id).unwrap();
-        assert_eq!(serde_json::from_str::<serde_json::Value>(&s).unwrap(), serde_json::json!({ "pulls": [{ "mark": 1 }] }));
-        assert!(compact_path(&dir, &id).exists() && !old_compact_path(&dir, &id).exists());
+    fn copies_from_older_app_versions_are_made_again_from_the_report() {
+        let dir = store::test_dir("history-trends-formats");
+        save_in(&dir, &fixture_report(), "C:/logs/a.txt").unwrap();
+        let id = entry_id("C:/logs/a.txt");
+        // mais novas que a análise, mas com outra noite dentro
+        let later = modified(&report_path(&dir, &id)).unwrap() + std::time::Duration::from_secs(60);
+        for old in old_compact_paths(&dir, &id) {
+            std::fs::write(&old, r#"{"pulls":[{"mark":1}]}"#).unwrap();
+            std::fs::File::options().write(true).open(&old).unwrap().set_modified(later).unwrap();
+        }
+        let report: serde_json::Value = serde_json::from_str(&compact_json(&dir, &id).unwrap()).unwrap();
+        assert_eq!(report, compact(load_in(&dir, &id).unwrap()));
+        assert!(compact_path(&dir, &id).exists());
+        assert!(old_compact_paths(&dir, &id).iter().all(|p| !p.exists()));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn saving_again_drops_the_trends_copy_even_if_the_clock_went_back() {
+        let dir = store::test_dir("history-trends-clock");
+        let mut report = fixture_report();
+        save_in(&dir, &report, "C:/logs/a.txt").unwrap();
+        let id = entry_id("C:/logs/a.txt");
+        compact_json(&dir, &id).unwrap();
+        // a cópia foi feita com o relógio três horas adiantado
+        let later = modified(&report_path(&dir, &id)).unwrap() + std::time::Duration::from_secs(3 * 3600);
+        std::fs::File::options().write(true).open(compact_path(&dir, &id)).unwrap().set_modified(later).unwrap();
+        for old in old_compact_paths(&dir, &id) {
+            std::fs::write(old, "{}").unwrap();
+        }
+
+        report.pulls.truncate(1);
+        save_in(&dir, &report, "C:/logs/a.txt").unwrap();
+        assert!(!compact_path(&dir, &id).exists());
+        assert!(old_compact_paths(&dir, &id).iter().all(|p| !p.exists()));
+        let trends = trends_in(&dir).unwrap();
+        assert_eq!(trends[0].report["pulls"].as_array().unwrap().len(), 1);
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -626,6 +674,38 @@ mod tests {
         let list = list_in(&dir).unwrap();
         assert_eq!(list.len(), 9);
         assert!(list[0].pinned && list[0].id == pinned);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_trends_copy_of_an_older_version_is_not_kept() {
+        let dir = store::test_dir("history-trends-old");
+        let mut report = fixture_report();
+        save_in(&dir, &report, "C:/logs/a.txt").unwrap();
+        let id = entry_id("C:/logs/a.txt");
+        let pulls = |s: &str| serde_json::from_str::<serde_json::Value>(s).unwrap()["pulls"].as_array().unwrap().len();
+        let from = report_version(&dir, &id);
+        let old = compact_json(&dir, &id).unwrap();
+        assert_eq!(pulls(&old), 3);
+
+        // a noite é salva de novo antes de a cópia da versão antiga ser guardada
+        report.pulls.truncate(1);
+        save_in(&dir, &report, "C:/logs/a.txt").unwrap();
+        store_compact(&dir, &id, from, &old);
+        assert_eq!(pulls(&compact_json(&dir, &id).unwrap()), 1);
+
+        // cópia antiga com a mesma data da análise: refaz
+        std::fs::write(compact_path(&dir, &id), &old).unwrap();
+        let copy = std::fs::File::options().write(true).open(compact_path(&dir, &id)).unwrap();
+        copy.set_modified(modified(&report_path(&dir, &id)).unwrap()).unwrap();
+        drop(copy);
+        assert_eq!(pulls(&compact_json(&dir, &id).unwrap()), 1);
+
+        // apagada no meio: a cópia não volta
+        let from = report_version(&dir, &id);
+        delete_in(&dir, &id).unwrap();
+        store_compact(&dir, &id, from, &old);
+        assert!(!compact_path(&dir, &id).exists());
         std::fs::remove_dir_all(&dir).ok();
     }
 
