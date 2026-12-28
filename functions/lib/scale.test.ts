@@ -310,6 +310,56 @@ describe('kv() metadata, zero-body head(), paginação e delete paralelo limitad
     expect((await db.night(G, 'n1'))?.size).toBe(31 * 16);
   });
 
+  it('commit no KV tolera lag de consistência eventual quando list() ainda não mostra report/replays', async () => {
+    const { db } = makeSqliteDb();
+    const mock = makeMockKv();
+    // simula list() atrasado: os blobs existem em get(), mas ainda não aparecem em list()
+    mock.ns.list = async () => {
+      mock.counts.lists++;
+      return { keys: [], list_complete: true };
+    };
+    const env: Env = { DB: db, FILES: kv(mock.ns), SESSION_SECRET: SECRET };
+    const token = await signSession(SECRET, { u: 1, n: 'A', g: { [G]: 'Officer' }, e: Date.now() + 60_000 });
+    const h = { authorization: `Bearer ${token}`, 'content-type': 'application/json' };
+    await handle(
+      new Request(`https://t/api/g/${G}/blob?night=lag1&part=report`, {
+        method: 'PUT',
+        headers: { authorization: `Bearer ${token}`, 'content-length': '24' },
+        body: new ArrayBuffer(24),
+      }),
+      env,
+    );
+    await handle(
+      new Request(`https://t/api/g/${G}/blob?night=lag1&part=replays`, {
+        method: 'PUT',
+        headers: { authorization: `Bearer ${token}`, 'content-length': '40' },
+        body: new ArrayBuffer(40),
+      }),
+      env,
+    );
+    mock.counts.gets = 0;
+    mock.counts.lists = 0;
+    const c = await handle(
+      new Request(`https://t/api/g/${G}/commit`, {
+        method: 'POST',
+        headers: h,
+        body: JSON.stringify({ night: 'lag1', entry: { title: 'x', raidStartMs: 1000 }, pulls: [], packed: true, size: 1, guild: { name: 'G', serverName: 'S', region: 'US' } }),
+      }),
+      env,
+    );
+    expect(c.status).toBe(200);
+    expect(mock.counts.lists).toBe(1);
+    expect(mock.counts.gets).toBe(2);
+    expect((await db.night(G, 'lag1'))?.size).toBe(64);
+  });
+
+  it('shared() mantém exatidão com milhares de timestamps no mesmo bucket de 20s', () => {
+    const dense = Array.from({ length: 2000 }, (_, i) => `1:16:${100_000 + i * 5}`);
+    const probe = ['1:16:100000', '1:16:129994', '1:16:129995'];
+    expect(shared(probe, dense)).toEqual(sharedRef(probe, dense));
+    expect(shared(dense.slice(0, 50), dense).length).toBe(50);
+  });
+
   it('delete() usa concorrência limitada a 10 e propaga erro sem abrir novas chaves', async () => {
     const mock = makeMockKv({ deleteDelayMs: 15 });
     const keys = Array.from({ length: 25 }, (_, i) => `k/${i}`);
@@ -519,10 +569,12 @@ describe('SQLite: índice, holdsSite PK, PUT /blob leve, status/history_list e E
     expect(mockKv.counts.gets).toBe(0);
     expect(mockKv.counts.getWithMeta).toBe(0);
 
-    // mismatch retorna 200 com o corpo
-    const mismatch = await req(token, '"stale"');
-    expect(mismatch.status).toBe(200);
-    expect(new Uint8Array(await mismatch.arrayBuffer())).toEqual(new Uint8Array(payload));
+    // mismatch e 'w/' minúsculo (inválido per RFC 9110) retornam 200 com o corpo
+    for (const inm of ['"stale"', `w/${etag!}`]) {
+      const mismatch = await req(token, inm);
+      expect(mismatch.status).toBe(200);
+      expect(new Uint8Array(await mismatch.arrayBuffer())).toEqual(new Uint8Array(payload));
+    }
 
     // R2
     let r2Gets = 0;

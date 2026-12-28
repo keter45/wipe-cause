@@ -50,6 +50,7 @@ const split = (key: string) => {
 /** Índice por boss e janela de `SAME_PULL_MS` para comparar pulls em O(|a| + |b|) sem perder exatidão. */
 function buildPullIndex(keys: readonly string[]): PullIndex {
   const index: PullIndex = new Map();
+  let bucketSets: WeakMap<number[], Set<number>> | null = null;
   for (const k of keys) {
     const { boss, at } = split(k);
     if (!Number.isFinite(at)) continue;
@@ -61,10 +62,25 @@ function buildPullIndex(keys: readonly string[]): PullIndex {
     }
     let list = byBucket.get(bucket);
     if (!list) {
-      list = [at];
-      byBucket.set(bucket, list);
-    } else if (list[list.length - 1] !== at && !list.includes(at)) {
+      byBucket.set(bucket, [at]);
+      continue;
+    }
+    if (list[list.length - 1] === at) continue;
+    let seen = bucketSets?.get(list);
+    if (seen) {
+      if (seen.has(at)) continue;
+      seen.add(at);
       list.push(at);
+    } else if (list.length < 8) {
+      if (!list.includes(at)) list.push(at);
+    } else {
+      if (!bucketSets) bucketSets = new WeakMap();
+      seen = new Set(list);
+      bucketSets.set(list, seen);
+      if (!seen.has(at)) {
+        seen.add(at);
+        list.push(at);
+      }
     }
   }
   return index;

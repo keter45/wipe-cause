@@ -149,8 +149,8 @@ export interface Blobs {
   get(key: string): Promise<ReadableStream | ArrayBuffer | null>;
   /** lê o blob junto com o ETag quando o armazenamento fornece sem custo extra */
   getWithMeta?(key: string): Promise<{ body: ReadableStream | ArrayBuffer; etag: string | null } | null>;
-  /** tamanho em bytes, ou null se não existe */
-  head(key: string): Promise<number | null>;
+  /** tamanho em bytes, ou null se não existe (`exact`: ignora `list()` e lê direto via `get()` para evitar lag eventual do KV) */
+  head(key: string, exact?: boolean): Promise<number | null>;
   /** ETag sem ler o corpo do blob, ou null se indisponível */
   headEtag?(key: string): Promise<string | null>;
   /** tamanhos em bytes por chave com este prefixo (`null` = existe sem metadata); opcional */
@@ -184,7 +184,7 @@ export async function runBounded<T>(items: readonly T[], limit: number, fn: (ite
       }
     }
   };
-  await Promise.all(Array.from({ length: Math.min(Math.max(1, limit), items.length) }, worker));
+  await Promise.all(Array.from({ length: Math.min(Math.max(1, Math.floor(limit) || 1), items.length) }, worker));
   if (failed) throw firstError;
 }
 
@@ -429,8 +429,8 @@ export function kv(ns: KVNamespace): Blobs {
       const body = await ns.get(key, 'stream');
       return body ? { body, etag: null } : null;
     },
-    head: async (key) => {
-      if (ns.list) {
+    head: async (key, exact = false) => {
+      if (!exact && ns.list) {
         const res = await ns.list({ prefix: key, limit: 1 });
         const hit = res.keys[0];
         if (!hit || hit.name !== key) return null;

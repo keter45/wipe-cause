@@ -67,7 +67,7 @@ const fail = (status: number, code: string, detail?: unknown) => json({ error: c
 const isZstdHeader = (b: Uint8Array) => b.length >= 4 && b[0] === 0x28 && b[1] === 0xb5 && b[2] === 0x2f && b[3] === 0xfd;
 const isPackHeader = (b: Uint8Array) => b.length >= 4 && b[0] === 0x57 && b[1] === 0x43 && b[2] === 0x4b && b[3] === 0x31;
 
-const normalizeEtag = (tag: string) => tag.trim().replace(/^W\//i, '');
+const normalizeEtag = (tag: string) => tag.trim().replace(/^W\//, '');
 
 /** Comparação fraca de `If-None-Match` (RFC 9110 §13.1.2). */
 function etagMatches(header: string | null, etag: string | null): boolean {
@@ -672,7 +672,7 @@ async function guildRoute(req: Request, env: Env, guild: number, rest: string[])
     const sizeOf = async (part: string, checkMissing = false) => {
       const key = blobKey(guild, b.night, part);
       if (listed) {
-        if (!listed.has(key)) return checkMissing ? env.FILES.head(key) : null;
+        if (!listed.has(key)) return checkMissing ? env.FILES.head(key, true) : null;
         const cached = listed.get(key);
         if (cached != null) return cached;
       }
