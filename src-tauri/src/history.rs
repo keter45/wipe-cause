@@ -6,6 +6,7 @@ use flate2::{read::GzDecoder, write::GzEncoder, Compression};
 use serde::{Deserialize, Serialize};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Manager};
@@ -48,7 +49,7 @@ pub struct HistoryEntry {
     pub raid: Option<bool>,
 }
 
-fn history_dir(app: &AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn history_dir(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("history");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     Ok(dir)
@@ -118,14 +119,40 @@ fn entry_from_file(path: &Path, id: &str) -> Option<HistoryEntry> {
     })
 }
 
-fn report_path(dir: &Path, id: &str) -> PathBuf {
+pub(crate) fn report_path(dir: &Path, id: &str) -> PathBuf {
     dir.join(format!("{id}.json.gz"))
 }
 
 /// Um id do histórico (`entry_id`)? Ele vira nome de arquivo, e o link de visualização recebe o id
 /// de quem está de fora.
-fn valid_id(id: &str) -> bool {
+pub(crate) fn valid_id(id: &str) -> bool {
     id.len() == 16 && id.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+pub(crate) fn missing_msg() -> String {
+    pick("Análise não encontrada no histórico.", "Analysis not found in the history.")
+}
+
+/// Incrementado sempre que o conteúdo do histórico muda neste processo (save/delete).
+/// Permite invalidar o cache da Evolução mesmo em saves dentro do mesmo ms e mesmo tamanho,
+/// sem invalidar ao apenas fixar/desafixar uma noite.
+static CONTENT_GEN: AtomicU64 = AtomicU64::new(0);
+
+fn bump_content_gen() {
+    CONTENT_GEN.fetch_add(1, Ordering::Release);
+}
+
+/// Carimbo barato do índice (sem ler/fazer parse do JSON nem checar `Path::exists` em cada log).
+pub(crate) fn index_stamp(dir: &Path) -> Option<(u64, u64, u128)> {
+    let gen = CONTENT_GEN.load(Ordering::Acquire);
+    let meta = std::fs::metadata(index_path(dir)).ok()?;
+    let mtime_ns = meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos());
+    Some((gen, meta.len(), mtime_ns))
+}
+
+/// Chave da Evolução (id + saved_at + size), lida direto do índice sem `Path::exists` nos logs.
+pub(crate) fn trends_key_in(dir: &Path) -> Result<String, String> {
+    Ok(sorted_index(dir)?.iter().map(|e| format!("{}:{}:{};", e.id, e.saved_at, e.size)).collect())
 }
 
 fn save_index(dir: &Path, entries: &[HistoryEntry]) -> Result<(), String> {
@@ -161,6 +188,7 @@ fn save_in(dir: &Path, report: &LogReport, log_path: &str) -> Result<(), String>
         if index.iter().any(|e| e.id == id) {
             remove(dir, &mut index, &id);
             save_index(dir, &index)?;
+            bump_content_gen();
         }
         return Ok(());
     }
@@ -191,7 +219,11 @@ fn save_in(dir: &Path, report: &LogReport, log_path: &str) -> Result<(), String>
         log_exists: true,
         raid: Some(true),
     });
-    save_index(dir, &index)
+    let res = save_index(dir, &index);
+    if res.is_ok() {
+        bump_content_gen();
+    }
+    res
 }
 
 /// Fixadas primeiro, depois as mais recentes pela data da raid.
@@ -236,11 +268,10 @@ pub fn history_load(app: AppHandle, id: String) -> Result<serde_json::Value, Str
 }
 
 fn load_in(dir: &Path, id: &str) -> Result<serde_json::Value, String> {
-    let missing = || pick("Análise não encontrada no histórico.", "Analysis not found in the history.");
     if !valid_id(id) {
-        return Err(missing());
+        return Err(missing_msg());
     }
-    let file = std::fs::File::open(report_path(dir, id)).map_err(|_| missing())?;
+    let file = std::fs::File::open(report_path(dir, id)).map_err(|_| missing_msg())?;
     let mut json = String::new();
     GzDecoder::new(file).read_to_string(&mut json).map_err(|e| e.to_string())?;
     serde_json::from_str(&json).map_err(|e| e.to_string())
@@ -276,7 +307,11 @@ fn delete_in(dir: &Path, id: &str) -> Result<(), String> {
     let _one = lock();
     let mut index = load_index(dir)?;
     remove(dir, &mut index, id);
-    save_index(dir, &index)
+    let res = save_index(dir, &index);
+    if res.is_ok() {
+        bump_content_gen();
+    }
+    res
 }
 
 /// Apaga todas as análises não fixadas; devolve quantas saíram.
@@ -293,6 +328,7 @@ fn delete_unpinned_in(dir: &Path) -> Result<usize, String> {
         remove(dir, &mut index, id);
     }
     save_index(dir, &index)?;
+    bump_content_gen();
     Ok(ids.len())
 }
 
@@ -365,13 +401,7 @@ pub async fn history_trends(app: AppHandle) -> Result<Vec<TrendNight>, String> {
     tauri::async_runtime::spawn_blocking(move || trends_in(&dir)).await.map_err(|e| e.to_string())?
 }
 
-/// A Evolução para o link de visualização: o mesmo JSON do `history_trends`, montado direto dos
-/// arquivos compactos (sem ler e reescrever centenas de MB).
-pub fn trends_json(app: &AppHandle) -> Result<String, String> {
-    trends_json_in(&history_dir(app)?)
-}
-
-fn trends_json_in(dir: &Path) -> Result<String, String> {
+pub(crate) fn trends_json_in(dir: &Path) -> Result<String, String> {
     let mut out = String::from("[");
     for e in sorted_index(dir)? {
         let Some(report) = compact_json(dir, &e.id) else { continue };
@@ -441,6 +471,26 @@ fn trends_in(dir: &Path) -> Result<Vec<TrendNight>, String> {
             Some(TrendNight { id: e.id, title: e.title, raid_start_ms: e.raid_start_ms, report })
         })
         .collect())
+}
+
+#[cfg(test)]
+pub(crate) fn test_save_in(dir: &Path, report: &LogReport, log_path: &str) -> Result<(), String> {
+    save_in(dir, report, log_path)
+}
+
+#[cfg(test)]
+pub(crate) fn test_load_in(dir: &Path, id: &str) -> Result<serde_json::Value, String> {
+    load_in(dir, id)
+}
+
+#[cfg(test)]
+pub(crate) fn test_set_pinned_in(dir: &Path, id: &str, pinned: bool) -> Result<(), String> {
+    set_pinned_in(dir, id, pinned)
+}
+
+#[cfg(test)]
+pub(crate) fn test_delete_in(dir: &Path, id: &str) -> Result<(), String> {
+    delete_in(dir, id)
 }
 
 #[cfg(test)]
