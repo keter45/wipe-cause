@@ -190,7 +190,7 @@ hoje, agora com apelidos e escondidas).
 - Uma cópia só de leitura (nível, apelido, foco e escondida) vai para o localStorage
   `wipe-cause:mechanic-view`, que está em `SHARED_KEYS`: é por ela que o link de visualização e o site
   da guilda mostram o que quem compartilhou escolheu (Open Question 6). A fonte continua sendo o
-  `Tuning`; a Alternativa 2 rejeitada é guardar o apelido só ali. Os cortes em cache da Evolução (`<id>.trends.json`) guardam o pull cru; a camada
+  `Tuning`; a Alternativa 2 rejeitada é guardar o apelido só ali. Os cortes em cache da Evolução (`<id>.trends2.json`) guardam o pull cru; a camada
   roda na leitura.
 - Mudanças do Avançado (tolerância, stacks, culpa, "Não analisar") continuam indo ao núcleo e pedem
   reanálise, como hoje.
