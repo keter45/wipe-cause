@@ -18,6 +18,9 @@ describe('pulls do tier', () => {
     const a = [pull({ startMs: T0 }), pull({ startMs: T0 + 600_000 })];
     const b = [pull({ startMs: T0 + 5_000 }), pull({ startMs: T0 + 1_200_000 })];
     expect(mergePulls(a, b).map((p) => p.startMs)).toEqual([T0, T0 + 600_000, T0 + 1_200_000]);
+    // fronteira de bucket de 20s: 39_998 descartado (diff 19_999), 39_999 mantido (diff 20_000), 59_998 descartado
+    const edge = mergePulls([pull({ startMs: 19_999 })], [pull({ startMs: 39_998 }), pull({ startMs: 39_999 })], [pull({ startMs: 59_998 })]);
+    expect(edge.map((p) => p.startMs)).toEqual([19_999, 39_999]);
   });
 
   it('lê os fights dos reports, com a noite no fuso do PC e sem pulls falsos', () => {
@@ -159,7 +162,7 @@ describe('grupos de comparação', () => {
   const rio = { slug: 'r', name: 'R', starts: {}, encounters: [{ slug: 'a', name: 'Alpha' }, { slug: 'b', name: 'Beta' }] };
 
   it('guildas com o mesmo nome em reinos diferentes não se confundem', () => {
-    const gs = parseRioRankings([{ raidRankings: [row('Dynamic', 'azralon', ['a', 'b'], 30), row('Dynamic', 'stormrage', ['a', 'b'], 90)] }]);
+    const gs = parseRioRankings([{ raidRankings: [row('Dynamic', 'azralon', ['a', 'b'], 30), row('Dynamic', 'azralon', ['a', 'b'], 55), row('', 'azralon', ['a'], 10), row('Dynamic', 'stormrage', ['a', 'b'], 90)] }]);
     expect(gs).toHaveLength(2);
     const [v] = versusRealm(gs, { name: 'Dynamic', realm: 'azralon' }, [{ encounterId: 10, name: 'Alpha' }], rio);
     expect(v.ours).toBe(30);

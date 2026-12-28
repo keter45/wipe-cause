@@ -193,6 +193,18 @@ describe('noite salva duas vezes', () => {
     expect(dedupeNights([a, b, c]).map((n) => n.id)).toEqual(['a', 'c']);
     expect(trendBosses(byGroup([a, b, c], 'all').nights)[0].nights).toBe(2);
   });
+
+  it('dedupeNights respeita a fronteira exata de 20s entre buckets adjacentes', () => {
+    // 19_999 está no bucket 0; 39_998 (diff 19_999) é duplicado e descartado;
+    // 39_999 (diff 20_000) é distinto e entra no bucket 1; 59_998 (diff 19_999 de 39_999) é descartado.
+    const n1 = { id: 'n1', title: 'a', raidStartMs: 0, pulls: [fx.pull(0, 19_999, 60_000)] };
+    const n2 = { id: 'n2', title: 'b', raidStartMs: 0, pulls: [fx.pull(1, 39_998, 60_000), fx.pull(2, 39_999, 60_000)] };
+    const n3 = { id: 'n3', title: 'c', raidStartMs: 0, pulls: [fx.pull(3, 59_998, 60_000)] };
+    expect(dedupeNights([n1, n2, n3]).map((n) => [n.id, n.pulls.map((p) => p.startMs)])).toEqual([
+      ['n1', [19_999]],
+      ['n2', [39_999]],
+    ]);
+  });
 });
 
 describe('destaques da prog', () => {

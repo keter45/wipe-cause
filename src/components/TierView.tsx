@@ -3,6 +3,7 @@ import { RefreshCw } from 'lucide-react';
 import { useViewedNights } from '../lib/mechanicView';
 import { historyKey, loadNights, nightsKey, useCached, useKept, type Loadable } from '../lib/pageCache';
 import { byGroup, tierBoard, type NightInput } from '../lib/trends';
+import type { PullAnalysisCache } from '../lib/night';
 import { isPtr, tierRaidOf, tierReleaseMs, tierStatus, wholeTier } from '../lib/raids';
 import { scopeNights, tierLabel, useTier } from '../lib/tierScope';
 import type { WclGuild } from '../lib/wclApi';
@@ -156,7 +157,16 @@ function TierViewInner({ guild: ownGuild, history = [], onAnalyzeAll = null, bus
       refresh,
     ).data ?? NO_TYPICAL;
 
-  const boards = useKept('tier:boards', [guildNights, raid, difficulty], () => (guildNights && difficulty ? bossBoards(guildNights, raid, difficulty) : []));
+  // um único cache por cálculo compartilha analyzePull/scorePull entre boards, board do tier e títulos
+  const { boards, awards, titles } = useKept('tier:boards', [guildNights, raid, difficulty], () => {
+    const cache: PullAnalysisCache = new Map();
+    const bs = guildNights && difficulty ? bossBoards(guildNights, raid, difficulty, cache) : [];
+    const b = tierBoardOf(bs, cache);
+    const aw = tierAwards(b);
+    // títulos: todo mundo que jogou a prog (placar sem corte), docs/designs/tier-titles.md
+    const ti = bs.length ? tierTitles(tierBoard(bs.map((x) => x.trends.nights), 0, cache), b.awards.mostWorsened) : [];
+    return { boards: bs, awards: aw, titles: ti };
+  });
   // região e mundo: só as guildas que fecharam a raide (a mesma conquista); o realm, todas. Uma lista por
   // raide do tier; a contagem de guildas é a da raide principal
   const peerLists = useMemo(
@@ -169,10 +179,6 @@ function TierViewInner({ guild: ownGuild, history = [], onAnalyzeAll = null, bus
     [guild, rioRaids, peerLists, progs],
   );
   const best = useMemo(() => bestBoss(versus), [versus]);
-  const board = useKept('tier:board', [boards], () => tierBoardOf(boards));
-  const awards = useKept('tier:awards', [board], () => tierAwards(board));
-  // títulos: todo mundo que jogou a prog (placar sem corte), docs/designs/tier-titles.md
-  const titles = useKept('tier:titles', [boards, board], () => (boards.length ? tierTitles(tierBoard(boards.map((b) => b.trends.nights), 0), board.awards.mostWorsened) : []));
   const facts = useKept('tier:facts', [pulls, times, progs, boards, difficulty], () => (pulls && times ? tierFacts(pulls, progs, boards, times, difficulty) : null));
 
   const raidStartMs = useMemo(() => {
