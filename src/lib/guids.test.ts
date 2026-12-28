@@ -36,6 +36,23 @@ describe('GUIDs do WCL e do log', () => {
         name: 'Kuraa-Azralon-US',
         defensivesUsed: [{ spellId: 1, name: 'd', t: 1, source: fake }],
         buffsReceived: [{ spellId: 2, name: 'b', t: 2, source: fake }],
+        setup: {
+          stats: { strength: 0, agility: 0, stamina: 0, intellect: 0, crit: 0, haste: 0, mastery: 0, versatility: 0, leech: 0, avoidance: 0, speed: 0 },
+          itemLevel: 600,
+          items: [],
+          talents: [],
+          auras: [{ spellId: 3, name: 'Power Infusion', source: fake }],
+        },
+        bursts: [{
+          start: 0,
+          end: 10_000,
+          cooldowns: [{ spellId: 4, name: 'Combustion', t: 0, source: fake }],
+          damage: 1000,
+          hits: 5,
+          crits: 2,
+          critAmount: 500,
+          spells: [],
+        }],
       }],
       deaths: [death(fake, 10_000, {
         defensivesRecent: [{ spellId: 1, name: 'd', t: 1, source: fake }],

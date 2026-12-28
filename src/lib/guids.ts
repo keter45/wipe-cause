@@ -134,6 +134,20 @@ function replacePullGuids(p: Pull, map: Map<string, string>) {
       if (to !== undefined) pl.guid = to;
       replaceUses(pl.defensivesUsed, map);
       replaceUses(pl.buffsReceived, map);
+      const auras = pl.setup?.auras;
+      if (auras) {
+        for (let j = 0; j < auras.length; j++) {
+          const src = auras[j].source;
+          if (src) {
+            const toSrc = map.get(src);
+            if (toSrc !== undefined) auras[j].source = toSrc;
+          }
+        }
+      }
+      const bursts = pl.bursts;
+      if (bursts) {
+        for (let j = 0; j < bursts.length; j++) replaceUses(bursts[j].cooldowns, map);
+      }
     }
   }
   const deaths = p.deaths;

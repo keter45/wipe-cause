@@ -460,7 +460,7 @@ const DENSITY_BINS = 200;
 const DENSITY_ALPHAS = [0.6, 0.84, 0.94, 1] as const;
 
 function VersusDensityDots({ others, max }: { others: number[]; max: number }) {
-  const bins = new Uint16Array(DENSITY_BINS);
+  const bins = new Uint32Array(DENSITY_BINS);
   const scale = DENSITY_BINS / max;
   for (let i = 0; i < others.length; i++) {
     const b = Math.min(DENSITY_BINS - 1, Math.max(0, Math.floor(others[i] * scale)));
