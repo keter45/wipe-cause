@@ -34,9 +34,47 @@ export const NEXT_ADD_MS = 10_000;
 /** Próximos casts no quadro do boss: até isto (ms) à frente. */
 export const UPCOMING_MS = 20_000;
 
+const castsSortedCache = new WeakMap<BossCast[], { len: number; first: BossCast | undefined; last: BossCast | undefined; sorted: boolean }>();
+
+function isCastsSorted(casts: BossCast[]): boolean {
+  const len = casts.length;
+  if (len <= 1) return true;
+  const first = casts[0];
+  const last = casts[len - 1];
+  const cached = castsSortedCache.get(casts);
+  if (cached && cached.len === len && cached.first === first && cached.last === last) return cached.sorted;
+  let sorted = true;
+  for (let i = 1; i < len; i++) {
+    if (casts[i].t < casts[i - 1].t) {
+      sorted = false;
+      break;
+    }
+  }
+  castsSortedCache.set(casts, { len, first, last, sorted });
+  return sorted;
+}
+
 /** Próximo cast de `guid` que ainda não começou, até `horizonMs` à frente (`cones`: só frontais). Casts em ordem. */
 export function nextCast(casts: BossCast[], guid: string, now: number, horizonMs: number, cones = false): BossCast | null {
-  return casts.find((c) => c.guid === guid && c.t > now && c.t - now <= horizonMs && (!cones || c.cone)) ?? null;
+  if (casts.length === 0) return null;
+  if (!isCastsSorted(casts)) {
+    return casts.find((c) => c.guid === guid && c.t > now && c.t - now <= horizonMs && (!cones || c.cone)) ?? null;
+  }
+  // Binary search for first index with casts[i].t > now
+  let lo = 0;
+  let hi = casts.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (casts[mid].t <= now) lo = mid + 1;
+    else hi = mid;
+  }
+  const limit = now + horizonMs;
+  for (let i = lo; i < casts.length; i++) {
+    const c = casts[i];
+    if (c.t > limit) break;
+    if (c.guid === guid && (!cones || c.cone)) return c;
+  }
+  return null;
 }
 
 /** Aura num inimigo em `t`: as stacks e o que o escudo já absorveu (null fora dela). */

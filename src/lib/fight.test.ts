@@ -272,3 +272,118 @@ describe('faixas por mecânica', () => {
     expect(mechanicLanes(lanesPull)[0].series).toEqual([[1000, 1], [2000, 2], [4000, 1], [6000, 0]]);
   });
 });
+
+describe('meterAt equivalence vs brute-force reference', () => {
+  function bruteMeterAt(v: NonNullable<ReturnType<typeof fightView>>, kind: 'done' | 'taken' | 'takenBy' | 'healed' | 'healIn', t: number, target?: string) {
+    const { data } = v;
+    const sum = new Map<string, number>();
+    const add = (k: string, n: number) => sum.set(k, (sum.get(k) ?? 0) + n);
+    const sec = t / 1000;
+    if (kind === 'done') {
+      const ti = target == null ? -1 : data.sources.indexOf(target);
+      if (target != null && ti < 0) return [];
+      for (const [s, p, tg, n] of data.done ?? []) {
+        if (s > sec) break;
+        if (ti < 0 || tg === ti) add(data.players[p], n);
+      }
+    } else if (kind === 'healed' || kind === 'healIn') {
+      for (const [s, p, n] of (kind === 'healed' ? data.healed : data.healIn) ?? []) {
+        if (s > sec) break;
+        add(data.players[p], n);
+      }
+    } else {
+      for (const e of data.events) {
+        if (e[0] > t) break;
+        if (e[1] !== EV.damage) continue;
+        add(kind === 'taken' ? data.players[e[2]] : String(e[3]), e[4]);
+      }
+    }
+    return [...sum.entries()]
+      .map(([key, amount]) => (kind === 'takenBy' ? { key, name: data.spells[key] ?? key, spellId: Number(key), amount } : { key, name: key, amount }))
+      .sort((a, b) => b.amount - a.amount);
+  }
+
+  it('matches brute-force bit-identically across all modes and 50 random forward/backward scrubs', () => {
+    let seed = 0x12345678;
+    const rand = () => {
+      seed = (seed + 0x6d2b79f5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    const players = Array.from({ length: 12 }, (_, i) => `P${i}`);
+    const sources = ['BossA', 'BossB', 'AddC'];
+    const spellIds = [101, 102, 103, 104, 105, 106, 107, 108, 200];
+    const spells = Object.fromEntries(spellIds.map((id) => [id, `Spell${id}`]));
+    const events: NonNullable<Pull['fight']>['events'] = [];
+    for (let i = 0; i < 1200; i++) {
+      const t = Math.floor(i * 100 + (i % 3 === 0 ? 0 : rand() * 80));
+      const kind = i % 5 === 0 ? EV.heal : EV.damage;
+      const p = Math.floor(rand() * players.length);
+      const sp = spellIds[Math.floor(rand() * spellIds.length)];
+      // Include zero-amount damage events and ties
+      const amt = i % 17 === 0 ? 0 : (1 + Math.floor(rand() * 5)) * 100;
+      events.push([t, kind, p, sp, amt, i % sources.length]);
+    }
+    const done: [number, number, number, number][] = [];
+    const healed: [number, number, number][] = [];
+    const healIn: [number, number, number][] = [];
+    for (let s = 0; s < 120; s++) {
+      for (let r = 0; r < 6; r++) {
+        done.push([s, Math.floor(rand() * players.length), Math.floor(rand() * sources.length), Math.floor(rand() * 5) * 250]);
+        healed.push([s, Math.floor(rand() * players.length), Math.floor(rand() * 5) * 100]);
+        healIn.push([s, Math.floor(rand() * players.length), Math.floor(rand() * 5) * 100]);
+      }
+    }
+    const v = fightView({
+      players: [],
+      deaths: [],
+      mechanics: [],
+      casts: [],
+      fight: { players, sources, spells, ruleSpells: {}, hp: players.map(() => []), auras: [], events, bosses: [], done, healed, healIn },
+    } as unknown as Pull)!;
+
+    const times = Array.from({ length: 50 }, (_, i) => (i === 0 ? -1 : i === 1 ? 0 : i === 2 ? events[events.length - 1][0] + 1000 : Math.floor(rand() * 125_000)));
+    for (const t of times) {
+      expect(meterAt(v, 'done', t)).toEqual(bruteMeterAt(v, 'done', t));
+      expect(meterAt(v, 'done', t, 'BossA')).toEqual(bruteMeterAt(v, 'done', t, 'BossA'));
+      expect(meterAt(v, 'done', t, 'BossB')).toEqual(bruteMeterAt(v, 'done', t, 'BossB'));
+      expect(meterAt(v, 'done', t, 'Missing')).toEqual([]);
+      expect(meterAt(v, 'healed', t)).toEqual(bruteMeterAt(v, 'healed', t));
+      expect(meterAt(v, 'healIn', t)).toEqual(bruteMeterAt(v, 'healIn', t));
+      expect(meterAt(v, 'taken', t)).toEqual(bruteMeterAt(v, 'taken', t));
+      expect(meterAt(v, 'takenBy', t)).toEqual(bruteMeterAt(v, 'takenBy', t));
+    }
+  });
+
+  it('falls back cleanly on unsorted timestamps preserving exact break-on-first-greater behavior', () => {
+    const v = fightView({
+      players: [],
+      deaths: [],
+      mechanics: [],
+      casts: [],
+      fight: {
+        players: ['P1', 'P2'],
+        sources: ['B'],
+        spells: { 9: 'Hit' },
+        ruleSpells: {},
+        hp: [[], []],
+        auras: [],
+        events: [
+          [1000, EV.damage, 0, 9, 100, 0],
+          [5000, EV.damage, 1, 9, 500, 0],
+          [2000, EV.damage, 0, 9, 200, 0],
+        ],
+        bosses: [],
+        done: [],
+        healed: [],
+        healIn: [],
+      },
+    } as unknown as Pull)!;
+    expect(meterAt(v, 'taken', 3000)).toEqual([{ key: 'P1', name: 'P1', amount: 100 }]);
+    expect(meterAt(v, 'taken', 5000)).toEqual([
+      { key: 'P2', name: 'P2', amount: 500 },
+      { key: 'P1', name: 'P1', amount: 300 },
+    ]);
+  });
+});

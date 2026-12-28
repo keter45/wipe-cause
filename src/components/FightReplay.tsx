@@ -1,9 +1,9 @@
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleUserRound, Flag, Flame, Skull, TriangleAlert, X, ZoomOut, FileQuestion } from 'lucide-react';
-import type { Pull, ReplayRef } from '../types';
+import type { BossCast, Pull, ReplayRef } from '../types';
 import { classColor, mmss, num, shortName } from '../lib/format';
 import { decodeReplay } from '../lib/replay';
-import { auraUptimes, aurasAt, bossHpAt, crucialAt, crucialSpells, deadAt, EV, eventsBetween, fightView, hpAt, mechanicLanes, meterAt, METERS, type FightEventView, type FightMarker, type FightView, type MeterKind } from '../lib/fight';
+import { auraUptimes, aurasAt, bossHpAt, crucialAt, crucialSpells, deadAt, EV, eventsBetween, fightView, hpAt, mechanicLanes, meterAt, METERS, seriesAt, type FightEventView, type FightMarker, type FightView, type MeterKind } from '../lib/fight';
 import { canLoadFull, fightOverlays, headBadge, loadFullPull } from '../lib/fullReplay';
 import { nextCast, UPCOMING_MS } from '../lib/replayTimers';
 import { useTimeWindow, ZOOM_MIN_MS } from '../lib/useTimeWindow';
@@ -123,18 +123,21 @@ function FightReplayInner({ pull, raw, startAt, seekTo }: { pull: Pull; raw: Pul
     for (const m of raw.mechanics) if (viewTuning(enc, m.key)?.hidden) o[m.key] = 'hidden';
     return o;
   }, [raw, enc, orbs, mv]); // eslint-disable-line react-hooks/exhaustive-deps
-  const setWeight = (key: string, w: MechanicWeight | null) => {
+  const weightCtxRef = useRef({ enc, encounterName: pull.encounterName });
+  weightCtxRef.current = { enc, encounterName: pull.encounterName };
+  const setWeight = useCallback((key: string, w: MechanicWeight | null) => {
+    const { enc: curEnc, encounterName } = weightCtxRef.current;
     if (key === 'orbs') {
-      const next = { ...prefs.mechanicWeights(enc) };
+      const next = { ...prefs.mechanicWeights(curEnc) };
       if (w == null || w === 'major') delete next.orbs;
       else next.orbs = w;
-      prefs.setMechanicWeights(enc, next);
+      prefs.setMechanicWeights(curEnc, next);
       setOrbs(next.orbs);
       return;
     }
     // null: volta ao padrão do boss
-    setMechanicView(enc, key, w == null ? { severity: undefined, hidden: undefined } : levelPatch(w), pull.encounterName).catch((e) => reportError(e));
-  };
+    setMechanicView(curEnc, key, w == null ? { severity: undefined, hidden: undefined } : levelPatch(w), encounterName).catch((e) => reportError(e));
+  }, []);
   const lanes = useMemo(() => {
     const shownLanes = mechanicLanes(pull);
     const keys = new Set(shownLanes.map((l) => l.key));
@@ -145,18 +148,22 @@ function FightReplayInner({ pull, raw, startAt, seekTo }: { pull: Pull; raw: Pul
     return weighLanes([...shownLanes, ...hidden], weights);
   }, [pull, raw, enc, weights]);
   const moments = useMemo(() => fightMoments(pull, lanes), [pull, lanes]);
-  const seek = (tt: number, guid?: string) => {
-    pb.setPlaying(false);
-    pb.setNow(tt);
+  const seekRef = useRef({ pb, win, duration });
+  seekRef.current = { pb, win, duration };
+  const seek = useCallback((tt: number, guid?: string) => {
+    const { pb: p, win: w, duration: dur } = seekRef.current;
+    p.setPlaying(false);
+    p.setNow(tt);
     // fora do trecho com zoom: a janela vai até lá
-    if (tt < win[0] || tt > win[1]) {
-      const w = win[1] - win[0];
-      const from = Math.min(Math.max(0, tt - w / 2), duration - w);
-      setWin([from, from + w]);
+    if (tt < w[0] || tt > w[1]) {
+      const span = w[1] - w[0];
+      const from = Math.min(Math.max(0, tt - span / 2), dur - span);
+      setWin([from, from + span]);
     }
     if (guid) setSelected(guid);
-  };
-  const toggle = (g: string) => setSelected((s) => (s === g ? null : g));
+  }, []);
+  const toggle = useCallback((g: string) => setSelected((s) => (s === g ? null : g)), []);
+  const onClearFocus = useCallback(() => setSelected(null), []);
   // ▶ de fora: vai ao instante, seleciona quem importa e toca
   useEffect(() => {
     if (!seekTo) return;
@@ -167,9 +174,20 @@ function FightReplayInner({ pull, raw, startAt, seekTo }: { pull: Pull; raw: Pul
 
   // medidor aberto (como no Warcraft Logs: categorias no canto; clicar na vida de um boss abre o dano nele)
   const [meter, setMeter] = useState<MeterChoice | null>(null);
+  const onPickBoss = useCallback((name: string) => setMeter({ kind: 'done', target: name }), []);
   const t = useMessages(fightMsg);
   // clipe da luta inteira: com o pull relido (as posições do pull todo)
   const clipCtx = useMemo(() => ({ pull, title: `Pull ${pull.pullNumber} · ${pull.encounterName}` }), [pull]);
+  // Moment indices change only ~10 times per pull; computing primitives here lets memo(MomentChips) bail out on 99.9% of 30fps ticks
+  let currentMoment = -1;
+  let prevMomentIdx = -1;
+  let nextMomentIdx = -1;
+  for (let i = 0; i < moments.length; i++) {
+    const at = Math.max(0, moments[i].t - MARKER_LEAD_MS);
+    if (at <= pb.now + 50) currentMoment = i;
+    if (at < pb.now - 500) prevMomentIdx = i;
+    if (nextMomentIdx === -1 && at > pb.now + 50) nextMomentIdx = i;
+  }
 
   return (
     <div className="fight">
@@ -189,8 +207,8 @@ function FightReplayInner({ pull, raw, startAt, seekTo }: { pull: Pull; raw: Pul
         hp={hp}
         overlay={
           <>
-            <BossBars pull={pull} view={view} now={pb.now} onPick={(name) => setMeter({ kind: 'done', target: name })} />
-            <Meters view={view} pull={pull} now={pb.now} meter={meter} setMeter={setMeter} classes={classes} onSelect={setSelected} />
+            <BossBars pull={pull} view={view} now={pb.now} onPick={onPickBoss} />
+            <Meters view={view} pull={pull} now={meter ? pb.now : 0} meter={meter} setMeter={setMeter} classes={classes} onSelect={setSelected} />
             <RaidFrames pull={pull} view={view} now={pb.now} selected={selected} onSelect={toggle} classes={classes} />
           </>
         }
@@ -217,13 +235,13 @@ function FightReplayInner({ pull, raw, startAt, seekTo }: { pull: Pull; raw: Pul
             : []
         }
         range={win}
-        aboveDock={<MomentChips moments={moments} now={pb.now} onSeek={seek} classes={classes} win={win} duration={duration} onWin={setWin} />}
+        aboveDock={<MomentChips moments={moments} current={currentMoment} prevIdx={prevMomentIdx} nextIdx={nextMomentIdx} onSeek={seek} classes={classes} win={win} duration={duration} onWin={setWin} />}
         belowMap={
           <FightTimeline pull={pull} view={view} now={pb.now} duration={duration} win={win} onWin={setWin} selected={selected} classes={classes} onSeek={seek} lanes={lanes} weights={weights} onWeight={setWeight} />
         }
       />
       </ClipPullContext.Provider>
-      <FocusPanel pull={pull} view={view} now={pb.now} selected={selected} classes={classes} onClear={() => setSelected(null)} onSeek={seek} />
+      <FocusPanel pull={pull} view={view} now={selected ? pb.now : 0} selected={selected} classes={classes} onClear={onClearFocus} onSeek={seek} />
     </div>
   );
 }
@@ -235,7 +253,7 @@ interface MeterChoice {
 }
 
 /** Quadro do raid (canto do mapa): vida, morto e debuff crucial de cada player; clicar seleciona. */
-function RaidFrames({ pull, view, now, selected, onSelect, classes }: { pull: Pull; view: FightView; now: number; selected: string | null; onSelect: (g: string) => void; classes: Map<string, string | null> }) {
+const RaidFrames = memo(function RaidFrames({ pull, view, now, selected, onSelect, classes }: { pull: Pull; view: FightView; now: number; selected: string | null; onSelect: (g: string) => void; classes: Map<string, string | null> }) {
   const t = useMessages(fightMsg);
   const order = useMemo(() => [...pull.players].sort((a, b) => (ROLE_RANK[a.role ?? 'dps'] ?? 2) - (ROLE_RANK[b.role ?? 'dps'] ?? 2) || a.name.localeCompare(b.name)), [pull]);
   // recolhido: só um botão no canto (o mapa fica livre); o player selecionado continua no painel de baixo
@@ -283,23 +301,38 @@ function RaidFrames({ pull, view, now, selected, onSelect, classes }: { pull: Pu
       })}
     </div>
   );
-}
+});
 
 /** Vida dos bosses (canto do mapa), com o cast em andamento; clicar abre o dano que cada player deu nele. */
-function BossBars({ pull, view, now, onPick }: { pull: Pull; view: FightView; now: number; onPick: (name: string) => void }) {
+const BossBars = memo(function BossBars({ pull, view, now, onPick }: { pull: Pull; view: FightView; now: number; onPick: (name: string) => void }) {
   const t = useMessages(fightMsg);
   // só os bosses do pull (a captura pega todo inimigo com vida de boss, inclusive os imunes)
-  const known = new Set(pull.bosses.map((b) => b.guid));
-  const bosses = (view.data.bosses ?? []).filter((b) => known.size === 0 || known.has(b.guid));
+  const bosses = useMemo(() => {
+    const known = new Set(pull.bosses.map((b) => b.guid));
+    return (view.data.bosses ?? []).filter((b) => known.size === 0 || known.has(b.guid));
+  }, [pull.bosses, view.data.bosses]);
+  const castsByGuid = useMemo(() => {
+    const m = new Map<string, BossCast[]>();
+    for (const c of pull.casts ?? []) {
+      let list = m.get(c.guid);
+      if (!list) {
+        list = [];
+        m.set(c.guid, list);
+      }
+      list.push(c);
+    }
+    return m;
+  }, [pull.casts]);
   if (bosses.length === 0) return null;
   return (
     <div className="fight-bosses fight-overlay">
       {bosses.map((b) => {
         const hp = bossHpAt(b, now);
         if (hp == null) return null;
-        const cast = (pull.casts ?? []).find((c) => c.guid === b.guid && c.end != null && now >= c.t && now <= c.end && !c.interrupted);
+        const bossCasts = castsByGuid.get(b.guid);
+        const cast = bossCasts?.find((c) => c.end != null && now >= c.t && now <= c.end && !c.interrupted);
         // o que vem depois (é replay: o próximo cast já está no log)
-        const next = cast ? null : nextCast(pull.casts ?? [], b.guid, now, UPCOMING_MS);
+        const next = cast || !bossCasts ? null : nextCast(bossCasts, b.guid, now, UPCOMING_MS);
         return (
           <div key={b.guid} className="fight-boss">
             <button className="fight-boss-bar" onClick={() => onPick(b.name)} title={t.bossTitle(b.name)}>
@@ -327,7 +360,7 @@ function BossBars({ pull, view, now, onPick }: { pull: Pull; view: FightView; no
       })}
       {/* unidades contadas (regra `units` com `count`): quantas estão vivas agora */}
       {(pull.unitCounts ?? []).map((c) => {
-        const n = [...c.series].reverse().find((p) => p[0] <= now)?.[1] ?? 0;
+        const n = seriesAt(c.series, now) ?? 0;
         if (n === 0) return null;
         return (
           <div key={c.npc} className="fight-boss-count" title={t.aliveTitle(c.name)}>
@@ -338,10 +371,10 @@ function BossBars({ pull, view, now, onPick }: { pull: Pull; view: FightView; no
       })}
     </div>
   );
-}
+});
 
 /** Medidores (canto do mapa): categorias; clique entra, botão direito (ou a seta) volta. */
-function Meters({
+const Meters = memo(function Meters({
   view,
   pull,
   now,
@@ -438,13 +471,12 @@ function Meters({
       )}
     </div>
   );
-}
+});
 
-/** Linha do tempo do pull: fases, mortes, falhas graves (as menores só do selecionado) e frontais. */
-function FightTimeline({
+/** Static tracks of FightTimeline, isolated from 33ms `now` ticks and `hover` updates. */
+const FightTimelineTracks = memo(function FightTimelineTracks({
   pull,
   view,
-  now,
   duration,
   win,
   onWin,
@@ -454,65 +486,28 @@ function FightTimeline({
   lanes,
   weights,
   onWeight,
+  geoWidth,
+  startPan,
 }: {
   pull: Pull;
   view: FightView;
-  now: number;
   duration: number;
-  /** trecho mostrado (zoom) e como mudar */
   win: [number, number];
   onWin: (w: [number, number]) => void;
   selected: string | null;
   classes: Map<string, string | null>;
   onSeek: (t: number, guid?: string) => void;
-  /** faixas por mecânica com o peso valendo (o do usuário por cima do da regra) */
   lanes: WeightedLane[];
   weights: Record<string, MechanicWeight>;
-  /** muda o nível de uma faixa (null = padrão do boss) */
   onWeight: (key: string, w: MechanicWeight | null) => void;
+  geoWidth: number;
+  startPan: (e: React.PointerEvent<HTMLDivElement>) => void;
 }) {
   const t = useMessages(fightMsg);
   const [w0, w1] = win;
   const span = Math.max(1, w1 - w0);
   const pct = (tt: number) => `${Math.min(100, Math.max(0, ((tt - w0) / span) * 100))}%`;
   const inWin = (tt: number) => tt >= w0 && tt <= w1;
-  const { rootRef, startPan, panning, zoomed, swallowClick } = useTimeWindow({
-    duration,
-    win,
-    onWin,
-    measure: () => rootRef.current?.querySelector('.fight-lane .fight-track') ?? null,
-  });
-  // onde ficam os trilhos dentro da linha do tempo (px): a agulha e a linha do mouse atravessam todas as faixas
-  const [geo, setGeo] = useState<{ left: number; width: number } | null>(null);
-  const measureGeo = () => {
-    const root = rootRef.current;
-    const track = root?.querySelector<HTMLElement>('.fight-lane .fight-track');
-    if (!root || !track) return;
-    const r = root.getBoundingClientRect();
-    const k = track.getBoundingClientRect();
-    const left = Math.round(k.left - r.left);
-    const width = Math.round(k.width);
-    // 1px de folga: arredondamento não vira um laço de medidas
-    setGeo((g) => (g && Math.abs(g.left - left) <= 1 && Math.abs(g.width - width) <= 1 ? g : { left, width }));
-  };
-  // mede quando as faixas mudam e quando a linha do tempo ou o trilho mudam de tamanho (a coluna dos
-  // nomes alarga ou encolhe com as faixas abertas); nunca a cada quadro
-  useLayoutEffect(() => {
-    measureGeo();
-    const root = rootRef.current;
-    const track = root?.querySelector<HTMLElement>('.fight-lane .fight-track');
-    if (!root) return;
-    const ro = new ResizeObserver(() => measureGeo());
-    ro.observe(root);
-    if (track) ro.observe(track);
-    return () => ro.disconnect();
-  }, [lanes]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [hover, setHover] = useState<number | null>(null);
-  const onMove = (ev: React.PointerEvent<HTMLDivElement>) => {
-    if (!geo || panning) return setHover(null);
-    const x = ev.clientX - ev.currentTarget.getBoundingClientRect().left - geo.left;
-    setHover(x >= 0 && x <= geo.width ? w0 + (x / geo.width) * span : null);
-  };
   const names = useMemo(() => new Map(pull.players.map((p) => [p.guid, shortName(p.name)] as const)), [pull]);
   // casts do boss com duração, por spell: o segmento por baixo das marcas da faixa (como as barras do Warcraft Logs)
   const castsBySpell = useMemo(() => {
@@ -593,7 +588,7 @@ function FightTimeline({
     onSeek(Math.max(0, from - MARKER_LEAD_MS));
     if (b - a < span * 0.95) onWin([a, b]);
   };
-  const clusters = clusterDeaths(lane('death'), span / Math.max(1, geo?.width ?? 600));
+  const clusters = clusterDeaths(lane('death'), span / Math.max(1, geoWidth));
   const deathNodes = clusters.map((c, i) => {
     if (c.deaths.length === 1) return markerButton(c.deaths[0], i);
     const mine = selected != null && c.deaths.some((d) => d.guid === selected);
@@ -709,15 +704,7 @@ function FightTimeline({
     );
   };
   return (
-    <div
-      className={`fight-timeline ${zoomed ? 'pannable' : ''} ${panning ? 'panning' : ''}`}
-      aria-label={t.timelineAria}
-      role="group"
-      ref={rootRef}
-      onClickCapture={swallowClick}
-      onPointerMove={onMove}
-      onPointerLeave={() => setHover(null)}
-    >
+    <>
       {/* a régua fica colada embaixo do slider: os dois são o mesmo trilho */}
       <div className="fight-axis">
         <span className="fight-col-head">
@@ -799,6 +786,111 @@ function FightTimeline({
           ))}
         </div>
       )}
+    </>
+  );
+});
+
+/** Linha do tempo do pull: fases, mortes, falhas graves (as menores só do selecionado) e frontais. */
+function FightTimeline({
+  pull,
+  view,
+  now,
+  duration,
+  win,
+  onWin,
+  selected,
+  classes,
+  onSeek,
+  lanes,
+  weights,
+  onWeight,
+}: {
+  pull: Pull;
+  view: FightView;
+  now: number;
+  duration: number;
+  /** trecho mostrado (zoom) e como mudar */
+  win: [number, number];
+  onWin: (w: [number, number]) => void;
+  selected: string | null;
+  classes: Map<string, string | null>;
+  onSeek: (t: number, guid?: string) => void;
+  /** faixas por mecânica com o peso valendo (o do usuário por cima do da regra) */
+  lanes: WeightedLane[];
+  weights: Record<string, MechanicWeight>;
+  /** muda o nível de uma faixa (null = padrão do boss) */
+  onWeight: (key: string, w: MechanicWeight | null) => void;
+}) {
+  const t = useMessages(fightMsg);
+  const [w0, w1] = win;
+  const span = Math.max(1, w1 - w0);
+  const pct = (tt: number) => `${Math.min(100, Math.max(0, ((tt - w0) / span) * 100))}%`;
+  const inWin = (tt: number) => tt >= w0 && tt <= w1;
+  const { rootRef, startPan, panning, zoomed, swallowClick } = useTimeWindow({
+    duration,
+    win,
+    onWin,
+    measure: () => rootRef.current?.querySelector('.fight-lane .fight-track') ?? null,
+  });
+  const startPanRef = useRef(startPan);
+  startPanRef.current = startPan;
+  const stableStartPan = useCallback((e: React.PointerEvent<HTMLDivElement>) => startPanRef.current(e), []);
+  // onde ficam os trilhos dentro da linha do tempo (px): a agulha e a linha do mouse atravessam todas as faixas
+  const [geo, setGeo] = useState<{ left: number; width: number } | null>(null);
+  const measureGeo = () => {
+    const root = rootRef.current;
+    const track = root?.querySelector<HTMLElement>('.fight-lane .fight-track');
+    if (!root || !track) return;
+    const r = root.getBoundingClientRect();
+    const k = track.getBoundingClientRect();
+    const left = Math.round(k.left - r.left);
+    const width = Math.round(k.width);
+    // 1px de folga: arredondamento não vira um laço de medidas
+    setGeo((g) => (g && Math.abs(g.left - left) <= 1 && Math.abs(g.width - width) <= 1 ? g : { left, width }));
+  };
+  // mede quando as faixas mudam e quando a linha do tempo ou o trilho mudam de tamanho (a coluna dos
+  // nomes alarga ou encolhe com as faixas abertas); nunca a cada quadro
+  useLayoutEffect(() => {
+    measureGeo();
+    const root = rootRef.current;
+    const track = root?.querySelector<HTMLElement>('.fight-lane .fight-track');
+    if (!root) return;
+    const ro = new ResizeObserver(() => measureGeo());
+    ro.observe(root);
+    if (track) ro.observe(track);
+    return () => ro.disconnect();
+  }, [lanes]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [hover, setHover] = useState<number | null>(null);
+  const onMove = (ev: React.PointerEvent<HTMLDivElement>) => {
+    if (!geo || panning) return setHover(null);
+    const x = ev.clientX - ev.currentTarget.getBoundingClientRect().left - geo.left;
+    setHover(x >= 0 && x <= geo.width ? w0 + (x / geo.width) * span : null);
+  };
+  return (
+    <div
+      className={`fight-timeline ${zoomed ? 'pannable' : ''} ${panning ? 'panning' : ''}`}
+      aria-label={t.timelineAria}
+      role="group"
+      ref={rootRef}
+      onClickCapture={swallowClick}
+      onPointerMove={onMove}
+      onPointerLeave={() => setHover(null)}
+    >
+      <FightTimelineTracks
+        pull={pull}
+        view={view}
+        duration={duration}
+        win={win}
+        onWin={onWin}
+        selected={selected}
+        classes={classes}
+        onSeek={onSeek}
+        lanes={lanes}
+        weights={weights}
+        onWeight={onWeight}
+        geoWidth={geo?.width ?? 600}
+        startPan={stableStartPan}
+      />
       {geo && (
         <div className="fight-tl-overlay" style={{ left: geo.left, width: geo.width }} aria-hidden>
           {inWin(now) && <span className="fight-now" style={{ left: pct(now) }} />}
@@ -827,9 +919,11 @@ function WeightMenu({ pull, lanes, onSet }: { pull: Pull; lanes: WeightedLane[];
 }
 
 /** Momentos principais do pull em chips, com setas para pular de um ao outro; o zoom fica no fim da linha. */
-function MomentChips({
+const MomentChips = memo(function MomentChips({
   moments,
-  now,
+  current,
+  prevIdx,
+  nextIdx,
   onSeek,
   classes,
   win,
@@ -837,7 +931,9 @@ function MomentChips({
   onWin,
 }: {
   moments: Moment[];
-  now: number;
+  current: number;
+  prevIdx: number;
+  nextIdx: number;
   onSeek: (t: number, guid?: string) => void;
   classes: Map<string, string | null>;
   win: [number, number];
@@ -847,13 +943,8 @@ function MomentChips({
   const t = useMessages(fightMsg);
   const at = (m: Moment) => Math.max(0, m.t - MARKER_LEAD_MS);
   const go = (m: Moment) => onSeek(at(m), m.kind === 'firstDeath' || m.kind === 'firstFail' ? m.guid : undefined);
-  // o momento "atual": o último a que o instante já chegou
-  let current = -1;
-  moments.forEach((m, i) => {
-    if (at(m) <= now + 50) current = i;
-  });
-  const prev = [...moments].reverse().find((m) => at(m) < now - 500);
-  const next = moments.find((m) => at(m) > now + 50);
+  const prev = prevIdx >= 0 ? moments[prevIdx] : undefined;
+  const next = nextIdx >= 0 ? moments[nextIdx] : undefined;
   const zoomed = win[0] > 0 || win[1] < duration;
   const label = (m: Moment) => {
     switch (m.kind) {
@@ -931,10 +1022,10 @@ function MomentChips({
       </span>
     </div>
   );
-}
+});
 
 /** O player selecionado: vida, debuffs ativos, o que aconteceu com ele até o instante e os erros dele. */
-function FocusPanel({
+const FocusPanel = memo(function FocusPanel({
   pull,
   view,
   now,
@@ -1036,7 +1127,7 @@ function FocusPanel({
       </div>
     </div>
   );
-}
+});
 
 function EventRow({ e, now, defensive }: { e: FightEventView; now: number; defensive: boolean }) {
   const t = useMessages(fightMsg);

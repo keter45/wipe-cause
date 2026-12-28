@@ -40,3 +40,68 @@ describe('delayed blast phases', () => {
     expect(blastPhase(blast, 8001)).toBeNull();
   });
 });
+
+describe('groundContours equivalence vs brute-force reference', () => {
+  function bruteContours(data: { ground: { t: number; x: number; y: number; kind: number }[]; groundKinds: { key: string; spellId: number; name: string; lingerMs: number; contourCellYd?: number }[] }, now: number) {
+    const contours = [];
+    for (let kind = 0; kind < data.groundKinds.length; kind++) {
+      const spec = data.groundKinds[kind];
+      const cellYd = spec.contourCellYd;
+      if (cellYd == null || !Number.isFinite(cellYd) || cellYd < 0.5) continue;
+      const cells = new Map<string, [number, number]>();
+      for (const mark of data.ground) {
+        if (mark.kind !== kind || mark.t > now || now - mark.t > spec.lingerMs || !Number.isFinite(mark.x) || !Number.isFinite(mark.y)) continue;
+        const column = Math.floor(mark.x / cellYd);
+        const row = Math.floor(mark.y / cellYd);
+        for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+          const point: [number, number] = [column + dx, row + dy];
+          cells.set(point.join(','), point);
+        }
+      }
+      if (!cells.size) continue;
+      const edges: [number, number, number, number][] = [];
+      for (const [column, row] of cells.values()) {
+        if (!cells.has([column, row - 1].join(','))) edges.push([column, row, column + 1, row]);
+        if (!cells.has([column + 1, row].join(','))) edges.push([column + 1, row, column + 1, row + 1]);
+        if (!cells.has([column, row + 1].join(','))) edges.push([column + 1, row + 1, column, row + 1]);
+        if (!cells.has([column - 1, row].join(','))) edges.push([column, row + 1, column, row]);
+      }
+      contours.push({ kind, cellYd, cells: [...cells.values()], edges });
+    }
+    return contours;
+  }
+
+  it('produces identical cells and edges across forward/backward scrubbing, cache hits, and changed lingerMs', () => {
+    const groundKinds = [
+      { key: 'p0', spellId: 1, name: 'Pool 0', lingerMs: 5000, contourCellYd: 2 },
+      { key: 'p1', spellId: 2, name: 'Pool 1', lingerMs: 8000, contourCellYd: 3 },
+      { key: 'p2', spellId: 3, name: 'No contour', lingerMs: 4000 },
+    ];
+    const ground = Array.from({ length: 120 }, (_, i) => ({
+      t: i * 400,
+      x: ((i * 17) % 60) - 30,
+      y: ((i * 23) % 50) - 25,
+      kind: i % 3,
+    }));
+    const data = { groundKinds, ground };
+    const times = [0, 30, 60, 400, 1200, 5000, 5030, 10000, 20000, 15000, 48000, 60000, 2000, 2000];
+    for (const now of times) {
+      expect(groundContours(data, now)).toEqual(bruteContours(data, now));
+    }
+    // Same active slice returns cached reference
+    const a = groundContours(data, 12100);
+    const b = groundContours(data, 12200);
+    expect(b).toBe(a);
+    // Changing groundKinds lingerMs invalidates properly
+    const longData = { ground, groundKinds: groundKinds.map((g) => ({ ...g, lingerMs: 60000 })) };
+    expect(groundContours(longData, 48000)).toEqual(bruteContours(longData, 48000));
+  });
+
+  it('handles coordinates outside packed 16-bit range via safe string fallback', () => {
+    const data = {
+      groundKinds: [{ key: 'far', spellId: 1, name: 'Far', lingerMs: 5000, contourCellYd: 1 }],
+      ground: [{ t: 1000, x: 100000, y: -100000, kind: 0 }, { t: 1200, x: 100001, y: -100000, kind: 0 }],
+    };
+    expect(groundContours(data, 2000)).toEqual(bruteContours(data, 2000));
+  });
+});

@@ -715,7 +715,25 @@ export function ReplayView({ data, replay: r, classes, moment, autoplay = true, 
     const ground = data.ground.filter((g) => g.t <= r.to && g.t + (data.groundKinds[g.kind]?.lingerMs ?? 0) >= r.from);
     const groundKinds = [...new Set(ground.map((g) => g.kind))].sort((a, b) => a - b);
     const casts = data.casts.filter((c) => (c.end ?? c.t) + CAST_SHOW_MS >= r.from && c.t <= r.to);
-    const casters = enemies.filter((e) => casts.some((c) => c.guid === e.guid));
+    const castsByGuid = new Map<string, typeof casts>();
+    const kicksByGuid = new Map<string, typeof casts>();
+    for (const c of casts) {
+      let list = castsByGuid.get(c.guid);
+      if (!list) {
+        list = [];
+        castsByGuid.set(c.guid, list);
+      }
+      list.push(c);
+      if (c.interrupted && c.interruptedBy && c.end != null) {
+        let klist = kicksByGuid.get(c.guid);
+        if (!klist) {
+          klist = [];
+          kicksByGuid.set(c.guid, klist);
+        }
+        klist.push(c);
+      }
+    }
+    const casters = enemies.filter((e) => castsByGuid.has(e.guid));
     // grade de GRID_YD presa ao mundo (a mesma em todos os replays)
     const wx0 = cx - (W / 2) / scale;
     const wx1 = cx + (W / 2) / scale;
@@ -725,7 +743,7 @@ export function ReplayView({ data, replay: r, classes, moment, autoplay = true, 
     const gridY: number[] = [];
     for (let g = Math.ceil(wx0 / GRID_YD) * GRID_YD; g <= wx1; g += GRID_YD) gridX.push(sx(g));
     for (let g = Math.ceil(wy0 / GRID_YD) * GRID_YD; g <= wy1; g += GRID_YD) gridY.push(sy(g));
-    return { H, cx, cy, players, focus, enemies, areaUnits, ghosts, keyGhosts, sx, sy, scale, stacks, ground, groundKinds, gridX, gridY, floor: arena && arena.cells.length ? arena : null, map: data.map, casts, casters };
+    return { H, cx, cy, players, focus, enemies, areaUnits, ghosts, keyGhosts, sx, sy, scale, stacks, ground, groundKinds, gridX, gridY, floor: arena && arena.cells.length ? arena : null, map: data.map, casts, castsByGuid, kicksByGuid, casters };
   }, [data, r, wide, cam, full, frameWin?.[0], frameWin?.[1], bounds]);
   const viewRef = useRef(view);
   viewRef.current = view;
@@ -783,8 +801,125 @@ export function ReplayView({ data, replay: r, classes, moment, autoplay = true, 
   // quando os orbs explodem: no golpe de um frontal e quando o boss limpa o chão (o orb que sai do chão
   // num desses instantes explodiu; pego não)
   const orbPops = useMemo(() => [...data.casts.filter((c) => c.cone && !c.interrupted).map((c) => c.end ?? c.t), ...(data.orbs?.clears ?? [])], [data]);
+  // o add nasce castando, mas o log só dá a posição quando alguém bate nele: até lá, fica na primeira
+  // posição conhecida desde o primeiro cast
+  const firstCast = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const c of data.casts) if (!m.has(c.guid)) m.set(c.guid, c.t);
+    return m;
+  }, [data.casts]);
+  const castMetaByGuid = useMemo(() => {
+    const m = new Map<string, { sorted: boolean; maxSpan: number }>();
+    if (!view) return m;
+    for (const [guid, list] of view.castsByGuid) {
+      let sorted = true;
+      let prevT = -Infinity;
+      let maxSpan = 0;
+      for (const c of list) {
+        if (c.t < prevT) sorted = false;
+        prevT = c.t;
+        const base = data.castMs?.[c.spellId] ?? wowheadCast[c.spellId];
+        const dur = base == null ? undefined : base * (1 + (c.slowPct ?? 0) / 100);
+        const end = c.end ?? (c.facing == null ? c.t + (dur ?? CAST_OPEN_MS) : c.t);
+        const span = end - c.t;
+        if (span > maxSpan) maxSpan = span;
+      }
+      m.set(guid, { sorted, maxSpan });
+    }
+    return m;
+  }, [view, data.castMs, wowheadCast]);
+  // Static SVG layers (rebuilt only when camera/window/arena changes, never on 33ms `now` ticks)
+  const staticSvgLayers = useMemo(() => {
+    if (!view) return null;
+    const { H: vh, sx: vsx, sy: vsy, scale: vscale, gridX: vgx, gridY: vgy, floor: vfloor, map: vmap } = view;
+    const defs = (
+      <defs>
+        {vmap && (() => {
+          // a imagem só em volta do chão (o raidplan desenha muito além da plataforma)
+          const fx = vmap.floor.map((q) => q[0]);
+          const fy = vmap.floor.map((q) => q[1]);
+          const [x0, x1, y0, y1] = [Math.min(...fx) - IMAGE_PAD_YD, Math.max(...fx) + IMAGE_PAD_YD, Math.min(...fy) - IMAGE_PAD_YD, Math.max(...fy) + IMAGE_PAD_YD];
+          return (
+            <clipPath id={floorId + '-image'}>
+              <rect x={vsx(x0)} y={vsy(y1)} width={(x1 - x0) * vscale} height={(y1 - y0) * vscale} rx={6} />
+            </clipPath>
+          );
+        })()}
+        {vmap && <clipPath id={floorId + '-pools'}><path d={[vmap.floor, ...vmap.holes].map((poly) => 'M' + poly.map(([x, y]) => vsx(x) + ',' + vsy(y)).join('L') + 'Z').join(' ')} clipRule="evenodd" /></clipPath>}
+        <marker id={`${floorId}-arrow`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" className="replay-facing-head" />
+        </marker>
+      </defs>
+    );
+    const mapLayer = vmap ? (
+      <g className="replay-map">
+        {/* fundo da arena (raidplan.io) alinhado com o log; fora do chão andável, escurecido */}
+        {vmap.image && (
+          // o recorte fica no grupo: no <image> ele giraria junto com a imagem
+          <g clipPath={`url(#${floorId}-image)`}>
+            <image
+              href={vmap.image}
+              x={vsx(vmap.x0)}
+              y={vsy(vmap.y0)}
+              width={vmap.w * vscale}
+              height={vmap.h * vscale}
+              preserveAspectRatio="none"
+              className="replay-map-image"
+              transform={vmap.rotate ? `rotate(${vmap.rotate} ${vsx(vmap.x0)} ${vsy(vmap.y0)})` : undefined}
+            />
+          </g>
+        )}
+        <path d={`M-9999,-9999H9999V9999H-9999Z ${[vmap.floor, ...vmap.holes].map((poly) => `M${poly.map(([x, y]) => `${vsx(x).toFixed(1)},${vsy(y).toFixed(1)}`).join("L")}Z`).join(" ")}`} fillRule="evenodd" className="replay-map-out" />
+        <path d={[vmap.floor, ...vmap.holes].map((poly) => `M${poly.map(([x, y]) => `${vsx(x).toFixed(1)},${vsy(y).toFixed(1)}`).join("L")}Z`).join(" ")} className="replay-map-edge" />
+      </g>
+    ) : null;
+    const floorLayer = vfloor && !vmap ? (
+      <>
+        <defs>
+          {/* borra as células e corta o alfa: um chão contínuo com a borda limpa */}
+          <filter id={floorId} x="-10%" y="-10%" width="120%" height="120%">
+            <feGaussianBlur stdDeviation={Math.max(1.5, vfloor.cellYd * vscale * 0.75)} />
+            <feColorMatrix type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 18 -7" />
+          </filter>
+        </defs>
+        <g filter={`url(#${floorId})`} className="replay-floor">
+          {vfloor.cells.map(([c, l]) => (
+            <rect key={`${c},${l}`} x={vsx(c * vfloor.cellYd) - 0.5} y={vsy((l + 1) * vfloor.cellYd) - 0.5} width={vfloor.cellYd * vscale + 1} height={vfloor.cellYd * vscale + 1} />
+          ))}
+        </g>
+      </>
+    ) : null;
+    const gridLayer = (
+      <g className="replay-grid">
+        {vgx.map((x) => (
+          <line key={`x${x}`} x1={x} y1={0} x2={x} y2={vh} />
+        ))}
+        {vgy.map((y) => (
+          <line key={`y${y}`} x1={0} y1={y} x2={W} y2={y} />
+        ))}
+      </g>
+    );
+    return { defs, mapLayer, floorLayer, gridLayer };
+  }, [view, floorId]);
+  const contourLayer = useMemo(() => {
+    if (!view || contours.length === 0) return null;
+    const { sx: vsx, sy: vsy, scale: vscale, map: vmap, groundKinds: vgk } = view;
+    return contours.map((contour) => {
+      const kind = data.groundKinds[contour.kind];
+      if (hiddenGround.has(kind.key)) return null;
+      const size = contour.cellYd;
+      const fill = contour.cells.map(([x, y]) => 'M' + vsx(x * size) + ',' + vsy(y * size) + 'h' + size * vscale + 'v' + -size * vscale + 'h' + -size * vscale + 'Z').join(' ');
+      const outline = contour.edges.map(([x, y, nextX, nextY]) => 'M' + vsx(x * size) + ',' + vsy(y * size) + 'L' + vsx(nextX * size) + ',' + vsy(nextY * size)).join(' ');
+      const gc = GROUND_COLORS[vgk.indexOf(contour.kind) % GROUND_COLORS.length];
+      return <g key={kind.key} className="replay-pool" style={{ color: gc }} clipPath={vmap ? 'url(#' + floorId + '-pools)' : undefined}>
+        <title>{t.estimatedArea(kind.name)}</title>
+        <path d={fill} className="replay-pool-fill" />
+        <path d={outline} className="replay-pool-outline" />
+      </g>;
+    });
+  }, [contours, view, data.groundKinds, hiddenGround, floorId, t]);
   if (!view || view.players.length === 0) return <p className="muted small">{t.noPositions}</p>;
-  const { H, players, focus, enemies, areaUnits, ghosts, keyGhosts, sx, sy, scale, stacks, ground, groundKinds, gridX, gridY, floor, map, casts, casters } = view;
+  const { H, players, focus, enemies, areaUnits, ghosts, keyGhosts, sx, sy, scale, stacks, ground, groundKinds, map, casts, castsByGuid, kicksByGuid, casters } = view;
   // cast de cada boss no instante: o que está castando, ou o que acabou de terminar
   // tempo de cast do spell: medido nos casts que terminam no log; sem nenhum (todo cast cortado), o do
   // tooltip do Wowhead ("10 sec cast")
@@ -796,21 +931,65 @@ export function ReplayView({ data, replay: r, classes, moment, autoplay = true, 
   const castEnd = (c: (typeof casts)[number]) => c.end ?? (c.facing == null ? c.t + (castDur(c) ?? CAST_OPEN_MS) : c.t);
   // o cast com tempo vale mais que um instantâneo no mesmo momento (o add solta um instantâneo ao ser
   // cortado, e a barra cortada sumia atrás dele)
-  const castNow = (guid: string) => {
-    const live = [...casts].reverse().filter((c) => c.guid === guid && now >= c.t && now <= castEnd(c) + CAST_SHOW_MS);
-    return live.find((c) => castEnd(c) > c.t) ?? live[0];
+  const castNowCache = new Map<string, (typeof casts)[number] | null>();
+  const castNow = (guid: string): (typeof casts)[number] | undefined => {
+    const hit = castNowCache.get(guid);
+    if (hit !== undefined) return hit ?? undefined;
+    const list = castsByGuid.get(guid);
+    if (!list || list.length === 0) {
+      castNowCache.set(guid, null);
+      return undefined;
+    }
+    const meta = castMetaByGuid.get(guid);
+    let found: (typeof casts)[number] | undefined;
+    let fallback: (typeof casts)[number] | undefined;
+    if (meta?.sorted) {
+      let lo = 0;
+      let hi = list.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (list[mid].t <= now) lo = mid + 1;
+        else hi = mid;
+      }
+      const minT = now - meta.maxSpan - CAST_SHOW_MS - 1;
+      for (let i = lo - 1; i >= 0; i--) {
+        const c = list[i];
+        if (c.t < minT) break;
+        const end = castEnd(c);
+        if (now > end + CAST_SHOW_MS) continue;
+        if (end > c.t) {
+          found = c;
+          break;
+        }
+        if (!fallback) fallback = c;
+      }
+    } else {
+      for (let i = list.length - 1; i >= 0; i--) {
+        const c = list[i];
+        if (now < c.t) continue;
+        const end = castEnd(c);
+        if (now > end + CAST_SHOW_MS) continue;
+        if (end > c.t) {
+          found = c;
+          break;
+        }
+        if (!fallback) fallback = c;
+      }
+    }
+    const res = found ?? fallback;
+    castNowCache.set(guid, res ?? null);
+    return res;
   };
-  // o add nasce castando, mas o log só dá a posição quando alguém bate nele: até lá, fica na primeira
-  // posição conhecida desde o primeiro cast
-  const firstCast = new Map<string, number>();
-  for (const c of data.casts) if (!firstCast.has(c.guid)) firstCast.set(c.guid, c.t);
   const enemyPos = (u: ReplayUnit, t: number) => {
     const p = posAt(u, t);
     if (p || !u.pts.length) return p;
     const born = firstCast.get(u.guid);
     return born != null && t >= born && t < u.pts[0][0] ? ([u.pts[0][1], u.pts[0][2]] as [number, number]) : null;
   };
-  const recentCasts = casts.filter((c) => c.t <= now).slice(-CASTS_MAX).reverse();
+  const recentCasts: typeof casts = [];
+  for (let i = casts.length - 1; i >= 0 && recentCasts.length < CASTS_MAX; i--) {
+    if (casts[i].t <= now) recentCasts.push(casts[i]);
+  }
   const bossName = (guid: string) => data.units.get(guid)?.name ?? '';
   const span = Math.max(1, r.to - r.from);
   const pctOf = (tt: number) => Math.min(100, Math.max(0, ((tt - r.from) / span) * 100));
@@ -1208,69 +1387,10 @@ export function ReplayView({ data, replay: r, classes, moment, autoplay = true, 
         onDoubleClick={() => setCam(NO_CAM)}
         viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t.aria(focus.length ? focus.map((u) => shortName(u.name)).join(', ') : t.everyone)}>
         <rect width={W} height={H} className="replay-void" />
-        <defs>
-          {map && (() => {
-            // a imagem só em volta do chão (o raidplan desenha muito além da plataforma)
-            const fx = map.floor.map((q) => q[0]);
-            const fy = map.floor.map((q) => q[1]);
-            const [x0, x1, y0, y1] = [Math.min(...fx) - IMAGE_PAD_YD, Math.max(...fx) + IMAGE_PAD_YD, Math.min(...fy) - IMAGE_PAD_YD, Math.max(...fy) + IMAGE_PAD_YD];
-            return (
-              <clipPath id={floorId + '-image'}>
-                <rect x={sx(x0)} y={sy(y1)} width={(x1 - x0) * scale} height={(y1 - y0) * scale} rx={6} />
-              </clipPath>
-            );
-          })()}
-          {map && <clipPath id={floorId + '-pools'}><path d={[map.floor, ...map.holes].map((poly) => 'M' + poly.map(([x, y]) => sx(x) + ',' + sy(y)).join('L') + 'Z').join(' ')} clipRule="evenodd" /></clipPath>}
-          <marker id={`${floorId}-arrow`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-            <path d="M 0 0 L 10 5 L 0 10 z" className="replay-facing-head" />
-          </marker>
-        </defs>
-        {map && (
-          <g className="replay-map">
-            {/* fundo da arena (raidplan.io) alinhado com o log; fora do chão andável, escurecido */}
-            {map.image && (
-              // o recorte fica no grupo: no <image> ele giraria junto com a imagem
-              <g clipPath={`url(#${floorId}-image)`}>
-                <image
-                  href={map.image}
-                  x={sx(map.x0)}
-                  y={sy(map.y0)}
-                  width={map.w * scale}
-                  height={map.h * scale}
-                  preserveAspectRatio="none"
-                  className="replay-map-image"
-                  transform={map.rotate ? `rotate(${map.rotate} ${sx(map.x0)} ${sy(map.y0)})` : undefined}
-                />
-              </g>
-            )}
-            <path d={`M-9999,-9999H9999V9999H-9999Z ${[map.floor, ...map.holes].map((poly) => `M${poly.map(([x, y]) => `${sx(x).toFixed(1)},${sy(y).toFixed(1)}`).join("L")}Z`).join(" ")}`} fillRule="evenodd" className="replay-map-out" />
-            <path d={[map.floor, ...map.holes].map((poly) => `M${poly.map(([x, y]) => `${sx(x).toFixed(1)},${sy(y).toFixed(1)}`).join("L")}Z`).join(" ")} className="replay-map-edge" />
-          </g>
-        )}
-        {floor && !map && (
-          <>
-            <defs>
-              {/* borra as células e corta o alfa: um chão contínuo com a borda limpa */}
-              <filter id={floorId} x="-10%" y="-10%" width="120%" height="120%">
-                <feGaussianBlur stdDeviation={Math.max(1.5, floor.cellYd * scale * 0.75)} />
-                <feColorMatrix type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 18 -7" />
-              </filter>
-            </defs>
-            <g filter={`url(#${floorId})`} className="replay-floor">
-              {floor.cells.map(([c, l]) => (
-                <rect key={`${c},${l}`} x={sx(c * floor.cellYd) - 0.5} y={sy((l + 1) * floor.cellYd) - 0.5} width={floor.cellYd * scale + 1} height={floor.cellYd * scale + 1} />
-              ))}
-            </g>
-          </>
-        )}
-        <g className="replay-grid">
-          {gridX.map((x) => (
-            <line key={`x${x}`} x1={x} y1={0} x2={x} y2={H} />
-          ))}
-          {gridY.map((y) => (
-            <line key={`y${y}`} x1={0} y1={y} x2={W} y2={y} />
-          ))}
-        </g>
+        {staticSvgLayers?.defs}
+        {staticSvgLayers?.mapLayer}
+        {staticSvgLayers?.floorLayer}
+        {staticSvgLayers?.gridLayer}
         {data.pools && <Pools pools={data.pools} now={now} sx={sx} sy={sy} scale={scale} clip={map ? 'url(#' + floorId + '-pools)' : undefined} hidden={hiddenAreas} labels={layer('timers')} />}
         {/* lugares fixos da sala com nome (as fontes do Vashnik) */}
         {map && layer('marks') &&
@@ -1298,18 +1418,7 @@ export function ReplayView({ data, replay: r, classes, moment, autoplay = true, 
             }}
           />
         )}
-        {contours.map((contour) => {
-          const kind = data.groundKinds[contour.kind];
-          if (hiddenGround.has(kind.key)) return null;
-          const size = contour.cellYd;
-          const fill = contour.cells.map(([x, y]) => 'M' + sx(x * size) + ',' + sy(y * size) + 'h' + size * scale + 'v' + -size * scale + 'h' + -size * scale + 'Z').join(' ');
-          const outline = contour.edges.map(([x, y, nextX, nextY]) => 'M' + sx(x * size) + ',' + sy(y * size) + 'L' + sx(nextX * size) + ',' + sy(nextY * size)).join(' ');
-          return <g key={kind.key} className="replay-pool" style={{ color: groundColor(contour.kind) }} clipPath={map ? 'url(#' + floorId + '-pools)' : undefined}>
-            <title>{t.estimatedArea(kind.name)}</title>
-            <path d={fill} className="replay-pool-fill" />
-            <path d={outline} className="replay-pool-outline" />
-          </g>;
-        })}
+        {contourLayer}
         {(data.blasts ?? []).map((blast, index) => {
           const phase = blastPhase(blast, now);
           if (!phase || hiddenAreas.has('blast:' + blast.key)) return null;
@@ -1483,7 +1592,17 @@ export function ReplayView({ data, replay: r, classes, moment, autoplay = true, 
           const side = mr + 1;
           const stackHp = mk.members.map((g) => unitHp?.(g, now) ?? null).filter((v): v is number => v != null);
           // quem cortou o último cast dele (por 2 s, mesmo que ele já tenha começado outro)
-          const kick = [...casts].reverse().find((c) => c.guid === e.guid && c.interrupted && c.interruptedBy && c.end != null && now >= c.end && now - c.end <= KICK_SHOW_MS);
+          const kicks = kicksByGuid.get(e.guid);
+          let kick: (typeof casts)[number] | undefined;
+          if (kicks) {
+            for (let i = kicks.length - 1; i >= 0; i--) {
+              const c = kicks[i];
+              if (now >= c.end! && now - c.end! <= KICK_SHOW_MS) {
+                kick = c;
+                break;
+              }
+            }
+          }
           return (
             <g key={e.guid}>
               {shown && Math.hypot(mk.x - mk.tx, mk.y - mk.ty) > 2 && (
@@ -1599,16 +1718,20 @@ export function ReplayView({ data, replay: r, classes, moment, autoplay = true, 
               {(() => {
                 // o que vem: o próximo frontal (só o contorno, apontando para quem o boss mira agora) ou,
                 // num add, o próximo cast dele (ex.: o Wail of Terror para cortar)
+                const curCast = castNow(e.guid);
+                if (curCast?.cone || !layer('next')) return null;
                 const add = unitHp?.(e.guid, now) != null;
-                const nc = nextCast(casts, e.guid, now, NEXT_CONE_MS, true) ?? (add && !castNow(e.guid) ? nextCast(casts, e.guid, now, NEXT_ADD_MS) : null);
-                if (!nc || castNow(e.guid)?.cone || !layer('next') || (!shown && !nc.cone)) return null;
+                const enemyCasts = castsByGuid.get(e.guid);
+                if (!enemyCasts) return null;
+                const nc = nextCast(enemyCasts, e.guid, now, NEXT_CONE_MS, true) ?? (add && !curCast ? nextCast(enemyCasts, e.guid, now, NEXT_ADD_MS) : null);
+                if (!nc || (!shown && !nc.cone)) return null;
                 const [bx, by] = nc.cone ? [sx(truePos[0]), sy(truePos[1])] : [sx(p[0]), sy(p[1])];
                 const cd = countdown(nc.t - (nc.cone ? NEXT_CONE_MS : NEXT_ADD_MS), nc.t, now)!;
                 const label = t.nextCast(nc.name, cd.leftMs);
                 const tu = nc.target ? data.units.get(nc.target) : undefined;
                 const dir = nc.cone ? coneDirection(nc.facing, false, truePos, tu ? posAt(tu, now) : null) : undefined;
                 // no lugar do ícone do cast (em cima, à direita); com outro cast em andamento, embaixo dele
-                const iy = castNow(e.guid) ? by + 4 : by - 21;
+                const iy = curCast ? by + 4 : by - 21;
                 return (
                   <g>
                     {nc.cone && dir != null && (
@@ -1917,9 +2040,9 @@ export function ReplayView({ data, replay: r, classes, moment, autoplay = true, 
                 <span className="small muted replay-cast-boss">{e.name}</span>
                 <div className="replay-cast-track">
                   <span className="replay-cast-moment" style={{ left: `${pctOf(r.t)}%` }} aria-hidden />
-                  {casts
-                    .filter((c) => c.guid === e.guid)
-                    .map((c, i) => (
+                  {castsByGuid
+                    .get(e.guid)
+                    ?.map((c, i) => (
                       <span
                         key={`${c.t}-${i}`}
                         className={`replay-cast-mark ${c.t <= now ? 'past' : ''}`}

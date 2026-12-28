@@ -54,3 +54,27 @@ describe('setor do frontal', () => {
     expect(y2).toBeLessThan(100);
   });
 });
+
+describe('nextCast binary search equivalence', () => {
+  it('matches linear find across 50 random timestamps for cones and non-cones', () => {
+    const casts: BossCast[] = [];
+    for (let i = 0; i < 200; i++) {
+      casts.push({
+        t: i * 500 + (i % 4 === 0 ? 0 : 100),
+        guid: i % 3 === 0 ? 'B1' : i % 3 === 1 ? 'B2' : 'A1',
+        spellId: i,
+        name: `S${i}`,
+        cone: i % 5 === 0 ? { halfAngle: 30, range: 20 } : undefined,
+      });
+    }
+    const brute = (guid: string, now: number, horizon: number, cones: boolean) =>
+      casts.find((c) => c.guid === guid && c.t > now && c.t - now <= horizon && (!cones || c.cone)) ?? null;
+    for (let s = 0; s < 50; s++) {
+      const now = (s * 1973) % 105_000;
+      for (const guid of ['B1', 'B2', 'A1', 'NONE']) {
+        expect(nextCast(casts, guid, now, 10_000, false)).toBe(brute(guid, now, 10_000, false));
+        expect(nextCast(casts, guid, now, 20_000, true)).toBe(brute(guid, now, 20_000, true));
+      }
+    }
+  });
+});
