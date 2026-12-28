@@ -6,7 +6,8 @@
 // vez, sem conta) dá um endereço público https para o servidor. O link leva uma chave aleatória
 // (`?k=`); sem ela a API não responde. Só funciona enquanto o app estiver aberto.
 
-use std::io::{self, BufRead, BufReader, Read};
+use std::collections::HashMap;
+use std::io::{self, BufRead, BufReader, Read, Seek};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{mpsc, Arc, Mutex, OnceLock};
@@ -424,7 +425,7 @@ impl AsRef<[u8]> for SharedBytes {
 enum Body {
     Bytes(io::Cursor<Vec<u8>>),
     Shared(io::Cursor<SharedBytes>),
-    File(io::Chain<io::Cursor<[u8; 3]>, std::fs::File>),
+    File(std::fs::File),
     Empty,
 }
 
@@ -491,9 +492,9 @@ fn error_body_response(err: String, status: u16, cors: bool, site: &str) -> Resp
         StatusCode(status),
         vec![
             header("Content-Type", "application/json"),
-            header("Cache-Control", "no-store"),
+            header("Cache-Control", "no-store"), // i18n-ignore: não é texto para o usuário
             header("X-Content-Type-Options", "nosniff"),
-            header("Referrer-Policy", "no-referrer"),
+            header("Referrer-Policy", "no-referrer"), // i18n-ignore: não é texto para o usuário
         ],
         Body::Bytes(io::Cursor::new(bytes)),
         Some(len),
@@ -506,9 +507,9 @@ fn cacheable_headers(etag: &str, cors: bool, gzip_encoded: bool) -> Vec<Header> 
     let mut h = vec![
         header("Content-Type", "application/json"),
         header("ETag", etag),
-        header("Cache-Control", "private, no-cache"),
+        header("Cache-Control", "private, no-cache"), // i18n-ignore: não é texto para o usuário
         header("X-Content-Type-Options", "nosniff"),
-        header("Referrer-Policy", "no-referrer"),
+        header("Referrer-Policy", "no-referrer"), // i18n-ignore: não é texto para o usuário
     ];
     if gzip_encoded {
         h.push(header("Content-Encoding", "gzip"));
@@ -522,9 +523,9 @@ fn cacheable_headers(etag: &str, cors: bool, gzip_encoded: bool) -> Vec<Header> 
 fn not_modified_response(etag: &str, cors: bool, site: &str) -> Response<Body> {
     let mut h = vec![
         header("ETag", etag),
-        header("Cache-Control", "private, no-cache"),
+        header("Cache-Control", "private, no-cache"), // i18n-ignore: não é texto para o usuário
         header("X-Content-Type-Options", "nosniff"),
-        header("Referrer-Policy", "no-referrer"),
+        header("Referrer-Policy", "no-referrer"), // i18n-ignore: não é texto para o usuário
     ];
     if !cors {
         h.push(header("Vary", "Accept-Encoding"));
@@ -620,7 +621,44 @@ fn handle(app: &AppHandle, key: &str, mut req: Request) {
     };
 }
 
+/// Relatórios já conferidos por inteiro (caminho → tamanho e data do arquivo): a conferência custa um
+/// gunzip e uma passada no JSON, então é feita uma vez por versão do arquivo.
+#[derive(Default)]
+struct CheckedReports {
+    seen: Mutex<HashMap<PathBuf, (u64, u128)>>,
+    checking: Mutex<()>,
+}
+
+fn checked_reports() -> &'static CheckedReports {
+    static CHECKED: OnceLock<CheckedReports> = OnceLock::new();
+    CHECKED.get_or_init(CheckedReports::default)
+}
+
+/// Confere que o arquivo aberto abre e é JSON (um arquivo estragado tem de dar erro aqui, não no navegador
+/// de quem abriu o link) e volta ao começo dele. Devolve o JSON quando foi esta chamada que o leu.
+fn check_report(checked: &CheckedReports, path: &Path, stamp: (u64, u128), file: &mut std::fs::File) -> Result<Option<String>, String> {
+    let known = || checked.seen.lock().unwrap_or_else(|e| e.into_inner()).get(path) == Some(&stamp);
+    if known() {
+        return Ok(None);
+    }
+    // um visitante por vez confere; os outros esperam e aproveitam
+    let _one = checked.checking.lock().unwrap_or_else(|e| e.into_inner());
+    if known() {
+        return Ok(None);
+    }
+    let mut json = String::new();
+    flate2::read::GzDecoder::new(BufReader::new(&mut *file)).read_to_string(&mut json).map_err(|e| e.to_string())?;
+    serde_json::from_str::<serde::de::IgnoredAny>(&json).map_err(|e| e.to_string())?;
+    file.rewind().map_err(|e| e.to_string())?;
+    // sem data confiável não dá para saber se o arquivo mudou: confere de novo na próxima
+    if stamp.1 != 0 {
+        checked.seen.lock().unwrap_or_else(|e| e.into_inner()).insert(path.to_path_buf(), stamp);
+    }
+    Ok(Some(json))
+}
+
 /// Serve um relatório salvo do histórico diretamente do arquivo `.json.gz`:
+/// - na primeira vez de cada versão do arquivo, confere que ele está inteiro (`check_report`);
 /// - com `Accept-Encoding: gzip`, envia os bytes comprimidos direto do disco (zero gunzip/DOM/re-gzip);
 /// - sem `gzip`, descomprime direto para JSON bruto (zero DOM `serde_json::Value` + `to_string()`);
 /// - suporta `ETag` + `If-None-Match` → `304 Not Modified`.
@@ -644,32 +682,34 @@ fn serve_history_load(dir: &Path, id: &str, gzip: bool, if_none_match: &[String]
     if if_none_match.iter().any(|v| etag_matches(v, &etag)) {
         return not_modified_response(&etag, cors, site);
     }
+    let json = match check_report(checked_reports(), &path, (len, mtime_ns), &mut file) {
+        Ok(j) => j,
+        Err(e) => return error_body_response(e, 400, cors, site),
+    };
     if gzip {
-        if len < 18 {
-            return error_body_response("corrupt history file".into(), 400, cors, site); // i18n-ignore: erro técnico da API
-        }
-        let mut magic = [0u8; 3];
-        if file.read_exact(&mut magic).is_err() || magic != [0x1f, 0x8b, 0x08] {
-            return error_body_response("invalid gzip header".into(), 400, cors, site); // i18n-ignore: erro técnico da API
-        }
         let Ok(content_len) = usize::try_from(len) else {
             return error_body_response("history file too large".into(), 400, cors, site); // i18n-ignore: erro técnico da API
         };
         let r = Response::new(
             StatusCode(200),
             cacheable_headers(&etag, cors, true),
-            Body::File(io::Cursor::new(magic).chain(file)),
+            Body::File(file),
             Some(content_len),
             None,
         )
         .with_chunked_threshold(usize::MAX);
         return with_cors(r, cors, site);
     }
-    use flate2::read::GzDecoder;
-    let mut json = Vec::new();
-    if let Err(e) = GzDecoder::new(BufReader::new(file)).read_to_end(&mut json) {
-        return error_body_response(e.to_string(), 400, cors, site);
-    }
+    let json = match json {
+        Some(j) => j.into_bytes(),
+        None => {
+            let mut raw = Vec::new();
+            if let Err(e) = flate2::read::GzDecoder::new(BufReader::new(file)).read_to_end(&mut raw) {
+                return error_body_response(e.to_string(), 400, cors, site);
+            }
+            raw
+        }
+    };
     let content_len = json.len();
     let r = Response::new(
         StatusCode(200),
@@ -1006,6 +1046,13 @@ mod tests {
         headers.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str())
     }
 
+    fn gzip_of(bytes: &[u8]) -> Vec<u8> {
+        use std::io::Write;
+        let mut enc = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        enc.write_all(bytes).unwrap();
+        enc.finish().unwrap()
+    }
+
     fn gunzip(bytes: &[u8]) -> Vec<u8> {
         let mut out = Vec::new();
         flate2::read::GzDecoder::new(bytes).read_to_end(&mut out).unwrap();
@@ -1121,6 +1168,31 @@ mod tests {
         let (st_raw, _, _) = raw_post(&addr, "POST", &[("x-wipe-key", key)], &bad_body);
         assert_eq!(st_gz, 400);
         assert_eq!(st_raw, 400);
+
+        // 9. Truncated, bit-flipped or non-JSON files -> 400 too, even after a good version was served
+        let mut flipped = disk_gz.clone();
+        let crc = flipped.len() - 6;
+        flipped[crc] ^= 0xff;
+        for (n, bytes) in [disk_gz[..disk_gz.len() / 2].to_vec(), flipped, gzip_of(b"{\"pulls\":[1,")].into_iter().enumerate() {
+            for (from, enc) in ["gzip", "identity"].into_iter().enumerate() {
+                let id = format!("{:016x}", 0xbad0 + n * 2 + from);
+                let body = serde_json::json!({ "cmd": "history_load", "args": { "id": id } }).to_string();
+                let path = history::report_path(&dir, &id);
+                let post = || raw_post(&addr, "POST", &[("x-wipe-key", key), ("Accept-Encoding", enc)], &body).0;
+                // data explícita: duas gravações seguidas podem cair no mesmo tique do relógio
+                let write = |bytes: &[u8], secs: u64| {
+                    std::fs::write(&path, bytes).unwrap();
+                    let f = std::fs::File::options().write(true).open(&path).unwrap();
+                    f.set_modified(UNIX_EPOCH + Duration::from_secs(1_700_000_000 + secs)).unwrap();
+                };
+                write(&disk_gz, 1);
+                assert_eq!((post(), post()), (200, 200));
+                write(&bytes, 2);
+                assert_eq!((post(), post()), (400, 400), "case {n} {enc}");
+                write(&disk_gz, 3);
+                assert_eq!(post(), 200);
+            }
+        }
 
         server.unblock();
         std::fs::remove_dir_all(&dir).ok();
