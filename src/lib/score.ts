@@ -8,7 +8,7 @@ import type { Pull } from '../types';
 import { assignmentsFor, checkAssignments, type Assignments } from './assignments';
 import { mmss, shortName } from './format';
 import { blameFactor, PERSONAL_BLAME, playerMistakes } from './blame';
-import { analyzePull } from './verdict';
+import { analyzePull, type Verdict } from './verdict';
 import { deathKey, massDeathKeys, MASS_DEATH_MIN } from './massDeaths';
 import { getMarks } from './marks';
 import { messagesOf } from '../i18n';
@@ -37,10 +37,13 @@ export interface PlayerScore {
 const PERF_WEIGHT = 0.3;
 const PERF_MEDIAN = 50;
 
-export function scorePull(p: Pull, assignments: Assignments = assignmentsFor(p)): Map<string, PlayerScore> {
+export function scorePull(
+  p: Pull,
+  assignments: Assignments = assignmentsFor(p),
+  verdict: Verdict = analyzePull(p, assignments),
+): Map<string, PlayerScore> {
   const t = messagesOf(scoreMsg);
   const out = new Map<string, PlayerScore>();
-  const verdict = analyzePull(p, assignments);
   const decisive = new Set(verdict.decisiveDeaths.map((d) => `${d.guid}:${d.t}`));
   const byName = new Map(p.players.map((x) => [shortName(x.name), x.guid]));
   const penalties = new Map<string, { total: number; parts: string[] }>();

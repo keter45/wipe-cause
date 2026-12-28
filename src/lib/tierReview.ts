@@ -5,8 +5,9 @@
 import type { Pull } from '../types';
 import { raidOnly } from './content';
 import { lowestBossHpAtEnd } from './verdict';
-import { MIN_PULL_MS, nightDate, samePullStart } from './samePull';
+import { MIN_PULL_MS, nightDate, PullStartIndex } from './samePull';
 import { WCL_DIFFICULTY } from './wcl';
+import type { PullAnalysisCache } from './night';
 import { buildTrends, tierBoard, trendBosses, type Board, type BoardPlayer, type NightInput, type ProgAwardWinner, type Trends } from './trends';
 import { groupNights, type GuildReport } from './guildNights';
 import type { TierRaid } from './raids';
@@ -76,10 +77,15 @@ export function pullsFromReports(reports: GuildReport[], tzHours: number): TierP
 
 /** Junta as listas sem repetir pull (mesmo boss, dificuldade e começo); a primeira lista vence. */
 export function mergePulls(...lists: TierPull[][]): TierPull[] {
+  const seen = new PullStartIndex();
   const out: TierPull[] = [];
-  for (const p of lists.flat()) {
-    if (out.some((q) => q.encounterId === p.encounterId && q.difficulty === p.difficulty && samePullStart(q.startMs, p.startMs))) continue;
-    out.push(p);
+  for (const list of lists) {
+    for (const p of list) {
+      const key = `${p.encounterId}:${p.difficulty}`;
+      if (seen.has(key, p.startMs)) continue;
+      seen.add(key, p.startMs);
+      out.push(p);
+    }
   }
   return out.sort((a, b) => a.startMs - b.startMs);
 }
@@ -109,15 +115,22 @@ export interface MissingNight {
  * está acontecendo agora fica de fora.
  */
 export function missingNights(reports: GuildReport[], history: TierPull[], raid: TierRaid, difficulty: number, endMs: number, tzHours: number, now = Date.now()): MissingNight[] {
-  const known = history.filter((p) => p.difficulty === difficulty);
+  const known = new PullStartIndex();
+  for (const p of history) {
+    if (p.difficulty === difficulty) known.add(p.encounterId, p.startMs);
+  }
+  const raidSet = new Set(raid.encounters);
   const out: MissingNight[] = [];
   for (const g of groupNights(reports, now)) {
     if (g.live) continue;
-    const ps = pullsFromReports(g.reports, tzHours).filter((p) => raid.encounters.includes(p.encounterId) && p.difficulty === difficulty && p.startMs <= endMs);
+    const ps = pullsFromReports(g.reports, tzHours).filter((p) => raidSet.has(p.encounterId) && p.difficulty === difficulty && p.startMs <= endMs);
     if (!ps.length) continue;
-    const absent = ps.filter((p) => !known.some((q) => q.encounterId === p.encounterId && samePullStart(q.startMs, p.startMs)));
-    if (absent.length * 2 <= ps.length) continue;
-    out.push({ night: ps[0].night, path: g.path, pulls: absent.length, bosses: [...new Set(ps.map((p) => p.encounterId))] });
+    let absent = 0;
+    for (const p of ps) {
+      if (!known.has(p.encounterId, p.startMs)) absent++;
+    }
+    if (absent * 2 <= ps.length) continue;
+    out.push({ night: ps[0].night, path: g.path, pulls: absent, bosses: [...new Set(ps.map((p) => p.encounterId))] });
   }
   return out.sort((a, b) => a.night.localeCompare(b.night));
 }
@@ -168,7 +181,17 @@ export function tierTimes(pulls: TierPull[], raid: TierRaid, difficulty: number)
   // só o que veio até o fim do tier (farm depois da última kill fica de fora)
   const window = inRaid.filter((p) => p.startMs >= firstPullMs && p.startMs <= endMs);
   const byNight = new Map<string, TierPull[]>();
-  for (const p of window) byNight.set(p.night, [...(byNight.get(p.night) ?? []), p]);
+  for (const p of window) {
+    const arr = byNight.get(p.night);
+    if (arr) arr.push(p);
+    else byNight.set(p.night, [p]);
+  }
+  const fkByNight = new Map<string, number[]>();
+  for (const k of firstKill.values()) {
+    const arr = fkByNight.get(k.night);
+    if (arr) arr.push(k.encounterId);
+    else fkByNight.set(k.night, [k.encounterId]);
+  }
   const nights: TierNight[] = [...byNight.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([night, ps]) => ({
@@ -177,7 +200,7 @@ export function tierTimes(pulls: TierPull[], raid: TierRaid, difficulty: number)
       combatMs: ps.reduce((n, p) => n + p.durationMs, 0),
       raidMs: Math.max(...ps.map((p) => p.startMs + p.durationMs)) - Math.min(...ps.map((p) => p.startMs)),
       top: ps.some((p) => p.difficulty === difficulty),
-      firstKills: [...firstKill.values()].filter((k) => ps.includes(k)).map((k) => k.encounterId),
+      firstKills: fkByNight.get(night) ?? [],
     }));
   const raidMs = nights.reduce((n, x) => n + x.raidMs, 0);
   const combatMs = nights.reduce((n, x) => n + x.combatMs, 0);
@@ -322,12 +345,20 @@ export interface RioGuild {
 /** Junta as páginas do `raid-rankings` (uma guilda por linha). */
 export function parseRioRankings(pages: unknown[]): RioGuild[] {
   const out: RioGuild[] = [];
+  const seen = new Map<string, Set<string>>();
   for (const page of pages) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     for (const g of ((page as any)?.raidRankings ?? []) as any[]) {
       const name = String(g?.guild?.name ?? '');
       const realm = String(g?.guild?.realm?.slug ?? '');
-      if (!name || out.some((x) => x.name === name && x.realm === realm)) continue;
+      if (!name) continue;
+      let names = seen.get(realm);
+      if (names?.has(name)) continue;
+      if (!names) {
+        names = new Set();
+        seen.set(realm, names);
+      }
+      names.add(name);
       const kills: Record<string, string> = {};
       const pulls: Record<string, number> = {};
       for (const e of g.encountersDefeated ?? []) if (e?.slug && e.firstDefeated) kills[e.slug] = e.firstDefeated;
@@ -429,16 +460,18 @@ export interface BossBoard {
 }
 
 /** A Evolução de cada boss do tier, só com quem jogou ao menos 50% da prog. */
-export function bossBoards(nights: NightInput[], raid: TierRaid, difficulty: number): BossBoard[] {
+export function bossBoards(nights: NightInput[], raid: TierRaid, difficulty: number, analysisCache?: PullAnalysisCache): BossBoard[] {
   const diffId = Object.entries(WCL_DIFFICULTY).find(([, d]) => d === difficulty)?.[0];
   const list = trendBosses(nights).filter((b) => raid.encounters.includes(b.encounterId) && String(b.difficultyId) === diffId);
-  return list.map((b) => ({ encounterId: b.encounterId, trends: buildTrends(nights, b.key, TIER_MIN_SHARE) }));
+  const cache = analysisCache ?? new Map();
+  return list.map((b) => ({ encounterId: b.encounterId, trends: buildTrends(nights, b.key, TIER_MIN_SHARE, cache) }));
 }
 
 export const starOf = (b: BossBoard): ProgAwardWinner | null => b.trends.progAwards.bestScore?.[0] ?? null;
 
 /** O placar do tier inteiro: a prog de todos os bosses somada, só com quem jogou ao menos 50% dela. */
-export const tierBoardOf = (boards: BossBoard[]): Board => tierBoard(boards.map((b) => b.trends.nights), TIER_MIN_SHARE);
+export const tierBoardOf = (boards: BossBoard[], analysisCache?: PullAnalysisCache): Board =>
+  tierBoard(boards.map((b) => b.trends.nights), TIER_MIN_SHARE, analysisCache);
 
 export type TierAwardKey =
   | 'star'

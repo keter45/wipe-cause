@@ -113,23 +113,51 @@ export async function historyDeleteUnpinned(): Promise<number> {
 
 /** Versão enxuta para a Evolução (sem recap, eventos, posições): o mesmo corte do app. */
 export function compact(report: LogReport): LogReport {
-  const strip = (o: object | undefined, keys: string[]) => {
-    for (const k of keys) delete (o as Record<string, unknown> | undefined)?.[k];
-  };
-  const r = structuredClone(report);
-  for (const p of r.pulls) {
-    strip(p, ['raidSeries', 'enemyHits', 'tracks']);
-    for (const d of p.deaths ?? []) strip(d, ['recap', 'debuffs', 'mechanicDamage', 'positions']);
-    for (const m of p.mechanics ?? []) strip(m, ['events', 'snapshots']);
-    for (const pl of p.players ?? []) {
-      strip(pl, ['takenByAbility', 'interruptLog', 'casts', 'damageBySpell', 'healingBySpell', 'setup', 'cdHeals', 'damageByTarget', 'bursts']);
-      const rot = pl.rotation as unknown as Record<string, unknown> | undefined;
-      if (!rot) continue;
-      strip(rot, Object.keys(rot).filter((k) => !ROTATION_KEEP.has(k)));
-      for (const f of pl.rotation?.findings ?? []) strip(f, ['tip', 'detail']);
+  const strip = <T extends object>(o: T, keys: readonly string[]): T => {
+    const out: Record<string, unknown> = {};
+    const src = o as Record<string, unknown>;
+    for (const k of Object.keys(src)) {
+      let drop = false;
+      for (let i = 0; i < keys.length; i++) {
+        if (keys[i] === k) {
+          drop = true;
+          break;
+        }
+      }
+      if (!drop) out[k] = src[k];
     }
-  }
-  return r;
+    return out as T;
+  };
+  return {
+    ...report,
+    pulls: report.pulls.map((p) => {
+      const out = strip(p, ['raidSeries', 'enemyHits', 'tracks']);
+      if (Array.isArray(p.deaths)) {
+        out.deaths = p.deaths.map((d) => strip(d, ['recap', 'debuffs', 'mechanicDamage', 'positions']));
+      }
+      if (Array.isArray(p.mechanics)) {
+        out.mechanics = p.mechanics.map((m) => strip(m, ['events', 'snapshots']));
+      }
+      if (Array.isArray(p.players)) {
+        out.players = p.players.map((pl) => {
+          const pOut = strip(pl, ['takenByAbility', 'interruptLog', 'casts', 'damageBySpell', 'healingBySpell', 'setup', 'cdHeals', 'damageByTarget', 'bursts']);
+          const rot = pl.rotation as unknown as Record<string, unknown> | undefined;
+          if (rot) {
+            const rOut: Record<string, unknown> = {};
+            for (const k of Object.keys(rot)) {
+              if (ROTATION_KEEP.has(k)) rOut[k] = rot[k];
+            }
+            if (Array.isArray(rOut.findings)) {
+              rOut.findings = rOut.findings.map((f) => (f && typeof f === 'object' ? strip(f, ['tip', 'detail']) : f));
+            }
+            pOut.rotation = rOut as unknown as typeof pl.rotation;
+          }
+          return pOut;
+        });
+      }
+      return out;
+    }),
+  };
 }
 
 export async function historyTrends() {

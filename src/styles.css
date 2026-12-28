@@ -12317,6 +12317,13 @@ button.vh-stat:hover {
   background: color-mix(in srgb, var(--info) 24%, transparent);
   border-radius: 3px;
 }
+.tier-dots-density {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
 .tier-dot {
   position: absolute;
   top: 14px;

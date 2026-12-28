@@ -454,9 +454,39 @@ export function TierVersus(props: {
   );
 }
 
+const DOT_DOM_LIMIT = 200;
+const DENSITY_BINS = 200;
+/** Opacidade composta de 1, 2, 3 e 4+ pontos com 60% de opacidade sobrepostos (`1 - 0.4^k`). */
+const DENSITY_ALPHAS = [0.6, 0.84, 0.94, 1] as const;
+
+function VersusDensityDots({ others, max }: { others: number[]; max: number }) {
+  const bins = new Uint16Array(DENSITY_BINS);
+  const scale = DENSITY_BINS / max;
+  for (let i = 0; i < others.length; i++) {
+    const b = Math.min(DENSITY_BINS - 1, Math.max(0, Math.floor(others[i] * scale)));
+    bins[b]++;
+  }
+  const paths = ['', '', '', ''];
+  for (let b = 0; b < DENSITY_BINS; b++) {
+    const count = bins[b];
+    if (!count) continue;
+    const layer = count >= 4 ? 3 : count - 1;
+    paths[layer] += `M${b} 14h1v8h-1z`;
+  }
+  return (
+    <svg className="tier-dots-density" viewBox={`0 0 ${DENSITY_BINS} 32`} preserveAspectRatio="none" aria-hidden>
+      {paths.map((d, i) => (d ? <path key={i} d={d} fill="var(--muted)" fillOpacity={DENSITY_ALPHAS[i]} /> : null))}
+    </svg>
+  );
+}
+
 function VersusRow({ v, name, typical }: { v: Versus; name: string; typical: TypicalRange | null }) {
   const t = useMessages(tierMsg);
-  const max = Math.max(1, ...v.others, v.ours ?? 0, typical?.pulls[1] ?? 0) * 1.05;
+  let maxVal = Math.max(1, v.ours ?? 0, typical?.pulls[1] ?? 0);
+  for (let i = 0; i < v.others.length; i++) {
+    if (v.others[i] > maxVal) maxVal = v.others[i];
+  }
+  const max = maxVal * 1.05;
   const x = (n: number) => `${((n / max) * 100).toFixed(2)}%`;
   const share = v.more == null || !v.others.length ? null : Math.round((v.more / v.others.length) * 100);
   const tone = share == null || share >= 65 ? 'good' : share >= 45 ? 'warn' : 'wipe';
@@ -466,9 +496,11 @@ function VersusRow({ v, name, typical }: { v: Versus; name: string; typical: Typ
       <div className="tier-dots" role="img" aria-label={t.versusAria(name, v.ours == null ? '?' : String(v.ours), v.median == null ? '?' : decimals(v.median, 0), v.more == null ? '?' : String(v.more), v.others.length)}>
         <span className="tier-dots-axis" />
         {typical && <span className="tier-dots-band" style={{ left: x(typical.pulls[0]), width: `calc(${x(typical.pulls[1])} - ${x(typical.pulls[0])})` }} />}
-        {v.others.map((n, i) => (
-          <span key={i} className="tier-dot" style={{ left: x(n) }} />
-        ))}
+        {v.others.length > DOT_DOM_LIMIT
+          ? <VersusDensityDots others={v.others} max={max} />
+          : v.others.map((n, i) => (
+              <span key={i} className="tier-dot" style={{ left: x(n) }} />
+            ))}
         {v.median != null && <span className="tier-dots-median" style={{ left: x(v.median) }} />}
         {v.ours != null && (
           <>

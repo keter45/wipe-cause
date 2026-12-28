@@ -2,10 +2,11 @@
 // Tudo derivado do LogReport; nenhum dado novo do núcleo.
 
 import type { Pull } from '../types';
-import { analyzePull, lowestBossHp } from './verdict';
+import { assignmentsFor } from './assignments';
+import { analyzePull, lowestBossHp, type Verdict } from './verdict';
 import { bestPull, progressLabel } from './phases';
 import { blameFactor, mechanicMistakes, PERSONAL_BLAME, playerMistakes } from './blame';
-import { scorePull } from './score';
+import { scorePull, type PlayerScore } from './score';
 import { deathKey, massDeathKeys } from './massDeaths';
 import { median } from './stats';
 
@@ -20,10 +21,33 @@ export interface BossGroup {
   pulls: Pull[];
 }
 
+/** Cache por execução para evitar recalcular `analyzePull` e `scorePull` no mesmo pull. */
+export interface PullAnalysis {
+  verdict: Verdict;
+  scores: Map<string, PlayerScore>;
+}
+export type PullAnalysisCache = Map<Pull, PullAnalysis>;
+
+export function getPullAnalysis(p: Pull, cache?: PullAnalysisCache): PullAnalysis {
+  const hit = cache?.get(p);
+  if (hit) return hit;
+  const assignments = assignmentsFor(p);
+  const verdict = analyzePull(p, assignments);
+  const scores = scorePull(p, assignments, verdict);
+  const entry: PullAnalysis = { verdict, scores };
+  cache?.set(p, entry);
+  return entry;
+}
+
 /** Pulls por boss, na ordem em que o boss apareceu na noite. */
 export function groupByBoss(pulls: Pull[]): BossGroup[] {
   const m = new Map<string, Pull[]>();
-  for (const p of pulls) m.set(bossKey(p), [...(m.get(bossKey(p)) ?? []), p]);
+  for (const p of pulls) {
+    const k = bossKey(p);
+    const arr = m.get(k);
+    if (arr) arr.push(p);
+    else m.set(k, [p]);
+  }
   return [...m.entries()].map(([key, ps]) => ({ key, pulls: ps }));
 }
 
@@ -115,7 +139,7 @@ export interface NightSummary {
 }
 
 
-export function summarizeNight(allPulls: Pull[]): NightSummary {
+export function summarizeNight(allPulls: Pull[], analysisCache?: PullAnalysisCache): NightSummary {
   const pulls = [...allPulls].sort((a, b) => a.startMs - b.startMs);
   const end = (p: Pull) => p.startMs + p.durationMs;
 
@@ -151,11 +175,16 @@ export function summarizeNight(allPulls: Pull[]): NightSummary {
   // ---- players
   const acc = new Map<string, PlayerNight & { dpsSum: number; hpsSum: number; scoreSum: number; perfSum: number; perfPulls: number }>();
   for (const p of pulls) {
-    const verdict = analyzePull(p);
-    const scores = scorePull(p);
+    const { verdict, scores } = getPullAnalysis(p, analysisCache);
     const decisive = new Set(verdict.decisiveDeaths.map((d) => `${d.guid}:${d.t}`));
     // mortes num mass wipe não contam para o player
     const mass = massDeathKeys(p.deaths);
+    const massByGuid = new Map<string, number>();
+    const decisiveGuids = new Set<string>();
+    for (const d of p.deaths) {
+      if (!d.ignored && mass.has(deathKey(d))) massByGuid.set(d.guid, (massByGuid.get(d.guid) ?? 0) + 1);
+      if (decisive.has(`${d.guid}:${d.t}`)) decisiveGuids.add(d.guid);
+    }
     const passedInterruptible = p.enemySpells.some((e) => e.interruptible && e.casts > 0);
     const errorsThisPull = new Map<string, number>();
     const roleOf = new Map(p.players.map((x) => [x.guid, x.role]));
@@ -180,7 +209,7 @@ export function summarizeNight(allPulls: Pull[]): NightSummary {
       a.class ??= ps.class;
       a.role ??= ps.role;
       a.pulls++;
-      a.deaths += Math.max(0, ps.deaths - p.deaths.filter((d) => d.guid === ps.guid && !d.ignored && mass.has(deathKey(d))).length);
+      a.deaths += Math.max(0, ps.deaths - (massByGuid.get(ps.guid) ?? 0));
       a.interrupts += ps.interrupts;
       a.dpsSum += ps.dps;
       a.hpsSum += ps.hps;
@@ -191,8 +220,7 @@ export function summarizeNight(allPulls: Pull[]): NightSummary {
         a.perfPulls++;
       }
       if (passedInterruptible && ps.canInterrupt && ps.interrupts === 0) a.idleInterruptPulls++;
-      const hadDecisive = p.deaths.some((d) => d.guid === ps.guid && decisive.has(`${d.guid}:${d.t}`));
-      if (!hadDecisive && !errorsThisPull.get(ps.guid)) a.cleanPulls++;
+      if (!decisiveGuids.has(ps.guid) && !errorsThisPull.get(ps.guid)) a.cleanPulls++;
     }
 
     for (const d of p.deaths) {
