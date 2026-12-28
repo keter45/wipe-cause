@@ -2,7 +2,7 @@
 // linhas são partes da mesma noite, quando uma cobre a outra e quando há conflito. Só contas: quem
 // grava é o api.ts.
 
-import { samePullStart } from '../../src/lib/samePull';
+import { SAME_PULL_MS, samePullStart } from '../../src/lib/samePull';
 import type { NightRow } from './stores';
 
 /** O que o app diz de uma noite no `begin` e no `commit`. */
@@ -40,22 +40,86 @@ export interface NightMeta {
 /** Partes da mesma raide: o log novo começa no máximo isto depois do fim (ou antes do começo) do outro. */
 export const RAID_GAP_MS = 6 * 3_600_000;
 
+type PullIndex = Map<string, Map<number, number[]>>;
+
 const split = (key: string) => {
   const i = key.lastIndexOf(':');
   return { boss: key.slice(0, i), at: Number(key.slice(i + 1)) };
 };
-const samePull = (a: string, b: string) => {
-  const x = split(a);
-  const y = split(b);
-  return x.boss === y.boss && samePullStart(x.at, y.at);
-};
+
+/** Índice por boss e janela de `SAME_PULL_MS` para comparar pulls em O(|a| + |b|) sem perder exatidão. */
+function buildPullIndex(keys: readonly string[]): PullIndex {
+  const index: PullIndex = new Map();
+  for (const k of keys) {
+    const { boss, at } = split(k);
+    if (!Number.isFinite(at)) continue;
+    const bucket = Math.floor(at / SAME_PULL_MS);
+    let byBucket = index.get(boss);
+    if (!byBucket) {
+      byBucket = new Map();
+      index.set(boss, byBucket);
+    }
+    let list = byBucket.get(bucket);
+    if (!list) {
+      list = [at];
+      byBucket.set(bucket, list);
+    } else if (list[list.length - 1] !== at && !list.includes(at)) {
+      list.push(at);
+    }
+  }
+  return index;
+}
+
+function hasPull(index: PullIndex, boss: string, at: number): boolean {
+  if (!Number.isFinite(at)) return false;
+  const byBucket = index.get(boss);
+  if (!byBucket) return false;
+  const bucket = Math.floor(at / SAME_PULL_MS);
+  for (let d = -1; d <= 1; d++) {
+    const list = byBucket.get(bucket + d);
+    if (list) {
+      for (let i = 0; i < list.length; i++) {
+        if (samePullStart(list[i], at)) return true;
+      }
+    }
+  }
+  return false;
+}
+
+function countShared(keys: readonly string[], index: PullIndex): number {
+  let count = 0;
+  for (const k of keys) {
+    const { boss, at } = split(k);
+    if (hasPull(index, boss, at)) count++;
+  }
+  return count;
+}
+
+function filterShared(keys: readonly string[], index: PullIndex): string[] {
+  const out: string[] = [];
+  for (const k of keys) {
+    const { boss, at } = split(k);
+    if (hasPull(index, boss, at)) out.push(k);
+  }
+  return out;
+}
 
 /** Os pulls de `keys` que também estão em `other`. */
-export const shared = (keys: string[], other: string[]) => keys.filter((k) => other.some((o) => samePull(k, o)));
+export const shared = (keys: string[], other: string[]) => {
+  if (!keys.length || !other.length) return [];
+  return filterShared(keys, buildPullIndex(other));
+};
 
-const span = (keys: string[]) => {
-  const at = keys.map((k) => split(k).at);
-  return [Math.min(...at), Math.max(...at)] as const;
+const span = (keys: string[]): readonly [number, number] => {
+  let min = Infinity;
+  let max = -Infinity;
+  for (const k of keys) {
+    const at = Number(k.slice(k.lastIndexOf(':') + 1));
+    if (Number.isNaN(at)) return [NaN, NaN];
+    if (at < min) min = at;
+    if (at > max) max = at;
+  }
+  return [min, max];
 };
 
 /** Pelo menos metade do menor grupo em comum. */
@@ -65,15 +129,28 @@ export function sameGroup(a: string[], b: string[]) {
   return small.length > 0 && small.filter((x) => big.has(x)).length * 2 >= small.length;
 }
 
+function sameGroupWithSet(a: string[], b: string[], bSet: Set<string>) {
+  if (!a.length || !b.length) return false;
+  if (a.length <= b.length) {
+    let hit = 0;
+    for (const x of a) if (bSet.has(x)) hit++;
+    return hit * 2 >= a.length;
+  }
+  const aSet = new Set(a);
+  let hit = 0;
+  for (const x of b) if (aSet.has(x)) hit++;
+  return hit * 2 >= b.length;
+}
+
 export const metaOf = (n: NightRow) => JSON.parse(n.entry) as NightMeta;
 export const runOf = (n: NightRow) => metaOf(n).run ?? n.night_id;
 
 /** O mesmo grupo com os pulls próximos no tempo; sem esses dados (versões antigas), o dia e um boss em comum. */
-function sameRaid(e: NightMeta, b: NightKey) {
-  if (e.pullKeys?.length && b.pullKeys?.length && e.roster?.length && b.roster?.length) {
+function sameRaid(e: NightMeta, b: NightKey, bSpan: readonly [number, number] | null, bRosterSet: Set<string> | null) {
+  if (e.pullKeys?.length && bSpan && e.roster?.length && bRosterSet) {
     const [a0, a1] = span(e.pullKeys);
-    const [b0, b1] = span(b.pullKeys);
-    return sameGroup(e.roster, b.roster) && b0 - a1 < RAID_GAP_MS && a0 - b1 < RAID_GAP_MS;
+    if (!(bSpan[0] - a1 < RAID_GAP_MS && a0 - bSpan[1] < RAID_GAP_MS)) return false;
+    return sameGroupWithSet(e.roster, b.roster!, bRosterSet);
   }
   return !!b.raidDay && e.raidDay === b.raidDay && !!e.bosses?.some((x) => b.bosses?.includes(x));
 }
@@ -97,6 +174,12 @@ export interface Relation {
  */
 export function relate(nights: NightRow[], user: number, b: NightKey, auto = false): Relation {
   const out: Relation = { conflicts: [], drop: [], parts: [], covered: [], behind: false };
+  const bKeys = b.pullKeys ?? [];
+  const hasBKeys = bKeys.length > 0;
+  const bIndex = hasBKeys ? buildPullIndex(bKeys) : null;
+  const bSpan = hasBKeys ? span(bKeys) : null;
+  const bRosterSet = b.roster?.length ? new Set(b.roster) : null;
+  const kept: string[] = [];
   let published: string[] = [];
   for (const n of nights) {
     const mine = n.publisher_id === user;
@@ -106,18 +189,37 @@ export function relate(nights: NightRow[], user: number, b: NightKey, auto = fal
       continue;
     }
     const e = metaOf(n);
-    if (!sameRaid(e, b)) continue;
-    const both = e.pullKeys?.length && b.pullKeys?.length ? shared(e.pullKeys, b.pullKeys).length : null;
+    if (!sameRaid(e, b, bSpan, bRosterSet)) continue;
+    const both = e.pullKeys?.length && bIndex ? countShared(e.pullKeys, bIndex) : null;
     if (mine) {
       // sem os pulls dos dois lados não dá para saber se a nova tem tudo: só sai a que começou no mesmo
       // pull. Contar um pull a mais é melhor que apagar replays
-      const start = b.pullKeys?.length ? span(b.pullKeys)[0] : b.startMs;
+      const start = bSpan ? bSpan[0] : b.startMs;
       const covers = both != null ? both === e.pullKeys!.length : !!e.raidStartMs && !!start && samePullStart(e.raidStartMs, start);
-      (covers ? out.drop : out.parts).push(n);
-    } else (both === 0 || (auto && both != null) ? out.parts : out.conflicts).push(n);
+      if (covers) {
+        out.drop.push(n);
+      } else {
+        out.parts.push(n);
+        if (e.pullKeys?.length) for (const k of e.pullKeys) kept.push(k);
+      }
+    } else if (both === 0 || (auto && both != null)) {
+      out.parts.push(n);
+      if (e.pullKeys?.length) for (const k of e.pullKeys) kept.push(k);
+    } else {
+      out.conflicts.push(n);
+    }
   }
-  const kept = out.parts.flatMap((n) => metaOf(n).pullKeys ?? []);
-  out.covered = shared(b.pullKeys ?? [], kept);
-  if (b.pullKeys?.length) out.behind = shared(published, [...b.pullKeys, ...kept]).length < published.length;
+  const keptIndex = kept.length ? buildPullIndex(kept) : null;
+  if (hasBKeys) {
+    out.covered = keptIndex ? filterShared(bKeys, keptIndex) : [];
+    if (published.length) {
+      let coveredPub = 0;
+      for (const k of published) {
+        const { boss, at } = split(k);
+        if ((bIndex && hasPull(bIndex, boss, at)) || (keptIndex && hasPull(keptIndex, boss, at))) coveredPub++;
+      }
+      out.behind = coveredPub < published.length;
+    }
+  }
   return out;
 }

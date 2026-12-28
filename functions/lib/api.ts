@@ -5,7 +5,7 @@
 
 import { metaOf, relate, runOf, type NightKey } from './raid';
 import { holdsSite, turn, validAsk, validProof, type TurnAsk, type TurnProof } from './turn';
-import type { Blobs, Db, NightRow, Replacing, UploadRow } from './stores';
+import { KV_DELETE_CONCURRENCY, runBounded, type Blobs, type Db, type NightRow, type Replacing, type UploadRow } from './stores';
 
 export interface Env {
   DB: Db;
@@ -54,8 +54,8 @@ const WCR_CLOUD_API = 'https://api.warcraftrecorder.com/api';
 const CORS = {
   // tokens vão no cabeçalho, nunca em cookie: liberar a origem não expõe credencial de ninguém
   'access-control-allow-origin': '*',
-  'access-control-allow-headers': 'authorization, content-type, x-wipe-guild, x-wipe-guild-key',
-  'access-control-expose-headers': 'x-wipe-codec',
+  'access-control-allow-headers': 'authorization, content-type, if-none-match, x-wipe-guild, x-wipe-guild-key',
+  'access-control-expose-headers': 'x-wipe-codec, etag',
   'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS',
   'access-control-max-age': '86400',
 };
@@ -67,11 +67,24 @@ const fail = (status: number, code: string, detail?: unknown) => json({ error: c
 const isZstdHeader = (b: Uint8Array) => b.length >= 4 && b[0] === 0x28 && b[1] === 0xb5 && b[2] === 0x2f && b[3] === 0xfd;
 const isPackHeader = (b: Uint8Array) => b.length >= 4 && b[0] === 0x57 && b[1] === 0x43 && b[2] === 0x4b && b[3] === 0x31;
 
+const normalizeEtag = (tag: string) => tag.trim().replace(/^W\//i, '');
+
+/** Comparação fraca de `If-None-Match` (RFC 9110 §13.1.2). */
+function etagMatches(header: string | null, etag: string | null): boolean {
+  if (!header || !etag) return false;
+  const target = normalizeEtag(etag);
+  for (const part of header.split(',')) {
+    const token = part.trim();
+    if (token === '*' || normalizeEtag(token) === target) return true;
+  }
+  return false;
+}
+
 /**
  * Entrega o blob sem abrir o conteúdo: espia os 4 primeiros bytes para distinguir Zstd (`zstd-v1`),
  * pack de replays (`pack-v1`) e gzip (noites antigas), mantendo CPU < 0,1 ms no Worker.
  */
-async function serveBlob(body: ReadableStream | ArrayBuffer, cache: string): Promise<Response> {
+async function serveBlob(body: ReadableStream | ArrayBuffer, cache: string, etag?: string | null): Promise<Response> {
   let codec: 'zstd-v1' | 'pack-v1' | null = null;
   let out: ReadableStream | ArrayBuffer = body;
   const detect = (probe: Uint8Array) => (isZstdHeader(probe) ? 'zstd-v1' : isPackHeader(probe) ? 'pack-v1' : null);
@@ -117,8 +130,8 @@ async function serveBlob(body: ReadableStream | ArrayBuffer, cache: string): Pro
   }
   const init: ResponseInit & { encodeBody?: string } = {
     headers: codec
-      ? { 'content-type': 'application/octet-stream', 'x-wipe-codec': codec, 'cache-control': cache, ...CORS }
-      : { 'content-type': 'application/json', 'content-encoding': 'gzip', 'cache-control': cache, ...CORS },
+      ? { 'content-type': 'application/octet-stream', 'x-wipe-codec': codec, 'cache-control': cache, ...(etag ? { etag } : {}), ...CORS }
+      : { 'content-type': 'application/json', 'content-encoding': 'gzip', 'cache-control': cache, ...(etag ? { etag } : {}), ...CORS },
     // sem isto o Worker comprimiria de novo o que já está comprimido
     encodeBody: 'manual',
   };
@@ -373,7 +386,7 @@ async function invoke(req: Request, env: Env): Promise<Response> {
       return g ? json({ id: g.id, name: g.name, serverName: g.server, region: g.region }) : fail(404, 'empty');
     }
     case 'history_list':
-      return json((await env.DB.nights(guild)).map(entryOut));
+      return new Response(await env.DB.nightsListJson(guild), { status: 200, headers: { 'content-type': 'application/json', ...CORS } });
     case 'share_prefs_get': {
       const g = await env.DB.guild(guild);
       return json(splitPrefs(g?.prefs).prefs);
@@ -402,10 +415,26 @@ async function invoke(req: Request, env: Env): Promise<Response> {
       if (!NIGHT_ID.test(night)) return fail(400, 'night');
       const part = cmd === 'history_load' ? 'report' : cmd === 'guild_trend' ? 'trend' : cmd === 'fight_replays' ? 'replays' : `p/${String(args.pull ?? '')}`;
       if (!validPart(part)) return fail(400, 'pull');
-      const obj = await env.FILES.get(blobKey(guild, night, part));
+      const key = blobKey(guild, night, part);
+      const cache = 'private, no-cache';
+      const ifNoneMatch = req.headers.get('if-none-match');
+      if (ifNoneMatch && env.FILES.headEtag) {
+        const tag = await env.FILES.headEtag(key);
+        if (tag && etagMatches(ifNoneMatch, tag)) {
+          return new Response(null, { status: 304, headers: { etag: tag, 'cache-control': cache, ...CORS } });
+        }
+      }
+      const fetched = env.FILES.getWithMeta
+        ? await env.FILES.getWithMeta(key)
+        : (() => env.FILES.get(key).then((b) => (b ? { body: b, etag: null } : null)))();
+      const obj = await fetched;
       if (!obj) return fail(404, cmd === 'fight_replay' || cmd === 'fight_replays' ? 'no_replay' : 'gone');
+      if (ifNoneMatch && obj.etag && etagMatches(ifNoneMatch, obj.etag)) {
+        if (obj.body instanceof ReadableStream) await obj.body.cancel().catch(() => {});
+        return new Response(null, { status: 304, headers: { etag: obj.etag, 'cache-control': cache, ...CORS } });
+      }
       // o arquivo muda quando alguém republica: o navegador pergunta de novo a cada vez
-      return await serveBlob(obj, 'private, no-cache');
+      return await serveBlob(obj.body, cache, obj.etag);
     }
     default:
       return fail(400, 'cmd');
@@ -522,10 +551,6 @@ function quotaOf(env: Env, nights: NightRow[], skipNight: string) {
   return { quota, used };
 }
 
-async function quotaLeft(env: Env, guild: number, night: string) {
-  return quotaOf(env, await env.DB.nights(guild), night);
-}
-
 /** Rotas de quem é da guilda (`/api/g/<guilda>/...`), sempre com a sessão. */
 async function guildRoute(req: Request, env: Env, guild: number, rest: string[]): Promise<Response> {
   const a = await access(req, env, guild);
@@ -535,8 +560,8 @@ async function guildRoute(req: Request, env: Env, guild: number, rest: string[])
 
   if (what === 'status' && req.method === 'POST') {
     const g = await env.DB.guild(guild);
-    const nights = await env.DB.nights(guild);
-    const { quota, used } = await quotaLeft(env, guild, '');
+    const { rows: nights, used } = await env.DB.nightsStatus(guild);
+    const quota = Number(env.GUILD_QUOTA_BYTES) || DEFAULT_QUOTA;
     return json({
       guild: g ? { id: g.id, name: g.name, serverName: g.server, region: g.region } : null,
       key: g?.salt ? await guildKey(env.SESSION_SECRET, guild, g.salt) : null,
@@ -547,7 +572,7 @@ async function guildRoute(req: Request, env: Env, guild: number, rest: string[])
       wcrCloud: wcrCloudPublic(g?.wcr_cloud, a.admin),
       prefsBy: splitPrefs(g?.prefs).by,
       // (a tela de quem publica não usa os pulls de cada noite: a conta das partes é feita aqui)
-      nights: nights.map((n) => ({ ...entryOut(n), pullKeys: undefined, bossNames: undefined, publisherId: n.publisher_id })),
+      nights: nights.map((n) => ({ ...entryOut(n), publisherId: n.publisher_id })),
     });
   }
 
@@ -573,7 +598,7 @@ async function guildRoute(req: Request, env: Env, guild: number, rest: string[])
     if (b.turn && !(await holdsSite(env.DB, guild, s.u, b.turn))) return fail(409, 'turn');
     const nights = await env.DB.nights(guild);
     // o mesmo report do WCL dá o mesmo id a duas pessoas: a parte de quem continua ganha um id próprio
-    if (b.turn && (nights.some((n) => n.night_id === b.night && n.publisher_id !== s.u) || heldBy((await env.DB.uploads(guild)).find((u) => u.night_id === b.night), s.u)))
+    if (b.turn && (nights.some((n) => n.night_id === b.night && n.publisher_id !== s.u) || heldBy((await env.DB.upload(guild, b.night)) ?? undefined, s.u)))
       b.night = `${b.night.slice(0, 22)}p${s.u.toString(36)}`.slice(0, 32);
     const { conflicts, covered, behind } = relate(nights, s.u, b, !!b.turn);
     if (conflicts.length && !conflicts.some((n) => n.night_id === b.replace)) return conflict(conflicts);
@@ -583,7 +608,7 @@ async function guildRoute(req: Request, env: Env, guild: number, rest: string[])
     if (b.size > 1) {
       const row: UploadRow = { guild_id: guild, night_id: b.night, user_id: s.u, user_name: s.n, started_at: Date.now(), parts: JSON.stringify(b.parts ?? ['report']) };
       if (!(await env.DB.reserve(row, Date.now() - UPLOAD_MS, b.replace === b.night))) {
-        const held = (await env.DB.uploads(guild)).find((u) => u.night_id === b.night);
+        const held = await env.DB.upload(guild, b.night);
         if (held) return uploading(held);
       }
       await cleanUploads(env, guild, nights, b.night).catch(() => {});
@@ -600,12 +625,10 @@ async function guildRoute(req: Request, env: Env, guild: number, rest: string[])
     if (!NIGHT_ID.test(n) || !validPart(part)) return fail(400, 'part');
     const len = Number(req.headers.get('content-length'));
     if (!(len > 0) || len > MAX_BLOB) return fail(413, 'size');
-    const nights = await env.DB.nights(guild);
-    const row = nights.find((x) => x.night_id === n);
+    const { night: row, upload: held, used } = await env.DB.blobCheck(guild, n);
     if (row && !mayWrite(row, s.u)) return conflict([row]);
-    const held = (await env.DB.uploads(guild)).find((u) => u.night_id === n);
     if (held && heldBy(held, s.u)) return uploading(held);
-    const { quota, used } = quotaOf(env, nights, n);
+    const quota = Number(env.GUILD_QUOTA_BYTES) || DEFAULT_QUOTA;
     if (used + len > quota) return fail(409, 'quota', { used, quota });
     const bytes = await req.arrayBuffer();
     if (bytes.byteLength > MAX_BLOB) return fail(413, 'size');
@@ -618,14 +641,14 @@ async function guildRoute(req: Request, env: Env, guild: number, rest: string[])
     const keep = b?.keep ?? [];
     if (!b || !NIGHT_ID.test(b.night) || !Array.isArray(b.pulls) || !b.pulls.every((p) => PULL_NAME.test(p)) || !Array.isArray(keep) || !b.guild?.name || !validKey(b) || !validProof(b.turn)) return fail(400, 'commit');
     const nights = await env.DB.nights(guild);
-    const upload = (await env.DB.uploads(guild)).find((u) => u.night_id === b.night);
+    const upload = (await env.DB.upload(guild, b.night)) ?? undefined;
     if (upload && heldBy(upload, s.u)) return uploading(upload);
     /**
      * Outro app assumiu no meio do envio: nada é gravado, e os arquivos que subiram saem. Se foi outro PC da
      * mesma conta, a reserva pode já ser a dele: fica, e a limpeza das vencidas cuida do que sobrar.
      */
     const lostTurn = async () => {
-      const now = (await env.DB.turns(guild, 'site')).find((t) => t.day === b.turn?.day && t.slot === b.turn.slot);
+      const now = b.turn ? await env.DB.turn(guild, 'site', b.turn.day, b.turn.slot) : null;
       if (upload && now?.user_id !== s.u) await dropUpload(env, guild, upload, nights.find((n) => n.night_id === b.night), CLEAN_MAX).catch(() => {});
       return fail(409, 'turn');
     };
@@ -645,18 +668,27 @@ async function guildRoute(req: Request, env: Env, guild: number, rest: string[])
       return conflict(unseen.length ? unseen : conflicts);
     }
     // o tamanho é o dos arquivos que chegaram, não o que o app diz: é ele que conta no limite da guilda
-    const sizeOf = (part: string) => env.FILES.head(blobKey(guild, b.night, part));
-    const reportSize = await sizeOf('report');
+    const listed = env.FILES.listSizes ? await env.FILES.listSizes(nightPrefix(guild, b.night)) : null;
+    const sizeOf = async (part: string, checkMissing = false) => {
+      const key = blobKey(guild, b.night, part);
+      if (listed) {
+        if (!listed.has(key)) return checkMissing ? env.FILES.head(key) : null;
+        const cached = listed.get(key);
+        if (cached != null) return cached;
+      }
+      return env.FILES.head(key);
+    };
+    const reportSize = await sizeOf('report', true);
     if (reportSize == null) return fail(400, 'no_report');
-    const packSize = b.packed ? await sizeOf('replays') : 0;
+    const packSize = b.packed ? await sizeOf('replays', true) : 0;
     if (packSize == null) return fail(400, 'no_replay');
     let size = reportSize + packSize;
     let missing = false;
-    for (const p of b.pulls) {
+    await runBounded(b.pulls, KV_DELETE_CONCURRENCY, async (p) => {
       const one = await sizeOf(`p/${p}`);
       size += one ?? 0;
       missing ||= one == null;
-    }
+    });
     // o KV pode demorar a mostrar um replay recém-gravado: aí vale o maior dos dois tamanhos
     if (missing) size = Math.max(size, Math.round(Number(b.size)) || 0);
     const { quota, used } = quotaOf(env, nights, b.night);
@@ -683,14 +715,18 @@ async function guildRoute(req: Request, env: Env, guild: number, rest: string[])
     const keepOldPack = !b.packed && !!b.keepPack && samePublisher && !!beforeEntry?.packed;
     const hasPack = !!b.packed || keepOldPack;
     let keptSize = 0;
-    for (const p of kept) keptSize += (await env.FILES.head(blobKey(guild, b.night, `p/${p}`))) ?? 0;
-    if (keepOldPack) keptSize += (await env.FILES.head(blobKey(guild, b.night, 'replays'))) ?? 0;
+    await runBounded(kept, KV_DELETE_CONCURRENCY, async (p) => {
+      const one = await sizeOf(`p/${p}`);
+      keptSize += one ?? 0;
+    });
+    if (keepOldPack) keptSize += (await sizeOf('replays', true)) ?? 0;
     const gone = stale.map((p) => blobKey(guild, b.night, `p/${p}`));
     if (beforeEntry?.packed && !hasPack) gone.push(blobKey(guild, b.night, 'replays'));
     // a versão da Evolução não é mais enviada (o site a calcula da análise): sai a de antes (só confere se a noite já existia sem pack)
     if (before && !beforeEntry?.packed) {
       const trend = blobKey(guild, b.night, 'trend');
-      if ((await env.FILES.head(trend)) != null) gone.push(trend);
+      const hasTrend = listed ? listed.has(trend) : (await env.FILES.head(trend)) != null;
+      if (hasTrend) gone.push(trend);
     }
     const { replacing: _, run: _r, ...entry } = b.entry;
     // as partes da mesma raide têm o mesmo `run`: o da noite que já estava, senão o da parte mais antiga
@@ -724,7 +760,7 @@ async function guildRoute(req: Request, env: Env, guild: number, rest: string[])
   }
 
   if (what === 'n' && night && req.method === 'DELETE') {
-    const row = (await env.DB.nights(guild)).find((n) => n.night_id === night);
+    const row = await env.DB.night(guild, night);
     if (!row) return fail(404, 'gone');
     if (row.publisher_id !== s.u && !a.admin) return fail(403, 'admin');
     await dropNight(env, guild, row);

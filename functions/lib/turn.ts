@@ -101,7 +101,7 @@ export const validProof = (t: TurnProof | null | undefined): boolean =>
 
 /** A vez ainda é de quem está enviando para o site? */
 export async function holdsSite(db: Db, guild: number, user: number, t: TurnProof): Promise<boolean> {
-  const row = (await db.turns(guild, 'site')).find((r) => r.day === t.day && r.slot === t.slot);
+  const row = await db.turn(guild, 'site', t.day, t.slot);
   return !!row && row.epoch === t.epoch && row.user_id === user && row.device === t.device;
 }
 

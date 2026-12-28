@@ -105,6 +105,12 @@ export interface Db {
   setWcrCloud(guild: number, wcrCloud: string | null): Promise<void>;
   /** noites da guilda, a raid mais recente primeiro */
   nights(guild: number): Promise<NightRow[]>;
+  /** uma noite pela chave primária */
+  night(guild: number, night: string): Promise<NightRow | null>;
+  /** noites da guilda para a tela de status (sem `pulls`, `pullKeys`, `bossNames`, `replacing`, `roster`) e total de bytes */
+  nightsStatus(guild: number): Promise<{ rows: NightRow[]; used: number }>;
+  /** JSON já pronto da `history_list` (sem `replacing` nem `roster`), na ordem da raid mais recente primeiro */
+  nightsListJson(guild: number): Promise<string>;
   /** Com `guard`, só grava se a vez do site ainda for a mesma, e marca o pull como entregue. `false`: não gravou. */
   putNight(row: NightRow, guard?: TurnGuard): Promise<boolean>;
   /** anota em `entry.replacing` quem escolheu substituir a noite (sem mexer no resto da linha) */
@@ -113,11 +119,17 @@ export interface Db {
   setRun(guild: number, night: string, run: string): Promise<void>;
   deleteNight(guild: number, night: string): Promise<void>;
   uploads(guild: number): Promise<UploadRow[]>;
+  /** um envio pela chave primária */
+  upload(guild: number, night: string): Promise<UploadRow | null>;
+  /** checagem única para `PUT /blob`: noite atual, envio em andamento e bytes usados sem esta noite */
+  blobCheck(guild: number, night: string): Promise<{ night: NightRow | null; upload: UploadRow | null; used: number }>;
   /** Reserva a noite para o envio. `false`: outra pessoa está enviando (desde depois de `expired`), sem `force`. */
   reserve(row: UploadRow, expired: number, force: boolean): Promise<boolean>;
   endUpload(guild: number, night: string): Promise<void>;
   setPrefs(guild: number, prefs: string): Promise<void>;
   turns(guild: number, job: string): Promise<TurnRow[]>;
+  /** uma vez pela chave primária */
+  turn(guild: number, job: string, day: string, slot: number): Promise<TurnRow | null>;
   /** `false`: a raide já tem essa linha (outro app criou antes) */
   addTurn(row: TurnRow): Promise<boolean>;
   /**
@@ -135,10 +147,45 @@ export interface Db {
 
 export interface Blobs {
   get(key: string): Promise<ReadableStream | ArrayBuffer | null>;
+  /** lê o blob junto com o ETag quando o armazenamento fornece sem custo extra */
+  getWithMeta?(key: string): Promise<{ body: ReadableStream | ArrayBuffer; etag: string | null } | null>;
   /** tamanho em bytes, ou null se não existe */
   head(key: string): Promise<number | null>;
+  /** ETag sem ler o corpo do blob, ou null se indisponível */
+  headEtag?(key: string): Promise<string | null>;
+  /** tamanhos em bytes por chave com este prefixo (`null` = existe sem metadata); opcional */
+  listSizes?(prefix: string): Promise<Map<string, number | null>>;
   put(key: string, bytes: ArrayBuffer): Promise<void>;
   delete(keys: string[]): Promise<void>;
+}
+
+// ---------------------------------------------------------------- concorrência limitada
+
+export const KV_DELETE_CONCURRENCY = 10;
+
+/** Executa `fn` sobre `items` com no máximo `limit` chamadas em andamento; no primeiro erro, para de abrir novas. */
+export async function runBounded<T>(items: readonly T[], limit: number, fn: (item: T, index: number) => Promise<void>): Promise<void> {
+  if (!items.length) return;
+  let next = 0;
+  let failed = false;
+  let firstError: unknown;
+  const worker = async () => {
+    while (!failed) {
+      const i = next++;
+      if (i >= items.length) return;
+      try {
+        await fn(items[i], i);
+      } catch (e) {
+        if (!failed) {
+          failed = true;
+          firstError = e;
+        }
+        return;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(Math.max(1, limit), items.length) }, worker));
+  if (failed) throw firstError;
 }
 
 // ---------------------------------------------------------------- Cloudflare (tipos mínimos)
@@ -155,15 +202,21 @@ export interface D1Database {
   batch(statements: D1Statement[]): Promise<{ meta: { changes: number } }[]>;
 }
 export interface R2Bucket {
-  get(key: string): Promise<{ body: ReadableStream } | null>;
-  head(key: string): Promise<{ size: number } | null>;
+  get(key: string): Promise<{ body: ReadableStream; httpEtag?: string; etag?: string } | null>;
+  head(key: string): Promise<{ size: number; httpEtag?: string; etag?: string } | null>;
   put(key: string, value: ArrayBuffer): Promise<unknown>;
   delete(keys: string | string[]): Promise<void>;
 }
 export interface KVNamespace {
   get(key: string, type: 'stream'): Promise<ReadableStream | null>;
-  put(key: string, value: ArrayBuffer): Promise<void>;
+  getWithMetadata?(key: string, type: 'stream'): Promise<{ value: ReadableStream | null; metadata: Record<string, unknown> | null }>;
+  put(key: string, value: ArrayBuffer, options?: { metadata?: Record<string, unknown> }): Promise<void>;
   delete(key: string): Promise<void>;
+  list?(options?: { prefix?: string; limit?: number; cursor?: string }): Promise<{
+    keys: { name: string; metadata?: Record<string, unknown> }[];
+    list_complete: boolean;
+    cursor?: string;
+  }>;
 }
 
 const TURN_COLS = ['guild_id', 'job', 'day', 'slot', 'roster', 'epoch', 'user_id', 'device', 'name', 'source', 'taken_at', 'last_pull', 'started_pull', 'started_at', 'done_pull', 'done_at', 'waiting_pull', 'waiting_since', 'missed', 'busy', 'recap_pull', 'reserves'] as const satisfies readonly (keyof TurnRow)[];
@@ -198,6 +251,31 @@ export function d1(db: D1Database): Db {
           .bind(guild)
           .all<NightRow>()
       ).results,
+    night: (guild, night) => db.prepare('SELECT * FROM nights WHERE guild_id = ? AND night_id = ?').bind(guild, night).first<NightRow>(),
+    nightsStatus: async (guild) => {
+      const rows = (
+        await db
+          .prepare(
+            "SELECT guild_id, night_id, json_remove(entry, '$.replacing', '$.roster', '$.pullKeys', '$.bossNames') AS entry, '[]' AS pulls, size, publisher_id, publisher_name, published_at FROM nights WHERE guild_id = ? ORDER BY json_extract(entry, '$.raidStartMs') DESC, published_at DESC",
+          )
+          .bind(guild)
+          .all<NightRow>()
+      ).results;
+      let used = 0;
+      for (const r of rows) used += r.size;
+      return { rows, used };
+    },
+    nightsListJson: async (guild) => {
+      const rows = (
+        await db
+          .prepare(
+            "SELECT json_set(json_remove(entry, '$.replacing', '$.roster'), '$.id', night_id, '$.pinned', json('false'), '$.logExists', json('false'), '$.size', size, '$.publishedBy', publisher_name, '$.publishedAt', published_at) AS item FROM nights WHERE guild_id = ? ORDER BY json_extract(entry, '$.raidStartMs') DESC, published_at DESC",
+          )
+          .bind(guild)
+          .all<{ item: string }>()
+      ).results;
+      return `[${rows.map((r) => r.item).join(',')}]`;
+    },
     putNight: async (n, guard) => {
       const values = [n.guild_id, n.night_id, n.entry, n.pulls, n.size, n.publisher_id, n.publisher_name, n.published_at];
       if (!guard) {
@@ -222,6 +300,45 @@ export function d1(db: D1Database): Db {
       await db.prepare('DELETE FROM nights WHERE guild_id = ? AND night_id = ?').bind(guild, night).run();
     },
     uploads: async (guild) => (await db.prepare('SELECT * FROM uploads WHERE guild_id = ? ORDER BY started_at').bind(guild).all<UploadRow>()).results,
+    upload: (guild, night) => db.prepare('SELECT * FROM uploads WHERE guild_id = ? AND night_id = ?').bind(guild, night).first<UploadRow>(),
+    blobCheck: async (guild, night) => {
+      const row = await db
+        .prepare(
+          'SELECT (SELECT COALESCE(SUM(size), 0) FROM nights WHERE guild_id = ? AND night_id != ?) AS used, ' +
+            'n.guild_id AS n_guild_id, n.night_id AS n_night_id, n.entry AS n_entry, n.pulls AS n_pulls, n.size AS n_size, n.publisher_id AS n_publisher_id, n.publisher_name AS n_publisher_name, n.published_at AS n_published_at, ' +
+            'u.guild_id AS u_guild_id, u.night_id AS u_night_id, u.user_id AS u_user_id, u.user_name AS u_user_name, u.started_at AS u_started_at, u.parts AS u_parts ' +
+            'FROM (SELECT 1) ' +
+            'LEFT JOIN nights n ON n.guild_id = ? AND n.night_id = ? ' +
+            'LEFT JOIN uploads u ON u.guild_id = ? AND u.night_id = ?',
+        )
+        .bind(guild, night, guild, night, guild, night)
+        .first<Record<string, unknown>>();
+      const nRow: NightRow | null =
+        row && row.n_night_id != null
+          ? {
+              guild_id: row.n_guild_id as number,
+              night_id: row.n_night_id as string,
+              entry: row.n_entry as string,
+              pulls: row.n_pulls as string,
+              size: row.n_size as number,
+              publisher_id: row.n_publisher_id as number,
+              publisher_name: row.n_publisher_name as string,
+              published_at: row.n_published_at as number,
+            }
+          : null;
+      const uRow: UploadRow | null =
+        row && row.u_night_id != null
+          ? {
+              guild_id: row.u_guild_id as number,
+              night_id: row.u_night_id as string,
+              user_id: row.u_user_id as number,
+              user_name: row.u_user_name as string,
+              started_at: row.u_started_at as number,
+              parts: row.u_parts as string,
+            }
+          : null;
+      return { night: nRow, upload: uRow, used: Number(row?.used ?? 0) };
+    },
     // um comando só: de dois pedidos juntos, um grava e o outro não muda nada
     reserve: async (u, expired, force) => {
       const r = await db
@@ -239,6 +356,7 @@ export function d1(db: D1Database): Db {
       await db.prepare('UPDATE guilds SET prefs = ? WHERE id = ?').bind(prefs, guild).run();
     },
     turns: async (guild, job) => (await db.prepare('SELECT * FROM turns WHERE guild_id = ? AND job = ?').bind(guild, job).all<TurnRow>()).results,
+    turn: (guild, job, day, slot) => db.prepare(`SELECT * FROM turns WHERE ${TURN_WHERE}`).bind(guild, job, day, slot).first<TurnRow>(),
     addTurn: async (row) => {
       const r = await db
         .prepare(`INSERT INTO turns (${TURN_COLS.join(', ')}) VALUES (${TURN_COLS.map(() => '?').join(', ')}) ON CONFLICT DO NOTHING`)
@@ -274,10 +392,25 @@ export function d1(db: D1Database): Db {
   };
 }
 
+const makeEtag = (byteLength: number) => `"${Date.now().toString(36)}-${byteLength.toString(36)}-${crypto.randomUUID().slice(0, 8)}"`;
+const metaSize = (meta?: Record<string, unknown> | null): number | null => {
+  const s = meta?.size;
+  return typeof s === 'number' && Number.isFinite(s) && s >= 0 ? s : null;
+};
+const metaEtag = (meta?: Record<string, unknown> | null): string | null => (typeof meta?.etag === 'string' && meta.etag ? meta.etag : null);
+
 export function r2(bucket: R2Bucket): Blobs {
   return {
     get: async (key) => (await bucket.get(key))?.body ?? null,
+    getWithMeta: async (key) => {
+      const o = await bucket.get(key);
+      return o ? { body: o.body, etag: o.httpEtag ?? o.etag ?? null } : null;
+    },
     head: async (key) => (await bucket.head(key))?.size ?? null,
+    headEtag: async (key) => {
+      const o = await bucket.head(key);
+      return o?.httpEtag ?? o?.etag ?? null;
+    },
     put: async (key, bytes) => {
       await bucket.put(key, bytes);
     },
@@ -288,14 +421,45 @@ export function r2(bucket: R2Bucket): Blobs {
 export function kv(ns: KVNamespace): Blobs {
   return {
     get: (key) => ns.get(key, 'stream'),
+    getWithMeta: async (key) => {
+      if (ns.getWithMetadata) {
+        const res = await ns.getWithMetadata(key, 'stream');
+        return res.value ? { body: res.value, etag: metaEtag(res.metadata) } : null;
+      }
+      const body = await ns.get(key, 'stream');
+      return body ? { body, etag: null } : null;
+    },
     head: async (key) => {
+      if (ns.list) {
+        const res = await ns.list({ prefix: key, limit: 1 });
+        const hit = res.keys[0];
+        if (!hit || hit.name !== key) return null;
+        const size = metaSize(hit.metadata);
+        if (size != null) return size;
+      }
       const s = await ns.get(key, 'stream');
       return s ? (await new Response(s).arrayBuffer()).byteLength : null;
     },
-    put: (key, bytes) => ns.put(key, bytes),
-    delete: async (keys) => {
-      for (const k of keys) await ns.delete(k);
+    headEtag: async (key) => {
+      if (!ns.list) return null;
+      const res = await ns.list({ prefix: key, limit: 1 });
+      const hit = res.keys[0];
+      return hit && hit.name === key ? metaEtag(hit.metadata) : null;
     },
+    listSizes: ns.list
+      ? async (prefix) => {
+          const out = new Map<string, number | null>();
+          let cursor: string | undefined;
+          do {
+            const res = await ns.list!({ prefix, ...(cursor ? { cursor } : {}) });
+            for (const k of res.keys) out.set(k.name, metaSize(k.metadata));
+            cursor = res.list_complete ? undefined : res.cursor;
+          } while (cursor);
+          return out;
+        }
+      : undefined,
+    put: (key, bytes) => ns.put(key, bytes, { metadata: { size: bytes.byteLength, etag: makeEtag(bytes.byteLength) } }),
+    delete: (keys) => runBounded(keys, KV_DELETE_CONCURRENCY, (k) => ns.delete(k)),
   };
 }
 
@@ -330,6 +494,26 @@ export function memoryDb(): Db & { guilds: Map<number, GuildRow>; rows: NightRow
       if (g) guilds.set(guild, { ...g, wcr_cloud });
     },
     nights: async (guild) => rows.filter((n) => n.guild_id === guild).sort((a, b) => start(b) - start(a) || b.published_at - a.published_at),
+    night: async (guild, night) => rows.find((n) => n.guild_id === guild && n.night_id === night) ?? null,
+    nightsStatus: async (guild) => {
+      const list = rows.filter((n) => n.guild_id === guild).sort((a, b) => start(b) - start(a) || b.published_at - a.published_at);
+      let used = 0;
+      const slim = list.map((n) => {
+        used += n.size;
+        const { replacing: _rep, roster: _ros, pullKeys: _pk, bossNames: _bn, ...rest } = JSON.parse(n.entry) as Record<string, unknown>;
+        return { ...n, entry: JSON.stringify(rest), pulls: '[]' };
+      });
+      return { rows: slim, used };
+    },
+    nightsListJson: async (guild) => {
+      const list = rows.filter((n) => n.guild_id === guild).sort((a, b) => start(b) - start(a) || b.published_at - a.published_at);
+      return JSON.stringify(
+        list.map((n) => {
+          const { replacing: _rep, roster: _ros, ...entry } = JSON.parse(n.entry) as Record<string, unknown>;
+          return { ...entry, id: n.night_id, pinned: false, logExists: false, size: n.size, publishedBy: n.publisher_name, publishedAt: n.published_at };
+        }),
+      );
+    },
     putNight: async (n, guard) => {
       if (guard) {
         const t = turns[turnAt({ guild_id: n.guild_id, job: 'site', ...guard })];
@@ -354,6 +538,18 @@ export function memoryDb(): Db & { guilds: Map<number, GuildRow>; rows: NightRow
       if (i >= 0) rows[i] = { ...rows[i], entry: JSON.stringify({ ...JSON.parse(rows[i].entry), run }) };
     },
     uploads: async (guild) => ups.filter((u) => u.guild_id === guild).sort((a, b) => a.started_at - b.started_at),
+    upload: async (guild, night) => ups.find((u) => u.guild_id === guild && u.night_id === night) ?? null,
+    blobCheck: async (guild, night) => {
+      let used = 0;
+      let foundNight: NightRow | null = null;
+      for (const n of rows) {
+        if (n.guild_id !== guild) continue;
+        if (n.night_id === night) foundNight = n;
+        else used += n.size;
+      }
+      const foundUpload = ups.find((u) => u.guild_id === guild && u.night_id === night) ?? null;
+      return { night: foundNight, upload: foundUpload, used };
+    },
     reserve: async (u, expired, force) => {
       const i = ups.findIndex((x) => x.guild_id === u.guild_id && x.night_id === u.night_id);
       if (i >= 0 && !(ups[i].user_id === u.user_id || ups[i].started_at < expired || force)) return false;
@@ -370,6 +566,10 @@ export function memoryDb(): Db & { guilds: Map<number, GuildRow>; rows: NightRow
       if (g) guilds.set(guild, { ...g, prefs });
     },
     turns: async (guild, job) => turns.filter((t) => t.guild_id === guild && t.job === job).map((t) => ({ ...t })),
+    turn: async (guild, job, day, slot) => {
+      const t = turns[turnAt({ guild_id: guild, job, day, slot })];
+      return t ? { ...t } : null;
+    },
     addTurn: async (row) => {
       if (turnAt(row) >= 0) return false;
       turns.push({ ...row });
@@ -401,11 +601,29 @@ export function memoryDb(): Db & { guilds: Map<number, GuildRow>; rows: NightRow
 
 export function memoryBlobs(): Blobs & { map: Map<string, ArrayBuffer> } {
   const map = new Map<string, ArrayBuffer>();
+  const etags = new Map<string, string>();
   return {
     map,
     get: async (key) => map.get(key) ?? null,
+    getWithMeta: async (key) => {
+      const body = map.get(key);
+      return body ? { body, etag: etags.get(key) ?? null } : null;
+    },
     head: async (key) => map.get(key)?.byteLength ?? null,
-    put: async (key, bytes) => void map.set(key, bytes),
-    delete: async (keys) => keys.forEach((k) => map.delete(k)),
+    headEtag: async (key) => etags.get(key) ?? null,
+    listSizes: async (prefix) => {
+      const out = new Map<string, number | null>();
+      for (const [k, v] of map) if (k.startsWith(prefix)) out.set(k, v.byteLength);
+      return out;
+    },
+    put: async (key, bytes) => {
+      map.set(key, bytes);
+      etags.set(key, makeEtag(bytes.byteLength));
+    },
+    delete: async (keys) =>
+      keys.forEach((k) => {
+        map.delete(k);
+        etags.delete(k);
+      }),
   };
 }

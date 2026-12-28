@@ -24,6 +24,8 @@ CREATE TABLE IF NOT EXISTS nights (
   PRIMARY KEY (guild_id, night_id)
 );
 
+CREATE INDEX IF NOT EXISTS idx_nights_guild_raid ON nights (guild_id, json_extract(entry, '$.raidStartMs') DESC, published_at DESC);
+
 -- Envios em andamento (docs/designs/raid-turn.md): de quem é a noite até o commit, e os arquivos a
 -- limpar se ele não vier.
 CREATE TABLE IF NOT EXISTS uploads (
