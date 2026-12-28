@@ -50,6 +50,56 @@ function query<T>(q: string, variables: Record<string, unknown>, cacheKey?: stri
   return invoke<T>('wcl_query', { query: q, variables, cacheKey: cacheKey ?? null });
 }
 
+/** Consultas simultâneas à API (mesmo limite de `wcl_pool::WORKERS` e `wcl.rs`). */
+const WCL_CONCURRENCY = 4;
+
+/** Executa `fn` em todos os itens com no máximo `limit` chamadas simultâneas, preservando a ordem. */
+async function mapPool<T, R>(items: T[], limit: number, fn: (item: T, index: number) => Promise<R>): Promise<R[]> {
+  const out = new Array<R>(items.length);
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(limit, items.length) }, async () => {
+      for (;;) {
+        const i = next++;
+        if (i >= items.length) return;
+        out[i] = await fn(items[i], i);
+      }
+    }),
+  );
+  return out;
+}
+
+/** Limita chamadas simultâneas dentro de uma mesma operação (sem depender da fila do backend). */
+function createLimiter(max: number) {
+  let running = 0;
+  const waiting: (() => void)[] = [];
+  return async <R>(run: () => Promise<R>): Promise<R> => {
+    if (running < max) running++;
+    else await new Promise<void>((go) => waiting.push(go));
+    try {
+      return await run();
+    } finally {
+      const next = waiting.shift();
+      if (next) next();
+      else running--;
+    }
+  };
+}
+
+/** Chave curta e determinística para não estourar o limite de 120 chars do cache em disco (`wcl.rs`). */
+function shortCacheKey(prefix: string, raw: string): string {
+  const full = `${prefix}-${raw}`;
+  if (full.length <= 120) return full;
+  let h1 = 0x811c9dc5;
+  let h2 = 0x85ebca6b;
+  for (let i = 0; i < raw.length; i++) {
+    const c = raw.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
+    h2 = Math.imul(h2 ^ (c + i), 0x01000193) >>> 0;
+  }
+  return `${prefix}-${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}`;
+}
+
 // ---- rankings
 
 export interface TopRanking {
@@ -197,22 +247,25 @@ export async function healerCompCandidates(pull: Pull, specId: number, ourHealer
     all.slice(HEAL_SKIP_TOP).filter((r) => HEAL_REGIONS.has(r.region.toUpperCase())),
     COMP_CANDIDATES,
   );
-  const found: CompCandidate[] = [];
-  for (let i = 0; i < pool.length; i += COMP_BATCH) {
-    const batch = pool.slice(i, i + COMP_BATCH);
+  const batches: TopRanking[][] = [];
+  for (let i = 0; i < pool.length; i += COMP_BATCH) batches.push(pool.slice(i, i + COMP_BATCH));
+  const batchResults = await mapPool(batches, WCL_CONCURRENCY, async (batch) => {
     // uma consulta por lote: cada report com o seu apelido
     const q = `query { ${batch.map((r, k) => `r${k}: reportData { report(code: ${JSON.stringify(r.code)}) { playerDetails(fightIDs: [${r.fightId}]) } }`).join(' ')} }`;
-    const key = `comp-${batch.map((r) => `${r.code}.${r.fightId}`).join(',')}`;
+    const key = shortCacheKey('comp', batch.map((r) => `${r.code}.${r.fightId}`).join(','));
     const d = await query<any>(q, {}, key).catch(() => null);
+    const hits: CompCandidate[] = [];
     batch.forEach((r, k) => {
       const pd = d?.[`r${k}`]?.report?.playerDetails;
       const details = pd?.data?.playerDetails ?? pd?.playerDetails;
       if (!details) return;
       const healers = healerSpecs(details);
       const similarity = compSimilarity(ourHealers, healers);
-      if (similarity >= COMP_MIN_SIMILARITY) found.push({ ...r, healers, similarity });
+      if (similarity >= COMP_MIN_SIMILARITY) hits.push({ ...r, healers, similarity });
     });
-  }
+    return hits;
+  });
+  const found = batchResults.flat();
   const mine = pull.success ? pull.durationMs : null;
   found.sort((a, b) => b.similarity - a.similarity || (mine != null ? Math.abs(a.durationMs - mine) - Math.abs(b.durationMs - mine) : 0));
   // quem recebeu Power Infusion de outra pessoa sai (mesma regra dos tops)
@@ -260,6 +313,12 @@ function findActor(report: any, top: Pick<TopRanking, 'name' | 'server'>): any {
   return same.find((a) => !top.server || !a.server || a.server === top.server) ?? same[0];
 }
 
+/** Candidatos conferidos por consulta GraphQL em lote (mesma ordem de grandeza de COMP_BATCH). */
+const PI_BATCH = 8;
+
+const hasExternalPI = (eventsData: any, actorId: number): boolean =>
+  (Array.isArray(eventsData) ? eventsData : []).some((e: any) => e.type === 'applybuff' && Number(e.abilityGameID) === POWER_INFUSION && e.sourceID !== actorId);
+
 /** O top recebeu Power Infusion de outra pessoa nessa luta? (o Priest dando PI em si mesmo vale) */
 async function externalPI(top: TopRanking): Promise<boolean> {
   const key = `${top.code}-${top.fightId}`;
@@ -268,15 +327,82 @@ async function externalPI(top: TopRanking): Promise<boolean> {
   const actor = findActor(report, top);
   if (!fight || !actor) return false; // sem como conferir: o loadTop avisa depois
   const d = await query<any>(PI_QUERY, { code: top.code, fight: top.fightId, target: actor.id, start: fight.startTime, end: fight.endTime }, `pi-${key}-${actor.id}`);
-  return (d?.reportData?.report?.events?.data ?? []).some((e: any) => e.type === 'applybuff' && Number(e.abilityGameID) === POWER_INFUSION && e.sourceID !== actor.id);
+  return hasExternalPI(d?.reportData?.report?.events?.data, actor.id);
+}
+
+/**
+ * Confere um lote de tops com duas consultas GraphQL com apelidos (metadados leves -> eventos de PI).
+ * Se um lote inteiro falhar (ex.: report privado ou apagado), cai para verificação individual com
+ * concorrência limitada para preservar o filtro dos demais tops do lote.
+ */
+async function checkExternalPIBatch(batch: TopRanking[]): Promise<boolean[]> {
+  if (batch.length === 0) return [];
+  if (batch.length === 1) return [await externalPI(batch[0]).catch(() => false)];
+
+  const metaQuery = `query { ${batch
+    .map(
+      (r, k) =>
+        `r${k}: reportData { report(code: ${JSON.stringify(r.code)}) { fights(fightIDs: [${Number(r.fightId)}]) { id startTime endTime } masterData { actors(type: "Player") { id name server type } } } }`,
+    )
+    .join(' ')} }`;
+  const metaKey = shortCacheKey('pi-meta', batch.map((r) => `${r.code}.${r.fightId}`).join(','));
+  let meta: any;
+  try {
+    meta = await query<any>(metaQuery, {}, metaKey);
+  } catch {
+    return mapPool(batch, WCL_CONCURRENCY, (t) => externalPI(t).catch(() => false));
+  }
+
+  const targets: { index: number; top: TopRanking; actorId: number; start: number; end: number }[] = [];
+  batch.forEach((top, index) => {
+    const report = meta?.[`r${index}`]?.report;
+    const fight = report?.fights?.[0];
+    const actor = findActor(report, top);
+    const start = Number(fight?.startTime);
+    const end = Number(fight?.endTime);
+    if (fight && actor && Number.isFinite(start) && Number.isFinite(end)) {
+      targets.push({ index, top, actorId: Number(actor.id), start, end });
+    }
+  });
+
+  const result = new Array<boolean>(batch.length).fill(false);
+  if (targets.length === 0) return result;
+
+  const piQuery = `query { ${targets
+    .map(
+      (t, k) =>
+        `r${k}: reportData { report(code: ${JSON.stringify(t.top.code)}) { events(fightIDs: [${Number(t.top.fightId)}], targetID: ${t.actorId}, dataType: Buffs, abilityID: ${POWER_INFUSION}, startTime: ${t.start}, endTime: ${t.end}, limit: 1000) { data } } }`,
+    )
+    .join(' ')} }`;
+  const piKey = shortCacheKey('pi-ev', targets.map((t) => `${t.top.code}.${t.top.fightId}.${t.actorId}`).join(','));
+  try {
+    const ev = await query<any>(piQuery, {}, piKey);
+    targets.forEach((t, k) => {
+      result[t.index] = hasExternalPI(ev?.[`r${k}`]?.report?.events?.data, t.actorId);
+    });
+  } catch {
+    await mapPool(targets, WCL_CONCURRENCY, async (t) => {
+      const key = `${t.top.code}-${t.top.fightId}`;
+      const d = await query<any>(PI_QUERY, { code: t.top.code, fight: t.top.fightId, target: t.actorId, start: t.start, end: t.end }, `pi-${key}-${t.actorId}`).catch(() => null);
+      result[t.index] = hasExternalPI(d?.reportData?.report?.events?.data, t.actorId);
+    });
+  }
+  return result;
 }
 
 /** Até `n` tops sem Power Infusion de outra pessoa, na ordem em que vieram. */
 export async function withoutExternalPI(tops: TopRanking[], n = TOPS_SHOWN): Promise<TopRanking[]> {
+  if (n <= 0 || tops.length === 0) return [];
   const out: TopRanking[] = [];
-  for (const t of tops) {
-    if (out.length >= n) break;
-    if (!(await externalPI(t).catch(() => false))) out.push(t);
+  const waveSize = Math.max(n * 2, PI_BATCH);
+  for (let offset = 0; offset < tops.length && out.length < n; offset += waveSize) {
+    const wave = tops.slice(offset, offset + waveSize);
+    const batches: TopRanking[][] = [];
+    for (let i = 0; i < wave.length; i += PI_BATCH) batches.push(wave.slice(i, i + PI_BATCH));
+    const flags = (await mapPool(batches, WCL_CONCURRENCY, checkExternalPIBatch)).flat();
+    for (let i = 0; i < wave.length && out.length < n; i++) {
+      if (!flags[i]) out.push(wave[i]);
+    }
   }
   return out;
 }
@@ -537,39 +663,55 @@ export async function loadTop(top: TopRanking, me: Sample, index: number): Promi
   if (!isHealer(me.player)) return loadReference(top, report, fight, actor, me, index);
   const names = new Map<number, string>((report.masterData?.abilities ?? []).map((a: any) => [Number(a.gameID), String(a.name)]));
 
-  const events: any[] = [];
-  let start: number | null = fight.startTime;
-  for (let page = 0; start != null && page < 10; page++) {
-    const d = await query<any>(CASTS_QUERY, { code: top.code, fight: top.fightId, source: actor.id, start, end: fight.endTime }, `casts2-${key}-${actor.id}-${page}`);
-    const ev = d?.reportData?.report?.events;
-    events.push(...(ev?.data ?? []));
-    start = ev?.nextPageTimestamp ?? null;
-  }
-  // healer daqui para baixo: a cura vem das tabelas do Warcraft Logs
-  // buffs que ele se deu (procs, janelas de cooldown): sem eles, só não dá para comparar as decisões
-  const buffEvents: any[] = [];
-  let bstart: number | null = fight.startTime;
-  for (let page = 0; bstart != null && page < 10; page++) {
-    const d = await query<any>(BUFFS_QUERY, { code: top.code, fight: top.fightId, source: actor.id, start: bstart, end: fight.endTime }, `buffs-${key}-${actor.id}-${page}`).catch(() => null);
-    const ev = d?.reportData?.report?.events;
-    buffEvents.push(...(ev?.data ?? []));
-    bstart = ev?.nextPageTimestamp ?? null;
-  }
   const fullMs = Number(fight.endTime) - Number(fight.startTime);
   // mesma janela do nosso tempo vivo (arredondada a 5s, para o cache servir a pulls parecidos):
   // compara a mesma parte da luta, sem o execute e as fases que o wipe não viu
   const durationMs = Math.min(fullMs, compareCut(me));
-  const table = await query<any>(
-    TABLE_QUERY,
-    { code: top.code, fight: top.fightId, source: actor.id, type: 'Healing', start: fight.startTime, end: fight.startTime + durationMs },
-    `table2-${key}-${actor.id}-h-${durationMs}`,
-  );
-  const amounts = tableAmounts(table?.reportData?.report?.table);
-  // modo solo: dano ao longo do fight e dano tomado por habilidade (falha aqui não impede a comparação)
   const range = { code: top.code, fight: top.fightId, source: actor.id, start: fight.startTime, end: fight.startTime + durationMs };
-  const graph = await query<any>(GRAPH_QUERY, { ...range, type: 'Healing' }, `graph-${key}-${actor.id}-h-${durationMs}`).catch(() => null);
+  const limit = createLimiter(WCL_CONCURRENCY);
+  const lquery = <T>(q: string, variables: Record<string, unknown>, cacheKey?: string) => limit(() => query<T>(q, variables, cacheKey));
+  let failed = false;
+  const stopOnError = <T>(p: Promise<T>): Promise<T> =>
+    p.catch((e) => {
+      failed = true;
+      throw e;
+    });
+
+  // healer daqui para baixo: as 5 consultas independentes rodam em paralelo (até WCL_CONCURRENCY)
+  const [events, buffEvents, table, graph, takenTable] = await Promise.all([
+    stopOnError(
+      (async () => {
+        const list: any[] = [];
+        let start: number | null = fight.startTime;
+        for (let page = 0; start != null && page < 10 && !failed; page++) {
+          const d = await lquery<any>(CASTS_QUERY, { code: top.code, fight: top.fightId, source: actor.id, start, end: fight.endTime }, `casts2-${key}-${actor.id}-${page}`);
+          const ev = d?.reportData?.report?.events;
+          list.push(...(ev?.data ?? []));
+          start = ev?.nextPageTimestamp ?? null;
+        }
+        return list;
+      })(),
+    ),
+    // buffs que ele se deu (procs, janelas de cooldown): sem eles, só não dá para comparar as decisões
+    (async () => {
+      const list: any[] = [];
+      let bstart: number | null = fight.startTime;
+      for (let page = 0; bstart != null && page < 10 && !failed; page++) {
+        const d = await lquery<any>(BUFFS_QUERY, { code: top.code, fight: top.fightId, source: actor.id, start: bstart, end: fight.endTime }, `buffs-${key}-${actor.id}-${page}`).catch(() => null);
+        if (!d) break;
+        const ev = d?.reportData?.report?.events;
+        list.push(...(ev?.data ?? []));
+        bstart = ev?.nextPageTimestamp ?? null;
+      }
+      return list;
+    })(),
+    stopOnError(lquery<any>(TABLE_QUERY, { ...range, type: 'Healing' }, `table2-${key}-${actor.id}-h-${durationMs}`)),
+    // modo solo: dano ao longo do fight e dano tomado por habilidade (falha aqui não impede a comparação)
+    lquery<any>(GRAPH_QUERY, { ...range, type: 'Healing' }, `graph-${key}-${actor.id}-h-${durationMs}`).catch(() => null),
+    lquery<any>(TABLE_QUERY, { ...range, type: 'DamageTaken' }, `taken-${key}-${actor.id}-${durationMs}`).catch(() => null),
+  ]);
+  const amounts = tableAmounts(table?.reportData?.report?.table);
   const timeline = graph ? graphTimeline(graph?.reportData?.report?.graph, Number(fight.startTime), durationMs) : [];
-  const takenTable = await query<any>(TABLE_QUERY, { ...range, type: 'DamageTaken' }, `taken-${key}-${actor.id}-${durationMs}`).catch(() => null);
   const taken = tableAmounts(takenTable?.reportData?.report?.table).map((x) => ({ spellId: x.spellId, name: x.name, source: '', amount: x.amount, hits: 0 }));
 
   const details = report.playerDetails?.data?.playerDetails ?? report.playerDetails?.playerDetails ?? {};

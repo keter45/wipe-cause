@@ -47,22 +47,49 @@ const samples = new Map<string, Promise<TopSample>>();
 const sampleKey = (top: TopRanking, me: Sample) => [topKey(top), compareCut(me), beyondCut(me) ?? '', ...(isHealer(me.player) ? [me.pull.startMs, me.player.guid] : [])].join('|');
 
 /**
- * A última leitura pedida de cada top. A próxima espera por ela: o log fica guardado quando a primeira
- * termina, e duas juntas (o pull aberto e o mais longo da noite) baixariam o mesmo log duas vezes.
+ * A última leitura bruta ainda não guardada de cada top de DPS/tank. A próxima espera por ela:
+ * o log fica guardado quando a primeira termina, e duas juntas baixariam o mesmo log duas vezes.
+ * Healers (sem log bruto compartilhado) e cortes de tops já baixados rodam em paralelo.
  */
 const reading = new Map<string, Promise<TopSample>>();
+/** Abaixo de KEEP_REFS (30) do desktop e da web, para não pular a fila de um log já despejado. */
+const KEEP_DOWNLOADED = 25;
+const downloaded = new Set<string>();
+
+function markDownloaded(tk: string) {
+  downloaded.delete(tk);
+  downloaded.add(tk);
+  if (downloaded.size > KEEP_DOWNLOADED) downloaded.delete(downloaded.values().next().value!);
+}
 
 export function loadSample(top: TopRanking, me: Sample, index: number): Promise<TopSample> {
   const key = sampleKey(top, me);
   const known = samples.get(key);
-  if (known) return known;
+  if (known) {
+    // LRU: move o item acessado para o fim, para não despejar referências quentes
+    samples.delete(key);
+    samples.set(key, known);
+    return known;
+  }
+  const tk = topKey(top);
+  const needsSerial = !isHealer(me.player) && !downloaded.has(tk);
   const load = () => loadTop(top, me, index);
-  const before = reading.get(topKey(top));
+  const before = needsSerial ? reading.get(tk) : undefined;
   const p = before ? before.then(load, load) : load();
   samples.set(key, p);
-  reading.set(topKey(top), p);
-  const done = () => void (reading.get(topKey(top)) === p && reading.delete(topKey(top)));
-  p.then(done, done);
+  if (needsSerial) {
+    reading.set(tk, p);
+    const done = () => void (reading.get(tk) === p && reading.delete(tk));
+    p.then(
+      () => {
+        markDownloaded(tk);
+        done();
+      },
+      done,
+    );
+  } else if (!isHealer(me.player)) {
+    p.then(() => markDownloaded(tk), () => {});
+  }
   // falhou: a próxima vez tenta de novo
   p.catch(() => samples.delete(key));
   if (samples.size > KEEP_SAMPLES) samples.delete(samples.keys().next().value!);

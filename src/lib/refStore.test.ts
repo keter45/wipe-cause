@@ -5,19 +5,34 @@ import type { Sample } from './performance';
 import type { TopRanking } from './wclApi';
 import { player, pull } from './test-fixtures';
 
-const net = vi.hoisted(() => ({ stored: new Set<string>(), downloads: [] as string[], cuts: [] as number[], fail: 0 }));
+const net = vi.hoisted(() => ({ stored: new Set<string>(), downloads: [] as string[], cuts: [] as number[], fail: 0, inFlight: 0, maxInFlight: 0 }));
 vi.mock('./backend', () => ({
   invoke: async (cmd: string, a: Record<string, any>) => {
     const key = cmd === 'wcl_query' ? a.cacheKey : `events-${a.report.code}`;
-    if (!net.stored.has(key)) {
-      net.downloads.push(key);
-      await new Promise((r) => setTimeout(r, 5));
-      if (net.fail-- > 0) throw new Error('sem rede');
-      net.stored.add(key);
+    net.inFlight++;
+    net.maxInFlight = Math.max(net.maxInFlight, net.inFlight);
+    try {
+      if (!net.stored.has(key)) {
+        net.downloads.push(key);
+        await new Promise((r) => setTimeout(r, 5));
+        if (net.fail-- > 0) throw new Error('sem rede');
+        net.stored.add(key);
+      } else if (cmd === 'wcl_reference') {
+        await new Promise((r) => setTimeout(r, 15));
+      } else if (cmd === 'wcl_query' && String(a.query).startsWith('query Table')) {
+        await new Promise((r) => setTimeout(r, 15));
+      }
+      if (cmd === 'wcl_query') {
+        if (String(a.query).startsWith('query Fight')) {
+          return { reportData: { report: { code: a.variables.code, fights: [{ id: 1, startTime: 0, endTime: 400_000, kill: true }], masterData: { actors: [{ id: 7, type: 'Player', name: 'Top', server: 'Realm' }], abilities: [] } } } };
+        }
+        return { reportData: { report: { events: { data: [], nextPageTimestamp: null }, table: { data: { entries: [] } }, graph: { data: { series: [] } } } } };
+      }
+      net.cuts.push(a.cutMs);
+      return pull(0, 0, a.cutMs, { players: [player('Top', { damageDone: 1, aliveMs: a.cutMs })] });
+    } finally {
+      net.inFlight--;
     }
-    if (cmd === 'wcl_query') return { reportData: { report: { code: a.variables.code, fights: [{ id: 1, startTime: 0, endTime: 400_000, kill: true }], masterData: { actors: [{ id: 7, type: 'Player', name: 'Top', server: 'Realm' }] } } } };
-    net.cuts.push(a.cutMs);
-    return pull(0, 0, a.cutMs, { players: [player('Top', { damageDone: 1, aliveMs: a.cutMs })] });
   },
 }));
 
@@ -27,6 +42,10 @@ const mine = (ms: number, aliveMs = ms): Sample => {
   const p = player('A', { aliveMs });
   return { pull: pull(0, 0, ms, { players: [p] }), player: p };
 };
+const mineHealer = (ms: number, startMs: number): Sample => {
+  const p = player('H', { role: 'healer', specId: 257, aliveMs: ms });
+  return { pull: pull(0, startMs, ms, { players: [p] }), player: p };
+};
 const { loadSample } = await import('./refStore');
 
 beforeEach(() => {
@@ -34,6 +53,8 @@ beforeEach(() => {
   net.downloads = [];
   net.cuts = [];
   net.fail = 0;
+  net.inFlight = 0;
+  net.maxInFlight = 0;
 });
 
 it('o pull aberto e o mais longo, juntos: um download, cada um no seu corte', async () => {
@@ -64,4 +85,36 @@ it('você morreu no meio: a referência vem também um pouco além da sua morte,
   expect((await loadSample(top('e'), mine(108_000, 100_000), 0)).beyond?.pull.analyzedMs).toBe(108_000);
   expect((await loadSample(top('e'), mine(150_000), 0)).beyond).toBeUndefined();
   expect(net.downloads).toEqual(['fight2-e-1', 'events-e']);
+});
+
+it('healers concorrentes no mesmo top não esperam um pelo outro', async () => {
+  await Promise.all([loadSample(top('h'), mineHealer(100_000, 1), 0), loadSample(top('h'), mineHealer(120_000, 2), 0)]);
+  expect(net.maxInFlight).toBeGreaterThanOrEqual(2);
+});
+
+it('DPS já baixado recalcula cortes concorrentes em paralelo, sem baixar de novo', async () => {
+  await loadSample(top('w'), mine(100_000), 0);
+  expect(net.downloads).toEqual(['fight2-w-1', 'events-w']);
+  net.maxInFlight = 0;
+  const [a, b] = await Promise.all([loadSample(top('w'), mine(150_000), 0), loadSample(top('w'), mine(200_000), 0)]);
+  expect([a.pull.analyzedMs, b.pull.analyzedMs]).toEqual([150_000, 200_000]);
+  expect(net.downloads).toEqual(['fight2-w-1', 'events-w']);
+  expect(net.maxInFlight).toBe(2);
+});
+
+it('cache de amostras usa LRU: referência quente não é despejada ao passar de 40 cortes', async () => {
+  const t = top('lru');
+  // 1º corte = quente; 2º corte = frio (será despejado primeiro)
+  await loadSample(t, mine(50_000), 0);
+  await loadSample(t, mine(55_000), 0);
+  // Preenche até 40 entradas tocando o corte quente no meio para mantê-lo recente
+  for (let i = 1; i <= 38; i++) await loadSample(t, mine(55_000 + i * 5_000), 0);
+  await loadSample(t, mine(50_000), 0); // hit -> move 50_000 para o fim (mais recente)
+  // Adiciona o 41º corte: deve despejar 55_000 (LRU), nunca 50_000
+  await loadSample(t, mine(300_000), 0);
+  net.cuts = [];
+  await loadSample(t, mine(50_000), 0);
+  expect(net.cuts).toEqual([]); // ainda no cache!
+  await loadSample(t, mine(55_000), 0);
+  expect(net.cuts).toEqual([55_000]); // foi despejado pelo LRU
 });
