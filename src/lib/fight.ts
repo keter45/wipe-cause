@@ -387,15 +387,258 @@ export interface MeterRow {
   amount: number;
 }
 
+const METER_CHUNK = 256;
+
+interface MeterIndex {
+  times: Float64Array;
+  slots: Int32Array;
+  amounts: Float64Array;
+  /** dense slot -> string key (player guid or String(spellId)) */
+  keys: string[];
+  /** dense slot -> spellId (only used by takenBy) */
+  spellIds: number[] | null;
+  /** first index where this slot appears (preserves exact Map insertion order on sort ties) */
+  firstSeen: Int32Array;
+  /** cumulative sums at indices 0, METER_CHUNK, 2*METER_CHUNK, ... */
+  checkpoints: Float64Array[];
+  /** scratch buffer reused across calls (safe in single-threaded JS) */
+  scratch: Float64Array;
+}
+
+interface MeterCache {
+  doneByTarget: Map<number, MeterIndex | null>;
+  healed: MeterIndex | null | undefined;
+  healIn: MeterIndex | null | undefined;
+  taken: MeterIndex | null | undefined;
+  takenBy: MeterIndex | null | undefined;
+  eventsLen: number;
+  eventsFirst: FightData['events'][number] | undefined;
+  eventsLast: FightData['events'][number] | undefined;
+  doneLen: number;
+  healedLen: number;
+  healInLen: number;
+}
+
+const meterCache = new WeakMap<FightData, MeterCache>();
+
+function getMeterCache(data: FightData): MeterCache {
+  const eventsLen = data.events.length;
+  const eventsFirst = data.events[0];
+  const eventsLast = data.events[eventsLen - 1];
+  const doneLen = data.done?.length ?? 0;
+  const healedLen = data.healed?.length ?? 0;
+  const healInLen = data.healIn?.length ?? 0;
+  const cached = meterCache.get(data);
+  if (
+    cached &&
+    cached.eventsLen === eventsLen &&
+    cached.eventsFirst === eventsFirst &&
+    cached.eventsLast === eventsLast &&
+    cached.doneLen === doneLen &&
+    cached.healedLen === healedLen &&
+    cached.healInLen === healInLen
+  ) {
+    return cached;
+  }
+  const fresh: MeterCache = {
+    doneByTarget: new Map(),
+    healed: undefined,
+    healIn: undefined,
+    taken: undefined,
+    takenBy: undefined,
+    eventsLen,
+    eventsFirst,
+    eventsLast,
+    doneLen,
+    healedLen,
+    healInLen,
+  };
+  meterCache.set(data, fresh);
+  return fresh;
+}
+
+function finalizeMeterIndex(
+  timesList: number[],
+  slotsList: number[],
+  amountsList: number[],
+  keys: string[],
+  spellIds: number[] | null,
+  firstSeenList: number[],
+): MeterIndex {
+  const n = timesList.length;
+  const numKeys = keys.length;
+  const times = Float64Array.from(timesList);
+  const slots = Int32Array.from(slotsList);
+  const amounts = Float64Array.from(amountsList);
+  const firstSeen = Int32Array.from(firstSeenList);
+  const numCheckpoints = Math.floor(n / METER_CHUNK) + 1;
+  const checkpoints: Float64Array[] = new Array(numCheckpoints);
+  const running = new Float64Array(numKeys);
+  checkpoints[0] = new Float64Array(numKeys);
+  let cp = 1;
+  for (let i = 0; i < n; i++) {
+    running[slots[i]] += amounts[i];
+    if ((i + 1) % METER_CHUNK === 0) {
+      checkpoints[cp++] = Float64Array.from(running);
+    }
+  }
+  return { times, slots, amounts, keys, spellIds, firstSeen, checkpoints, scratch: new Float64Array(numKeys) };
+}
+
+function buildDamageMeterIndex(data: FightData, bySpell: boolean): MeterIndex | null {
+  const events = data.events;
+  const timesList: number[] = [];
+  const slotsList: number[] = [];
+  const amountsList: number[] = [];
+  const keys: string[] = [];
+  const spellIds: number[] | null = bySpell ? [] : null;
+  const firstSeenList: number[] = [];
+  const slotOf = new Map<string | number, number>();
+  let prevT = -Infinity;
+  for (let i = 0; i < events.length; i++) {
+    const e = events[i];
+    if (e[0] < prevT) return null;
+    prevT = e[0];
+    if (e[1] !== EV.damage) continue;
+    const rawKey = bySpell ? e[3] : data.players[e[2]];
+    let slot = slotOf.get(rawKey);
+    if (slot === undefined) {
+      slot = keys.length;
+      slotOf.set(rawKey, slot);
+      keys.push(bySpell ? String(rawKey) : (rawKey as string));
+      if (spellIds) spellIds.push(rawKey as number);
+      firstSeenList.push(timesList.length);
+    }
+    timesList.push(e[0]);
+    slotsList.push(slot);
+    amountsList.push(e[4]);
+  }
+  return finalizeMeterIndex(timesList, slotsList, amountsList, keys, spellIds, firstSeenList);
+}
+
+function buildDoneMeterIndex(data: FightData, ti: number): MeterIndex | null {
+  const rows = data.done ?? [];
+  const timesList: number[] = [];
+  const slotsList: number[] = [];
+  const amountsList: number[] = [];
+  const keys: string[] = [];
+  const firstSeenList: number[] = [];
+  const slotOf = new Map<string, number>();
+  let prevS = -Infinity;
+  for (let i = 0; i < rows.length; i++) {
+    const [s, p, tg, n] = rows[i];
+    if (s < prevS) return null;
+    prevS = s;
+    if (ti >= 0 && tg !== ti) continue;
+    const k = data.players[p];
+    let slot = slotOf.get(k);
+    if (slot === undefined) {
+      slot = keys.length;
+      slotOf.set(k, slot);
+      keys.push(k);
+      firstSeenList.push(timesList.length);
+    }
+    timesList.push(s);
+    slotsList.push(slot);
+    amountsList.push(n);
+  }
+  return finalizeMeterIndex(timesList, slotsList, amountsList, keys, null, firstSeenList);
+}
+
+function buildHealMeterIndex(data: FightData, rows: [number, number, number][] | undefined): MeterIndex | null {
+  const list = rows ?? [];
+  const timesList: number[] = [];
+  const slotsList: number[] = [];
+  const amountsList: number[] = [];
+  const keys: string[] = [];
+  const firstSeenList: number[] = [];
+  const slotOf = new Map<string, number>();
+  let prevS = -Infinity;
+  for (let i = 0; i < list.length; i++) {
+    const [s, p, n] = list[i];
+    if (s < prevS) return null;
+    prevS = s;
+    const k = data.players[p];
+    let slot = slotOf.get(k);
+    if (slot === undefined) {
+      slot = keys.length;
+      slotOf.set(k, slot);
+      keys.push(k);
+      firstSeenList.push(timesList.length);
+    }
+    timesList.push(s);
+    slotsList.push(slot);
+    amountsList.push(n);
+  }
+  return finalizeMeterIndex(timesList, slotsList, amountsList, keys, null, firstSeenList);
+}
+
+function queryMeterIndex(idx: MeterIndex, threshold: number, data: FightData, bySpell: boolean): MeterRow[] {
+  const { times, slots, amounts, keys, spellIds, firstSeen, checkpoints, scratch } = idx;
+  const n = times.length;
+  if (n === 0 || threshold < times[0]) return [];
+  // Binary search for first index with times[i] > threshold
+  let lo = 0;
+  let hi = n;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (times[mid] <= threshold) lo = mid + 1;
+    else hi = mid;
+  }
+  const end = lo;
+  const cp = (end / METER_CHUNK) | 0;
+  const cpStart = cp * METER_CHUNK;
+  scratch.set(checkpoints[cp]);
+  for (let i = cpStart; i < end; i++) {
+    scratch[slots[i]] += amounts[i];
+  }
+  const out: MeterRow[] = [];
+  const numKeys = keys.length;
+  for (let s = 0; s < numKeys; s++) {
+    if (firstSeen[s] >= end) continue;
+    const key = keys[s];
+    const amount = scratch[s];
+    if (bySpell) out.push({ key, name: data.spells[key] ?? key, spellId: spellIds![s], amount });
+    else out.push({ key, name: key, amount });
+  }
+  out.sort((a, b) => b.amount - a.amount);
+  return out;
+}
+
 /**
  * Linhas de um medidor em `t`, da maior para a menor. Somas por segundo entram até o segundo do
  * instante; eventos (dano tomado) até o próprio instante. `target`: só o dano feito num inimigo.
  */
 export function meterAt(v: FightView, kind: MeterKind, t: number, target?: string): MeterRow[] {
   const { data } = v;
+  const cache = getMeterCache(data);
+  const sec = t / 1000;
+  if (kind === 'done') {
+    const ti = target == null ? -1 : data.sources.indexOf(target);
+    if (target != null && ti < 0) return [];
+    let idx = cache.doneByTarget.get(ti);
+    if (idx === undefined) {
+      idx = buildDoneMeterIndex(data, ti);
+      cache.doneByTarget.set(ti, idx);
+    }
+    if (idx) return queryMeterIndex(idx, sec, data, false);
+  } else if (kind === 'healed') {
+    if (cache.healed === undefined) cache.healed = buildHealMeterIndex(data, data.healed);
+    if (cache.healed) return queryMeterIndex(cache.healed, sec, data, false);
+  } else if (kind === 'healIn') {
+    if (cache.healIn === undefined) cache.healIn = buildHealMeterIndex(data, data.healIn);
+    if (cache.healIn) return queryMeterIndex(cache.healIn, sec, data, false);
+  } else if (kind === 'taken') {
+    if (cache.taken === undefined) cache.taken = buildDamageMeterIndex(data, false);
+    if (cache.taken) return queryMeterIndex(cache.taken, t, data, false);
+  } else {
+    if (cache.takenBy === undefined) cache.takenBy = buildDamageMeterIndex(data, true);
+    if (cache.takenBy) return queryMeterIndex(cache.takenBy, t, data, true);
+  }
+
+  // Fallback for unsorted inputs (preserves exact break-on-first-greater behavior)
   const sum = new Map<string, number>();
   const add = (k: string, n: number) => sum.set(k, (sum.get(k) ?? 0) + n);
-  const sec = t / 1000;
   if (kind === 'done') {
     const ti = target == null ? -1 : data.sources.indexOf(target);
     if (target != null && ti < 0) return [];

@@ -113,8 +113,9 @@ export function PerformanceView({
   }, [initialTab?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   const player =
     players.find((p) => p.guid === guid) ?? players.find((p) => p.guid === defaultGuid) ?? players.find((p) => p.name === rememberedPlayer()) ?? players.find((p) => p.role === 'dps') ?? players[0];
+  const me = useMemo(() => (player ? { pull, player } : null), [pull, player]);
 
-  if (!player) return <EmptyState icon={ChartNoAxesColumn}>{t.noSpecs}</EmptyState>;
+  if (!player || !me) return <EmptyState icon={ChartNoAxesColumn}>{t.noSpecs}</EmptyState>;
   if (!player.casts) return <EmptyState icon={RotateCw}>{t.oldAnalysis}</EmptyState>;
 
   return (
@@ -139,7 +140,7 @@ export function PerformanceView({
         <RefsGate specs={[player.specId]}>
           <Comparison
             key={`${player.guid}:${pull.encounterId}:${pull.difficultyId}`}
-            me={{ pull, player }}
+            me={me}
             nightPulls={nightPulls}
             wclCode={wclCode}
             tab={tab}
